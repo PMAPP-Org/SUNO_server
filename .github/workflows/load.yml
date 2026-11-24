@@ -1,16 +1,19 @@
 name: Load test
 
-# Prueba de carga del Paso 25 (tareas 9-11; riesgo S-05 de doc 08 §9):
-# 50 dispositivos de la misma organización vacían su outbox a la vez contra
-# `POST /v1/sync/push`, con 100 operaciones por lote, sobre el stack de
-# producción (PostgreSQL + imagen de server/Dockerfile + Caddy con TLS). Falla
-# si el p95 llega a 1,5 s (criterio de aceptación del MVP) o si alguna
-# operación no se aplica. El informe queda como artefacto.
+# Prueba de carga de `POST /v1/sync/push` (Paso 25; riesgo S-05 de doc 08 §9;
+# criterio de ADR-0041), sobre el stack de producción (PostgreSQL + imagen de
+# server/Dockerfile + Caddy con TLS), con 50 dispositivos de la misma
+# organización y lotes de 100 operaciones. Dos fases:
 #
-# No corre en cada PR: un runner compartido mide con ruido y la prueba tarda.
-# Se lanza a mano (con otros parámetros si hace falta) y una vez por semana,
-# para ver la tendencia. La máquina de desarrollo local no es representativa
-# (plan, nota de entorno del Paso 25).
+# - abierta (BLOQUEA): llegadas Poisson de 1 push/s durante 10 min, latencia
+#   medida desde la hora programada. Falla si p95 ≥ 1,5 s, p99 ≥ 3 s, o si hay
+#   un error HTTP/de red o una operación sin aplicar.
+# - ráfaga (SOLO SE REPORTA): 50 pushes a la vez, 3 rondas. Capacidad: p50,
+#   p95, tiempo de drenaje y ops/s. Falla solo por errores; si el throughput
+#   cae más de un 25 % frente a la mediana de las 4 corridas anteriores, avisa.
+#
+# No corre en cada PR: tarda y un runner compartido mide con ruido. Se lanza a
+# mano (con otros parámetros si hace falta) y una vez por semana.
 
 on:
   schedule:
@@ -18,17 +21,25 @@ on:
   workflow_dispatch:
     inputs:
       devices:
-        description: Dispositivos concurrentes
+        description: Dispositivos
         default: "50"
       ops:
         description: Operaciones por lote
         default: "100"
+      rate:
+        description: "Fase abierta: pushes por segundo (Poisson)"
+        default: "1"
+      duration:
+        description: "Fase abierta: segundos"
+        default: "600"
       rounds:
-        description: Rondas de pushes simultáneos
+        description: "Ráfaga: rondas de pushes simultáneos"
         default: "3"
 
 permissions:
   contents: read
+  # Descargar el informe de las corridas anteriores (aviso de throughput).
+  actions: read
 
 concurrency:
   group: load-${{ github.ref }}
@@ -38,12 +49,14 @@ jobs:
   load:
     name: 50 dispositivos contra /v1/sync/push
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       LOAD_HOST: api.suno.localhost
       COMPOSE: docker compose --project-directory infra --env-file infra/.env -f infra/docker-compose.yml
       DEVICES: ${{ inputs.devices || '50' }}
       OPS: ${{ inputs.ops || '100' }}
+      RATE: ${{ inputs.rate || '1' }}
+      DURATION: ${{ inputs.duration || '600' }}
       ROUNDS: ${{ inputs.rounds || '3' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,12 +94,36 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Carga — p95 de push < 1,5 s
+      # Los informes de las 4 corridas anteriores, el más antiguo primero, para
+      # el aviso de throughput de la ráfaga. Si no se pueden bajar (primera
+      # corrida, artefactos caducados), la ráfaga se reporta sin comparar.
+      - name: Historial de la ráfaga (informes anteriores)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          python infra/load/push_load.py \
-            --base-url "https://${LOAD_HOST}" --cafile caddy-root.crt \
-            --username carga --devices "$DEVICES" --ops "$OPS" --rounds "$ROUNDS" \
-            --report load-report.json
+          mkdir -p history
+          ids="$(gh run list -R "$REPO" --workflow load.yml --status completed --limit 10             --json databaseId --jq '.[].databaseId' || true)"
+          n=0
+          for id in $ids; do
+            [ "$id" = "$RUN_ID" ] && continue
+            if gh run download "$id" -R "$REPO" -n load-report -D "history/$id" 2>/dev/null; then
+              n=$((n + 1))
+              echo "$id" >> history/order
+            fi
+            [ "$n" -ge 4 ] && break
+          done
+          echo "informes anteriores: $n"
+
+      - name: Carga — fase abierta (bloquea) y ráfaga (se reporta)
+        run: |
+          history=()
+          if [ -f history/order ]; then
+            # `gh run list` da el más reciente primero; el script espera el más antiguo primero.
+            for id in $(tac history/order); do history+=("history/$id/load-report.json"); done
+          fi
+          python infra/load/push_load.py             --base-url "https://${LOAD_HOST}" --cafile caddy-root.crt             --username carga --devices "$DEVICES" --ops "$OPS"             --rate "$RATE" --duration "$DURATION" --rounds "$ROUNDS"             --history "${history[@]}" --report load-report.json
 
       - name: Informe en el resumen
         if: always()
