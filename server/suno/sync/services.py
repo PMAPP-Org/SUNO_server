@@ -12,8 +12,8 @@ BEGIN
   SELECT ... referencias del lote               ← 3. tareas, asignaciones, validados…
   SELECT MAX(change_seq) ...                    ← 4. de dónde sigue el cursor
   por grupo de altas consecutivas:              ← 5. cero queries de permisos
-      INSERT ... VALUES (…), (…) ON CONFLICT    ←    una sentencia, change_seq por fila
-        DO NOTHING RETURNING id, ...
+      INSERT ... SELECT FROM unnest(…)          ←    una sentencia, change_seq por fila
+        ON CONFLICT DO NOTHING RETURNING id, ...
   por update / delete / adjunto:
       UPDATE ... WHERE version = base_version   ←    una sentencia, con change_seq dentro
   INSERT INTO sync_op_log ...                   ← 6. el resultado de cada operación

@@ -10,10 +10,10 @@ ella" en la que dos escritores puedan ganar los dos (ADR-003).
   Una fila que no vuelve en el `RETURNING` es un `id` que ya existía, que para
   un alta es exactamente un fallo de CAS (`base_version: null` contra una fila
   que ya tiene versión) ⇒ `conflict`. Las altas **consecutivas** de un lote van
-  en una sola sentencia multi-fila (`build_insert_many`, ADR-0041): la guarda
-  sigue siendo por fila —`ON CONFLICT` decide fila a fila— y el `RETURNING`
-  trae el `id`, porque Postgres no garantiza que las filas vuelvan en el orden
-  del `VALUES`.
+  en una sola sentencia multi-fila (`build_insert_many`, `INSERT … SELECT FROM
+  unnest(…)`, ADR-0041): la guarda sigue siendo por fila —`ON CONFLICT` decide
+  fila a fila— y el `RETURNING` trae el `id`, porque Postgres no garantiza que
+  las filas vuelvan en el orden de entrada.
 - `update`/`delete` → `UPDATE ... WHERE id = %s AND org_id = %s AND version = %s
   RETURNING`. Cero filas ⇒ `conflict`.
 - `delete` es un `update` que escribe `deleted_at`: los borrados son lógicos
@@ -220,6 +220,16 @@ def build_insert(
     return Statement(sql=sql, params=tuple(params))
 
 
+@functools.cache
+def _array_type(contract_name: str) -> str:
+    """Tipo de array de PostgreSQL de una columna de `record`, desde el modelo."""
+    field = Record._meta.get_field(_MODEL_FIELD_BY_CONTRACT_NAME[contract_name])
+    if field.is_relation:
+        target = field.target_field
+        return f"{target.db_type(connection)}[]"
+    return f"{field.db_type(connection)}[]"
+
+
 def build_insert_many(
     *,
     org_id: uuid.UUID,
@@ -228,36 +238,45 @@ def build_insert_many(
 ) -> Statement:
     """Varias altas en **una** sentencia, con la misma guarda que `build_insert` (ADR-0041).
 
+    `INSERT … SELECT * FROM unnest(%s::uuid[], …) ON CONFLICT (id) DO NOTHING
+    RETURNING id, …`: un parámetro **por columna** (un array con el valor de
+    cada fila), no uno por celda. Se eligió frente a `VALUES (…), (…)` midiendo
+    (ADR-0041): con 100 filas, 4,1 ms frente a 7,0 ms de mediana; con 500, 19 ms
+    frente a 33 ms. Además el número de parámetros no crece con el lote (18,
+    lejos del límite de 65 535 del protocolo).
+
     `rows` son `(record_id, change_seq, fields)`. Los `id` no pueden repetirse
     dentro de la sentencia: con dos filas del mismo `id`, `DO NOTHING` insertaría
     una y no habría forma de saber a qué operación corresponde; quien llama
     deduplica (`services._BatchWriter`). El `RETURNING` empieza por el `id`: es
     la única forma fiable de saber qué filas se insertaron.
 
-    Tamaño: 18 parámetros por fila, 9 000 para el lote máximo de 500, lejos del
-    límite de 65 535 del protocolo (que además no aplica con el binding del lado
-    del cliente que usa Django con psycopg 3).
+    Los tipos de los arrays salen del modelo (`_array_type`), igual que los
+    nombres de columna: renombrar o cambiar de tipo un campo rompe los tests en
+    vez de generar SQL contra una columna que ya no es la que era.
     """
     if not rows:
         raise ValueError("build_insert_many necesita al menos una fila")
-    tuples: list[str] = []
-    params: list[Any] = []
+    columns: list[list[Any]] = [[] for _ in _INSERT_FIELDS]
     for record_id, change_seq, fields in rows:
-        row, row_params = _insert_row(
+        _, row_params = _insert_row(
             org_id=org_id,
             record_id=record_id,
             change_seq=change_seq,
             created_by=created_by,
             fields=fields,
         )
-        tuples.append(row)
-        params.extend(row_params)
+        for values, param in zip(columns, row_params, strict=True):
+            values.append(param)
+    arrays = ", ".join(f"%s::{_array_type(name)}" for name in _INSERT_FIELDS)
+    names = ", ".join(column(name) for name in _INSERT_FIELDS)
     sql = (
-        f"{_insert_head()}{', '.join(tuples)} "  # nosec B608
+        f"INSERT INTO {table()} ({names}) "  # nosec B608
+        f"SELECT * FROM unnest({arrays}) "
         f"ON CONFLICT ({column('id')}) DO NOTHING "
         f"RETURNING {column('id')}, {column('version')}, {column('change_seq')}"
     )
-    return Statement(sql=sql, params=tuple(params))
+    return Statement(sql=sql, params=tuple(columns))
 
 
 def build_update(
