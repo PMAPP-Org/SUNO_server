@@ -52,7 +52,7 @@ El lock por organización, su alcance y su orden **no cambian**: RD-14, ADR-0003
 
 - Histograma `suno_sync_push_duration_seconds{status}` (`suno/health/metrics.py`, `prometheus-client` en modo multiproceso), medido por el primer middleware.
 - Prometheus lo raspa en `api:8000/metrics` por la red interna. Caddy contesta 404 a `/metrics` desde fuera, y la vista rechaza cualquier petición con `X-Forwarded-For`.
-- Alerta **`SyncPushSlow`**: p95 > 2 s durante 30 min, con al menos 20 pushes en 15 min. Es el disparador de ADR-0010.
+- Alerta **`SyncPushSlow`**: p95 > 2 s durante 30 min, con al menos 20 pushes en 15 min, **sin contar los 4xx** (se contestan en milisegundos y esconderían la lentitud; los 5xx sí cuentan). Es el disparador de ADR-0010. `ApiDown` la inhibe, junto con el `TargetDown` del job `api`.
 - Paneles de latencia (p50, p95, p99) y de pushes por minuto en el dashboard `suno-salud`.
 
 ## Consecuencias
