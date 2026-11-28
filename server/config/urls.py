@@ -8,8 +8,11 @@ from django.views.generic import TemplateView
 
 from config.api import api
 from suno.core.views import platform_home, platform_login, platform_logout
+from suno.health.metrics import metrics_view
 
 urlpatterns = [
+    # Prometheus, solo por la red interna (suno/health/metrics.py, ADR-0041).
+    path("metrics", metrics_view, name="metrics"),
     path("", TemplateView.as_view(template_name="suno/home.html"), name="home"),
     path("plataforma/", platform_home, name="platform_home"),
     path("plataforma/ingresar/", platform_login, name="platform_login"),

@@ -61,6 +61,11 @@
 	}
 	respond @admin_denied 404
 
+	# Métricas de Prometheus de la API: solo para el Prometheus interno, que las
+	# raspa directamente en api:8000 (ADR-0041). Desde fuera, no existen.
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
 	reverse_proxy api:8000 {
 		header_up X-Forwarded-Proto {scheme}
 		header_up X-Forwarded-Host {host}

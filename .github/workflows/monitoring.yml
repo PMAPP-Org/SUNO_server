@@ -134,7 +134,7 @@ jobs:
           exp = q("/api/v1/query?query=probe_ssl_earliest_cert_expiry")["result"]
           assert exp and float(exp[0]["value"][1]) > time.time(), exp
           rules = [r for g in q("/api/v1/rules")["groups"] for r in g["rules"]]
-          assert len(rules) == 14, len(rules)
+          assert len(rules) == 15, len(rules)
           print("certificado caduca:", time.ctime(float(exp[0]["value"][1])), "| reglas:", len(rules))
           PY
 

@@ -29,4 +29,4 @@ receivers:
 # Mientras la API está caída, no avisar además de que está lenta o no lista.
 inhibit_rules:
   - source_matchers: [alertname="ApiDown"]
-    target_matchers: [alertname=~"ApiSlow|ApiNotReady"]
+    target_matchers: [alertname=~"ApiSlow|ApiNotReady|SyncPushSlow"]
