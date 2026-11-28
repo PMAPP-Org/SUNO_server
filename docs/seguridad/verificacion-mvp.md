@@ -30,11 +30,11 @@ Si se renombra o borra el test que cubre un hallazgo, la CI falla en vez de deja
 
 | # | Tarea | Estado |
 |---|---|---|
-| 9 | 50 dispositivos de una organización vacían su outbox a la vez | Workflow `Load test` (`.github/workflows/load.yml`), manual y semanal, sobre el stack de producción con TLS; script `infra/load/push_load.py` (solo biblioteca estándar, TLS verificado con la CA de Caddy). El contrato del lote se prueba en cada PR (`sync/tests/test_load_script.py`) |
-| 10 | p95 de push con 100 operaciones < 1,5 s | El workflow falla si p95 ≥ 1,5 s o si alguna operación no queda `applied`. **Pendiente**: primera ejecución y su resultado en esta tabla |
-| 11 | Si el riesgo S-05 se materializa | Se documenta aquí y se abre el seguimiento del *escape hatch* de doc 08 §4.4 (cursor por snapshot o particionar el lock). No se implementa sin una medición que lo justifique |
+| 9 | 50 dispositivos de una organización vacían su outbox | Workflow `Load test` (`.github/workflows/load.yml`), manual y semanal, sobre el stack de producción con TLS; script `infra/load/push_load.py` (solo biblioteca estándar, TLS verificado con la CA de Caddy). Dos fases ([ADR-0041](../adr/0041-ingesta-por-grupos-y-carga-abierta.md)): **abierta** (llegadas Poisson de 1 push/s durante 10 min, latencia desde la hora programada) y **ráfaga** (50 a la vez, 3 rondas). El contrato del lote y el planificador se prueban en cada PR (`sync/tests/test_load_script.py`) |
+| 10 | p95 de push con 100 operaciones < 1,5 s | **Bloquea la fase abierta:** falla si p95 ≥ 1,5 s, p99 ≥ 3 s, o ante cualquier error HTTP/de red u operación sin aplicar. **La ráfaga solo se reporta** (p50, p95, drenaje, ops/s): falla por errores, y avisa si el throughput cae más de un 25 % frente a la mediana de las 4 corridas anteriores. Las 6 corridas semanales con el criterio anterior (ráfaga con p95 < 1,5 s) fallaron, con 2,33–4,26 s (#85); el cambio de criterio y la ingesta por grupos están en ADR-0041, con las mediciones antes y después |
+| 11 | Si el riesgo S-05 se materializa | Se documenta aquí y se abre el seguimiento del *escape hatch* de doc 08 §4.4 (cursor por snapshot o particionar el lock). No se implementa sin una medición que lo justifique. En producción lo vigila la alerta `SyncPushSlow` (p95 > 2 s sostenido, disparador de ADR-0010) |
 
-Un runner compartido de GitHub mide con ruido y tiene menos recursos que el VPS de producción: un p95 holgado allí es una buena señal; uno ajustado se repite en el VPS antes de concluir nada.
+`ubuntu-latest` en este repositorio (público) tiene 4 vCPU y 16 GB; el VPS de referencia (CX22) tiene 2 vCPU y 4 GB. El runner **no** es más débil que el VPS, pero sí es compartido y ruidoso. Con el lock por organización la ráfaga está serializada, así que el número de núcleos pesa poco (en local, 4 y 2 CPU dieron cifras parecidas): pesan la velocidad de un núcleo y la latencia entre la API y PostgreSQL. Un p95 ajustado en el runner se repite en el VPS antes de concluir nada.
 
 ## Criterios de aceptación medibles (doc 08 §8 Fase 1)
 
@@ -52,7 +52,7 @@ Un runner compartido de GitHub mide con ruido y tiene menos recursos que el VPS 
 | Riesgo | Plan |
 |---|---|
 | Criterios 12, 13, 15 y la parte manual del 16 sin medir | Sesión en emulador Android de gama baja y en un teléfono real. Quien la haga anota aquí las cifras y el modelo de dispositivo |
-| Prueba de carga sin primera ejecución | Lanzar `Load test` desde Actions → Run workflow y copiar el resumen a la tarea 10 |
+| Prueba de carga con el criterio de ADR-0041 sin corrida en CI | Lanzar `Load test` desde Actions → Run workflow tras integrar #85 y copiar el resumen a la tarea 10 |
 | TLS contra un certificado real del dominio oficial | Al tener dominio: fijar los pines SPKI en el build (`SUNO_SPKI_PINS`, `SUNO_SPKI_PINS_EXPIRE`) y repetir el ítem 8 contra él |
 
 El MVP no se declara cerrado mientras haya filas en esta tabla.

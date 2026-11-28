@@ -82,7 +82,7 @@ Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos 
 
 | Componente | Responsabilidad | Depende de |
 |---|---|---|
-| `sync` | `POST /v1/sync/push` síncrono y transaccional con CAS por `version`, idempotencia por `op_uuid` (`SyncOpLog`) y `pg_advisory_xact_lock` por organización; `GET /v1/sync/pull` y `/v1/sync/bootstrap` por cursor `change_seq`; purga de tombstones. Valida cantidades y avance de tareas del registro. | `forms`, `projects`, `authn`, `serverinfo` |
+| `sync` | `POST /v1/sync/push` síncrono y transaccional con CAS por `version`, idempotencia por `op_uuid` (`SyncOpLog`) y `pg_advisory_xact_lock` por organización; altas consecutivas en un `INSERT` multi-fila ([ADR-0041](../adr/0041-ingesta-por-grupos-y-carga-abierta.md)); `GET /v1/sync/pull` y `/v1/sync/bootstrap` por cursor `change_seq`; purga de tombstones. Valida cantidades y avance de tareas del registro. | `forms`, `projects`, `authn`, `serverinfo` |
 | `attachments` | Puerto `BlobStore` (S3 y localfs), presign con checksum, commit verificado con `HEAD`, descarga prefirmada, GC de subidas sin confirmar, subida web de soportes (`store_upload`). | `serverinfo` |
 | `forms` | Definiciones declarativas (`suno/form@1`), DSL de visibilidad sin efectos, validación de respuestas, importación XLSForm acotada. Paridad con la app por `openapi/fixtures/forms_parity.json`. | `sync` |
 | `jobs` | Cola en Postgres con lease, heartbeat, reaper, `dead_letter`, periódicos por organización; `GET /v1/jobs/{id}` con salida redactada. | — |
