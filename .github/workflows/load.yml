@@ -104,7 +104,12 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           mkdir -p history
-          ids="$(gh run list -R "$REPO" --workflow load.yml --status completed --limit 10             --json databaseId --jq '.[].databaseId' || true)"
+          # Solo corridas de master: una rama de prueba no es la referencia. Cuenta
+          # cualquier corrida terminada que haya dejado informe (las que fallaron
+          # por latencia también lo dejan); el script descarta además los informes
+          # con otros dispositivos, operaciones o rondas.
+          ids="$(gh run list -R "$REPO" --workflow load.yml --branch master --status completed \
+            --limit 20 --json databaseId --jq '.[].databaseId' || true)"
           n=0
           for id in $ids; do
             [ "$id" = "$RUN_ID" ] && continue
@@ -123,13 +128,21 @@ jobs:
             # `gh run list` da el más reciente primero; el script espera el más antiguo primero.
             for id in $(tac history/order); do history+=("history/$id/load-report.json"); done
           fi
-          python infra/load/push_load.py             --base-url "https://${LOAD_HOST}" --cafile caddy-root.crt             --username carga --devices "$DEVICES" --ops "$OPS"             --rate "$RATE" --duration "$DURATION" --rounds "$ROUNDS"             --history "${history[@]}" --report load-report.json
+          python infra/load/push_load.py \
+            --base-url "https://${LOAD_HOST}" --cafile caddy-root.crt \
+            --username carga --devices "$DEVICES" --ops "$OPS" \
+            --rate "$RATE" --duration "$DURATION" --rounds "$ROUNDS" \
+            --history "${history[@]}" --report load-report.json
 
       - name: Informe en el resumen
         if: always()
         run: |
           if [ -f load-report.json ]; then
             { echo '## Prueba de carga'; echo '```json'; cat load-report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            # Un 5xx en la ráfaga: posible carrera de keep-alive entre Caddy y uvicorn.
+            if python3 -c "import json,sys; r=json.load(open('load-report.json')); fs=r.get('burst',{}).get('failures',[]); sys.exit(0 if any('HTTP 5' in f for f in fs) else 1)"; then
+              echo '> La ráfaga tuvo respuestas 5xx: ver [#113](https://github.com/PMAPP-Org/SUNO_server/issues/113) (502 esporádico de Caddy al reutilizar una conexión keep-alive).' >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
 
       - name: Logs del stack (si algo falló)

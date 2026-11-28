@@ -45,6 +45,7 @@ opción para desactivar la verificación.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import os
@@ -57,7 +58,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -205,9 +206,15 @@ def _timed_push(
     """Envía un lote; devuelve el instante de fin y el fallo, si lo hubo."""
     try:
         status, response = api.call("POST", "/v1/sync/push", payload, token=device.token)
-    except (OSError, urllib.error.URLError) as error:
-        # Conexión rechazada, reseteada o timeout: un fallo, no un hilo muerto.
+    except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
+        # Conexión rechazada, reseteada, cortada a mitad (`IncompleteRead`) o
+        # timeout: un fallo, no un hilo muerto.
         return time.perf_counter(), f"{device.username}: error de red {error!r}"
+    except ValueError as error:
+        # `json.JSONDecodeError`: el servidor contestó algo que no es JSON.
+        return time.perf_counter(), f"{device.username}: respuesta ilegible {error!r}"
+    except Exception as error:  # noqa: BLE001 — un push que revienta se cuenta, no se pierde
+        return time.perf_counter(), f"{device.username}: excepción {error!r}"
     return time.perf_counter(), push_failure(device, ops, status, response)
 
 
@@ -258,6 +265,7 @@ def run_open(
                 failures.append(failure)
 
     started = time.perf_counter()
+    futures = []
     with ThreadPoolExecutor(max_workers=max_in_flight) as pool:
         for offset in schedule:
             device = rng.choice(list(devices))
@@ -269,9 +277,17 @@ def run_open(
                 time.sleep(delay)
             else:
                 late.append(-delay)
-            pool.submit(one, device, payload, scheduled)
+            futures.append(pool.submit(one, device, payload, scheduled))
     wall = time.perf_counter() - started
+    for future in futures:
+        # `one` no debería lanzar nada (`_timed_push` lo convierte en fallo); si
+        # aun así algo escapa, aparece aquí y no como un push que nunca existió.
+        try:
+            future.result()
+        except Exception as error:  # noqa: BLE001
+            failures.append(f"excepción en el generador: {error!r}")
     result = _summary(latencies, failures, ops, wall)
+    result["scheduled"] = len(schedule)
     # Si el generador mismo se atrasa, el resultado no es fiable: se reporta.
     result["dispatch_late_max_s"] = round(max(late), 3) if late else 0.0
     return result
@@ -315,6 +331,9 @@ def open_verdict(result: dict[str, Any], *, p95_max: float, p99_max: float) -> l
     if result.get("pushes", 0) == 0:
         reasons.append("ningún push medido")
         return reasons
+    scheduled = result.get("scheduled", result["pushes"])
+    if result["pushes"] != scheduled:
+        reasons.append(f"{result['pushes']} pushes medidos de {scheduled} programados")
     if result["p95_s"] >= p95_max:
         reasons.append(f"p95 {result['p95_s']:.3f} s ≥ {p95_max} s (riesgo S-05)")
     if result["p99_s"] >= p99_max:
@@ -327,12 +346,16 @@ def burst_verdict(result: dict[str, Any]) -> list[str]:
     return [f"error: {failure}" for failure in result.get("failures", [])]
 
 
-def history_throughputs(paths: Sequence[str]) -> list[float]:
+def history_throughputs(
+    paths: Sequence[str], *, devices: int, ops: int, rounds: int
+) -> list[float]:
     """Throughput de la ráfaga en informes anteriores, en el orden dado.
 
     Acepta el formato anterior (`throughput_ops_s` en la raíz, informes de
-    antes de ADR-0041) y el actual (`burst.throughput_ops_s`). Un archivo
-    ilegible se ignora: el aviso es orientativo y no puede tumbar la prueba.
+    antes de ADR-0041) y el actual (`burst.throughput_ops_s`). Solo cuentan los
+    informes con los mismos `devices`, `ops_per_push` y rondas: una corrida
+    manual con otros parámetros no es una referencia. Un archivo ilegible se
+    ignora: el aviso es orientativo y no puede tumbar la prueba.
     """
     values: list[float] = []
     for path in paths:
@@ -341,8 +364,19 @@ def history_throughputs(paths: Sequence[str]) -> list[float]:
                 report = json.load(handle)
         except (OSError, ValueError):
             continue
-        section = report.get("burst", report) if isinstance(report, dict) else {}
-        value = section.get("throughput_ops_s") if isinstance(section, dict) else None
+        if not isinstance(report, dict):
+            continue
+        section = report.get("burst", report)
+        if not isinstance(section, dict):
+            continue
+        same = (
+            report.get("devices") == devices
+            and report.get("ops_per_push") == ops
+            and section.get("rounds", report.get("rounds")) == rounds
+        )
+        if not same:
+            continue
+        value = section.get("throughput_ops_s")
         if isinstance(value, int | float):
             values.append(float(value))
     return values
@@ -361,6 +395,14 @@ def throughput_warning(current: float, history: Sequence[float]) -> str | None:
             f"{THROUGHPUT_DROP:.0%} por debajo de la mediana reciente ({reference:.0f} ops/s)"
         )
     return None
+
+
+def guarded_phase(name: str, run: Callable[[], dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """Corre una fase; si revienta, su error queda en el informe como un fallo."""
+    try:
+        return run(), []
+    except Exception as error:  # noqa: BLE001 — el informe se escribe pase lo que pase
+        return {"error": repr(error), "pushes": 0, "failures": []}, [f"{name}: excepción {error!r}"]
 
 
 def _devices(api: Caller, username: str, password: str, count: int) -> list[Device]:
@@ -412,57 +454,76 @@ def main() -> int:
     devices: list[Device] = []
     logged_in_at = 0.0
     template_version_id = ""
-    for phase in phases:
-        # Sesiones nuevas solo si las anteriores están cerca de caducar: así una
-        # fase abierta corta no dispara el límite de logins por IP (60/min).
-        if not devices or time.monotonic() - logged_in_at > SESSION_REUSE_S:
-            devices = _devices(api, args.username, password, args.devices)
-            logged_in_at = time.monotonic()
-            status, body = api.call("GET", "/v1/sync/bootstrap", token=devices[0].token)
-            if status != 200 or not body["form_template_versions"]:
-                raise SystemExit(f"bootstrap sin plantilla publicada: {status} {body}")
-            template_version_id = body["form_template_versions"][0]["id"]
 
-        if phase == "open":
-            rng = random.Random(args.seed)  # nosec B311 — calendario de carga, no criptografía
-            schedule = poisson_schedule(args.rate, args.duration, rng)
-            print(f"abierta: {len(schedule)} llegadas en {args.duration:.0f} s", flush=True)
-            result = run_open(
-                api,
-                devices,
-                template_version_id,
-                ops=args.ops,
-                schedule=schedule,
-                max_in_flight=args.max_in_flight,
-                rng=rng,
-            )
-            result.update(
-                rate_per_s=args.rate,
-                duration_s=args.duration,
-                p95_max_s=args.p95_max,
-                p99_max_s=args.p99_max,
-            )
-            reasons += [
-                f"abierta: {r}"
-                for r in open_verdict(result, p95_max=args.p95_max, p99_max=args.p99_max)
-            ]
-        else:
-            result = run_burst(api, devices, template_version_id, ops=args.ops, rounds=args.rounds)
-            result["rounds"] = args.rounds
-            reasons += [f"ráfaga: {r}" for r in burst_verdict(result)]
-            throughput = result.get("throughput_ops_s")
-            if throughput is not None:
-                warning = throughput_warning(throughput, history_throughputs(args.history))
-                if warning:
-                    report["warnings"].append(warning)
-        report[phase] = result
+    def open_phase() -> dict[str, Any]:
+        rng = random.Random(args.seed)  # nosec B311 — calendario de carga, no criptografía
+        schedule = poisson_schedule(args.rate, args.duration, rng)
+        print(f"abierta: {len(schedule)} llegadas en {args.duration:.0f} s", flush=True)
+        result = run_open(
+            api,
+            devices,
+            template_version_id,
+            ops=args.ops,
+            schedule=schedule,
+            max_in_flight=args.max_in_flight,
+            rng=rng,
+        )
+        result.update(
+            rate_per_s=args.rate,
+            duration_s=args.duration,
+            p95_max_s=args.p95_max,
+            p99_max_s=args.p99_max,
+        )
+        return result
 
-    report["passed"] = not reasons
-    report["failures"] = reasons
+    def burst_phase() -> dict[str, Any]:
+        result = run_burst(api, devices, template_version_id, ops=args.ops, rounds=args.rounds)
+        result["rounds"] = args.rounds
+        return result
+
+    try:
+        for phase in phases:
+            # Sesiones nuevas solo si las anteriores están cerca de caducar: así
+            # una fase abierta corta no dispara el límite de logins por IP (60/min).
+            if not devices or time.monotonic() - logged_in_at > SESSION_REUSE_S:
+                devices = _devices(api, args.username, password, args.devices)
+                logged_in_at = time.monotonic()
+                status, body = api.call("GET", "/v1/sync/bootstrap", token=devices[0].token)
+                if status != 200 or not body["form_template_versions"]:
+                    raise SystemExit(f"bootstrap sin plantilla publicada: {status} {body}")
+                template_version_id = body["form_template_versions"][0]["id"]
+
+            if phase == "open":
+                result, errors = guarded_phase("abierta", open_phase)
+                reasons += errors
+                if not errors:
+                    reasons += [
+                        f"abierta: {r}"
+                        for r in open_verdict(result, p95_max=args.p95_max, p99_max=args.p99_max)
+                    ]
+            else:
+                result, errors = guarded_phase("ráfaga", burst_phase)
+                reasons += errors + [f"ráfaga: {r}" for r in burst_verdict(result)]
+                throughput = result.get("throughput_ops_s")
+                if throughput is not None:
+                    history = history_throughputs(
+                        args.history, devices=args.devices, ops=args.ops, rounds=args.rounds
+                    )
+                    warning = throughput_warning(throughput, history)
+                    if warning:
+                        report["warnings"].append(warning)
+            report[phase] = result
+    except SystemExit as error:
+        # Login o bootstrap imposibles: también queda en el informe.
+        reasons.append(str(error))
+    finally:
+        report["passed"] = not reasons
+        report["failures"] = reasons
+        if args.report:
+            with open(args.report, "w", encoding="utf-8") as handle:
+                json.dump(report, handle, indent=2, ensure_ascii=False)
+
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    if args.report:
-        with open(args.report, "w", encoding="utf-8") as handle:
-            json.dump(report, handle, indent=2, ensure_ascii=False)
     for warning in report["warnings"]:
         # Anotación de GitHub Actions: se ve en el resumen sin fallar el job.
         print(f"::warning title=Prueba de carga::{warning}")

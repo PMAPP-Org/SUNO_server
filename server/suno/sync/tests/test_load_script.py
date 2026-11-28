@@ -249,13 +249,107 @@ class OpenModelPlannerTests(unittest.TestCase):
             new = Path(tmp) / "b" / "load-report.json"
             old.parent.mkdir()
             new.parent.mkdir()
-            old.write_text(json.dumps({"throughput_ops_s": 1200.5}), encoding="utf-8")
-            new.write_text(json.dumps({"burst": {"throughput_ops_s": 2000.0}}), encoding="utf-8")
+            old.write_text(
+                json.dumps(
+                    {"devices": 50, "ops_per_push": 100, "rounds": 3, "throughput_ops_s": 1200.5}
+                ),
+                encoding="utf-8",
+            )
+            new.write_text(
+                json.dumps(
+                    {
+                        "devices": 50,
+                        "ops_per_push": 100,
+                        "burst": {"rounds": 3, "throughput_ops_s": 2000.0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            values = self.script.history_throughputs(
+                [str(old), str(new)], devices=50, ops=100, rounds=3
+            )
+            self.assertEqual(sorted(values), [1200.5, 2000.0])
+
+    def test_history_ignores_reports_with_other_parameters(self) -> None:
+        """Una corrida manual con 10 dispositivos no es la referencia de una de 50."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for name, devices, ops, rounds in (
+                ("igual", 50, 100, 3),
+                ("menos-dispositivos", 10, 100, 3),
+                ("otro-lote", 50, 20, 3),
+                ("otras-rondas", 50, 100, 1),
+            ):
+                path = Path(tmp) / f"{name}.json"
+                path.write_text(
+                    json.dumps(
+                        {
+                            "devices": devices,
+                            "ops_per_push": ops,
+                            "burst": {"rounds": rounds, "throughput_ops_s": 1000.0 + devices},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                paths.append(str(path))
             self.assertEqual(
-                sorted(self.script.history_throughputs([str(old), str(new)])), [1200.5, 2000.0]
+                self.script.history_throughputs(paths, devices=50, ops=100, rounds=3), [1050.0]
             )
 
     def test_an_open_phase_without_pushes_does_not_pass(self) -> None:
         self.assertTrue(
             self.script.open_verdict({"pushes": 0, "failures": []}, p95_max=1.5, p99_max=3.0)
         )
+
+    def test_an_incomplete_read_is_a_failure_not_a_lost_push(self) -> None:
+        """I-1: `http.client.IncompleteRead` (y cualquier respuesta ilegible) se
+        cuenta como fallo; ningún push programado desaparece del recuento."""
+        import http.client
+
+        class Truncated(_FakeApi):
+            def call(self, method, path, body=None, token=None):
+                raise http.client.IncompleteRead(b"{", 100)
+
+        class NotJson(_FakeApi):
+            def call(self, method, path, body=None, token=None):
+                raise json.JSONDecodeError("Expecting value", "", 0)
+
+        for api in (Truncated(), NotJson()):
+            with self.subTest(api=type(api).__name__):
+                result = self.script.run_open(
+                    api, self.devices, "tv", ops=1, schedule=[0.0, 0.0], max_in_flight=2
+                )
+                self.assertEqual(result["scheduled"], 2)
+                self.assertEqual(result["pushes"], 2)
+                self.assertEqual(len(result["failures"]), 2)
+
+    def test_open_verdict_fails_when_a_scheduled_push_is_missing(self) -> None:
+        verdict = self.script.open_verdict
+        ok = {"pushes": 600, "scheduled": 600, "p95_s": 1.0, "p99_s": 2.0, "failures": []}
+        self.assertEqual(verdict(ok, p95_max=1.5, p99_max=3.0), [])
+        self.assertTrue(verdict({**ok, "pushes": 599}, p95_max=1.5, p99_max=3.0))
+
+    def test_a_phase_that_raises_is_reported_not_lost(self) -> None:
+        """La ráfaga (o cualquier fase) que revienta deja su motivo en el informe."""
+
+        def boom() -> dict:
+            raise RuntimeError("se cayó el generador")
+
+        result, reasons = self.script.guarded_phase("ráfaga", boom)
+        self.assertIn("se cayó el generador", result["error"])
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("ráfaga", reasons[0])
+
+    def test_the_burst_counts_an_incomplete_read_as_a_failure(self) -> None:
+        import http.client
+
+        class Truncated(_FakeApi):
+            def call(self, method, path, body=None, token=None):
+                raise http.client.IncompleteRead(b"", 10)
+
+        result = self.script.run_burst(Truncated(), self.devices, "tv", ops=1, rounds=1)
+        self.assertEqual(result["pushes"], 3)
+        self.assertEqual(len(result["failures"]), 3)
+        self.assertTrue(self.script.burst_verdict(result))
