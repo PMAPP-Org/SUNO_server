@@ -35,12 +35,14 @@ groups:
       # Disparador de migración de ADR-0010: p95 de /sync/push por encima de
       # 2 s de forma sostenida. Mide el servidor (suno/health/metrics.py,
       # ADR-0041), no una sonda. Exige al menos 20 pushes en la ventana: un
-      # par de lotes lentos en una hora tranquila no es "sostenido".
+      # par de lotes lentos en una hora tranquila no es "sostenido". Sin los
+      # 4xx: un 401 o un 413 se contestan en milisegundos y bajarían el p95
+      # justo cuando el servidor va lento; los 5xx sí cuentan.
       - alert: SyncPushSlow
         expr: |
-          histogram_quantile(0.95, sum by (le) (rate(suno_sync_push_duration_seconds_bucket{job="api"}[15m]))) > 2
+          histogram_quantile(0.95, sum by (le) (rate(suno_sync_push_duration_seconds_bucket{job="api", status!="4xx"}[15m]))) > 2
           and on()
-          sum(increase(suno_sync_push_duration_seconds_count{job="api"}[15m])) >= 20
+          sum(increase(suno_sync_push_duration_seconds_count{job="api", status!="4xx"}[15m])) >= 20
         for: 30m
         labels:
           severity: warning

@@ -49,7 +49,7 @@ Definidas en [`prometheus/alerts.yml`](prometheus/alerts.yml), con pruebas unita
 | `ApiDown` | critical | `/v1/healthz` falla 2 min |
 | `ApiNotReady` | critical | `/v1/readyz` falla 5 min (BD o almacenamiento) |
 | `ApiSlow` | warning | Sondas por encima de 2 s durante 10 min |
-| `SyncPushSlow` | warning | p95 de `POST /v1/sync/push` > 2 s durante 30 min, con al menos 20 pushes en 15 min (disparador de ADR-0010; ADR-0041) |
+| `SyncPushSlow` | warning | p95 de `POST /v1/sync/push` > 2 s durante 30 min, con al menos 20 pushes en 15 min, sin contar los 4xx (disparador de ADR-0010; ADR-0041) |
 | `TlsCertExpiringSoon` / `TlsCertExpiryCritical` | warning / critical | Certificado a menos de 14 / 3 días |
 | `BackupStale` | critical | Último backup correcto hace más de 26 h |
 | `BackupMissing` | critical | Nunca hubo un backup correcto (26 h) |
@@ -59,7 +59,7 @@ Definidas en [`prometheus/alerts.yml`](prometheus/alerts.yml), con pruebas unita
 | `HostDiskAlmostFull` / `HostDiskWillFillIn24h` | warning / critical | < 15 % libre / proyección a 24 h |
 | `TargetDown` | warning | Un exportador no responde 5 min |
 
-Mientras `ApiDown` está activa, se suprimen `ApiSlow`, `ApiNotReady` y `SyncPushSlow`, para no recibir tres correos por un mismo problema.
+Mientras `ApiDown` está activa, se suprimen `ApiSlow`, `ApiNotReady`, `SyncPushSlow` y el `TargetDown` del job `api`, para no recibir tres correos por un mismo problema.
 
 ## Decisiones
 

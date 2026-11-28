@@ -30,3 +30,6 @@ receivers:
 inhibit_rules:
   - source_matchers: [alertname="ApiDown"]
     target_matchers: [alertname=~"ApiSlow|ApiNotReady|SyncPushSlow"]
+  # Con la API caída, su target de métricas también lo está: un solo correo.
+  - source_matchers: [alertname="ApiDown"]
+    target_matchers: [alertname="TargetDown", job="api"]

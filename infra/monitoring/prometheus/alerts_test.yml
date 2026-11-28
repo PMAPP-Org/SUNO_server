@@ -109,6 +109,58 @@ tests:
         alertname: SyncPushSlow
         exp_alerts: []
 
+  - name: SyncPushSlow ignora los 4xx rápidos (no esconden un push lento)
+    interval: 1m
+    input_series:
+      # 2 pushes/min lentos (2-3 s) y 20/min de 401 instantáneos: con los 4xx
+      # el p95 caería por debajo de 2 s; sin ellos es 2,95 s.
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="2xx", le="2.0"}'
+        values: "0+0x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="2xx", le="3.0"}'
+        values: "0+2x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="2xx", le="+Inf"}'
+        values: "0+2x90"
+      - series: 'suno_sync_push_duration_seconds_count{job="api", instance="api:8000", status="2xx"}'
+        values: "0+2x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="4xx", le="2.0"}'
+        values: "0+20x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="4xx", le="3.0"}'
+        values: "0+20x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="4xx", le="+Inf"}'
+        values: "0+20x90"
+      - series: 'suno_sync_push_duration_seconds_count{job="api", instance="api:8000", status="4xx"}'
+        values: "0+20x90"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SyncPushSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "El p95 de /v1/sync/push es 2.95s"
+              description: "El p95 de POST /v1/sync/push supera 2 s desde hace 30 minutos: es el disparador de migración de ADR-0010. Ver ADR-0041 y la prueba de carga (load.yml)."
+
+  - name: SyncPushSlow cuenta los 5xx lentos
+    interval: 1m
+    input_series:
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="5xx", le="2.0"}'
+        values: "0+0x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="5xx", le="3.0"}'
+        values: "0+2x90"
+      - series: 'suno_sync_push_duration_seconds_bucket{job="api", instance="api:8000", status="5xx", le="+Inf"}'
+        values: "0+2x90"
+      - series: 'suno_sync_push_duration_seconds_count{job="api", instance="api:8000", status="5xx"}'
+        values: "0+2x90"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SyncPushSlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "El p95 de /v1/sync/push es 2.95s"
+              description: "El p95 de POST /v1/sync/push supera 2 s desde hace 30 minutos: es el disparador de migración de ADR-0010. Ver ADR-0041 y la prueba de carga (load.yml)."
+
   - name: Certificado a 10 días de caducar → warning, no critical
     interval: 1m
     input_series:

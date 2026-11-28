@@ -119,7 +119,7 @@ jobs:
           probes = q('/api/v1/query?query=probe_success%7Bjob%3D%22api-probe%22%7D')["result"]
           ok = {r["metric"]["endpoint"]: r["value"][1] for r in probes}
           print("targets caídos:", down, "| sondas:", ok)
-          sys.exit(0 if not down and len(targets) >= 7 and ok == {"healthz": "1", "readyz": "1"} else 1)
+          sys.exit(0 if not down and len(targets) >= 8 and ok == {"healthz": "1", "readyz": "1"} else 1)
           PY
           }
           for _ in $(seq 1 40); do check && exit 0; sleep 5; done
