@@ -412,7 +412,7 @@ El **orden de construcción vigente es Paso 20 → 17 → 19 → 15** (Grupo C c
       - Fase abierta (Poisson, 1 push/s × 10 min) que bloquea con p95 < 1,5 s y p99 < 3 s; la ráfaga queda como reporte.
       - Histograma `suno_sync_push_duration_seconds` y alerta `SyncPushSlow` (disparador de ADR-0010).
     - **Local, misma sesión:** ráfaga p95 3,1–3,3 → 1,8–2,4 s; abierta p95 0,13 → 0,10 s.
-    - **Verificación:** suite completa 2423 passed (con `infra/load` montado); ruff, mypy, `makemigrations --check`, `check --deploy`, `check_naming.py`, `check_findings_map.py`, `check_lockfiles.py`, promtool y amtool limpios.
+    - **Verificación:** suite completa 2430 passed (con `infra/load` montado); ruff, mypy, `makemigrations --check`, `check --deploy`, `check_naming.py`, `check_findings_map.py`, `check_lockfiles.py`, promtool y amtool limpios.
     - **Pendiente:** la primera corrida de `load.yml` con el criterio nuevo tras integrar.
     - Issue aparte para el 502 de la ráfaga del 02-11: #113.
 
