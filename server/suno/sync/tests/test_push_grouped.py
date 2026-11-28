@@ -1,7 +1,7 @@
 """Ingesta por grupos de altas (#85, ADR-0041).
 
 El push escribe las altas **consecutivas** de `record` en un solo
-`INSERT … VALUES (…), (…) ON CONFLICT (id) DO NOTHING RETURNING`, y vacía el
+`INSERT … SELECT * FROM unnest(…) ON CONFLICT (id) DO NOTHING RETURNING`, y vacía el
 grupo antes de cualquier otra operación (update, delete, adjunto). Lo que se
 fija aquí es que la semántica por operación de ADR-0003 no cambia:
 
@@ -180,6 +180,29 @@ class GroupedCreatesTests(TestCase):
         )
         self.assertEqual([r["status"] for r in results], ["applied", "rejected", "applied"])
         self.assertEqual(record_of(second).change_seq, record_of(first).change_seq + 1)
+
+    def test_a_payload_that_does_not_parse_does_not_split_the_group(self) -> None:
+        broken = create_op(self.scenario)
+        broken["payload"]["campo_desconocido"] = 1
+        ops = [create_op(self.scenario), broken, create_op(self.scenario)]
+        with CaptureQueriesContext(connection) as captured:
+            results = self._results(ops)
+        self.assertEqual([r["status"] for r in results], ["applied", "rejected", "applied"])
+        self.assertEqual(len(_record_inserts(captured)), 1)
+
+    def test_integer_and_float_coordinates_share_a_group(self) -> None:
+        """Un array por columna: `lat` entero y `lat` decimal en el mismo `unnest`."""
+        whole, fractional = uuid.uuid4(), uuid.uuid4()
+        results = self._results(
+            [
+                create_op(self.scenario, record_id=whole, lat=4, lon=-74),
+                create_op(self.scenario, record_id=fractional, lat=4.6, lon=-74.08),
+                create_op(self.scenario, accuracy_m=5, altitude_m=2600.5),
+            ]
+        )
+        self.assertEqual({r["status"] for r in results}, {"applied"})
+        self.assertEqual((record_of(whole).lat, record_of(whole).lon), (4.0, -74.0))
+        self.assertEqual(record_of(fractional).lat, 4.6)
 
 
 @skip_without_db

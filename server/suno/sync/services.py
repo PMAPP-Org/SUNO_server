@@ -579,7 +579,9 @@ def _template_definitions(ctx: RequestContext, ids: set[uuid.UUID]) -> dict[uuid
     """`id → definition` de las versiones de plantilla **de esta organización**.
 
     Se puede leer antes del lock (ADR-0041): una versión publicada es inmutable
-    (ADR-012, `FormTemplateVersion.save`) y su FK es `PROTECT`, así que lo que
+    (ADR-012: `forms.services.publish_version` crea siempre una versión nueva y
+    `FormTemplateVersion.clean()` rechaza editar una publicada desde el Admin) y
+    su FK es `PROTECT`, así que lo que
     se lee no cambia entre esta consulta y el `COMMIT`. Una versión que no
     aparece aquí se vuelve a buscar bajo el lock (`_resolve_references`).
     """
@@ -886,6 +888,11 @@ def apply_push(
                     continue
 
                 item = parsed[key]
+                if isinstance(item, Rejection):
+                    # Un payload que no parsea no toca la base de datos ni
+                    # depende de ella: no hace falta vaciar el grupo por él.
+                    writer.settle(index, op, _rejected_result(op, item))
+                    continue
                 if isinstance(item, RecordWrite) and item.op_type == "create":
                     if writer.has_pending_id(item.entity_id):
                         # Dos altas del mismo `id`: la segunda va sola, después
