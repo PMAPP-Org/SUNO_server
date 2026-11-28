@@ -69,7 +69,7 @@ El lock por organización, su alcance y su orden **no cambian**: RD-14, ADR-0003
   | Ráfaga: p95 | 2 | 3,05–3,08 s | 1,84–2,24 s |
   | Ráfaga: ops/s | 2 | 1 500–1 518 | 2 038–2 483 |
 
-  Ninguna corrida tuvo errores ni operaciones sin aplicar. En local, la fase abierta ya pasaba antes con holgura: el criterio nuevo pasa con el código de antes y con el de ahora. La ráfaga baja alrededor de un 35 % y su throughput sube un 45–55 %, pero sigue por encima de 1,5 s, y es lo esperado de una cola serializada de 50.
+  "Después" se midió con `VALUES`. Con `unnest`, la versión final, las cifras quedan dentro del mismo rango: ráfaga p95 1,94–2,11 s con 4 CPU y 2,10–2,17 s con 2 CPU; abierta con 2 CPU, p95 0,084 s y p99 0,240 s. Ninguna corrida tuvo errores ni operaciones sin aplicar. En local, la fase abierta ya pasaba antes con holgura: el criterio nuevo pasa con el código de antes y con el de ahora. La ráfaga baja alrededor de un 35 % y su throughput sube un 45–55 %, pero sigue por encima de 1,5 s, y es lo esperado de una cola serializada de 50.
 - **La ráfaga sigue serializada:** su p95 crece linealmente con el número de dispositivos simultáneos (≈ 0,95 × N × tiempo dentro del lock). Por eso se reporta como capacidad y no bloquea.
 - **Si algún día el pico real de una organización se acerca al techo** (1 / tiempo dentro del lock, unos 15–30 pushes/s), la salida documentada sigue siendo el cursor por snapshot de doc 08 §4.4, no quitar el lock.
 - **Una dependencia nueva de runtime** (`prometheus-client`) y una ruta interna (`/metrics`) que Caddy no expone. El monitoreo raspa un target más (8).
