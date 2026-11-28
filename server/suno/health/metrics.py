@@ -28,7 +28,9 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
+from typing import Any
 
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction
 from django.http import Http404, HttpRequest, HttpResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -59,13 +61,25 @@ def _status_class(code: int) -> str:
 
 
 class SyncPushLatencyMiddleware:
-    """Observa la duración de cada `POST /v1/sync/push`. El resto pasa de largo."""
+    """Observa la duración de cada `POST /v1/sync/push`. El resto pasa de largo.
 
-    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+    Síncrono y asíncrono (`sync_capable`/`async_capable`): bajo ASGI con una
+    cadena async no obliga a Django a saltar a un hilo solo por él.
+    """
+
+    sync_capable = True
+    async_capable = True
+
+    def __init__(self, get_response: Callable[[HttpRequest], Any]) -> None:
         self.get_response = get_response
+        self._is_async = iscoroutinefunction(get_response)
+        if self._is_async:
+            markcoroutinefunction(self)
 
-    def __call__(self, request: HttpRequest) -> HttpResponse:
-        if request.path != SYNC_PUSH_PATH or request.method != "POST":
+    def __call__(self, request: HttpRequest) -> Any:
+        if self._is_async:
+            return self.__acall__(request)
+        if not _observed(request):
             return self.get_response(request)
         started = time.perf_counter()
         status = 500
@@ -74,12 +88,30 @@ class SyncPushLatencyMiddleware:
             status = response.status_code
             return response
         finally:
-            # Una excepción sin manejar también es una petición, y lenta o no
-            # cuenta como 5xx: si no se observara, el p95 mejoraría justo
-            # cuando el servidor falla.
-            SYNC_PUSH_SECONDS.labels(status=_status_class(status)).observe(
-                time.perf_counter() - started
-            )
+            _observe(status, started)
+
+    async def __acall__(self, request: HttpRequest) -> HttpResponse:
+        if not _observed(request):
+            return await self.get_response(request)
+        started = time.perf_counter()
+        status = 500
+        try:
+            response = await self.get_response(request)
+            status = response.status_code
+            return response
+        finally:
+            _observe(status, started)
+
+
+def _observed(request: HttpRequest) -> bool:
+    return request.path == SYNC_PUSH_PATH and request.method == "POST"
+
+
+def _observe(status: int, started: float) -> None:
+    # Una excepción sin manejar también es una petición, y lenta o no cuenta
+    # como 5xx: si no se observara, el p95 mejoraría justo cuando el servidor
+    # falla.
+    SYNC_PUSH_SECONDS.labels(status=_status_class(status)).observe(time.perf_counter() - started)
 
 
 def _registry() -> CollectorRegistry:

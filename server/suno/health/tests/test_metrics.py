@@ -46,6 +46,36 @@ class SyncPushLatencyTests(SimpleTestCase):
             middleware(RequestFactory().post(metrics.SYNC_PUSH_PATH))
         self.assertEqual(observed("5xx"), before + 1)
 
+    def test_the_middleware_also_runs_async(self) -> None:
+        """Bajo ASGI, con una cadena async, no fuerza un salto a un hilo."""
+        import asyncio
+
+        from asgiref.sync import iscoroutinefunction
+
+        async def view(request):
+            return HttpResponse(status=201)
+
+        middleware = metrics.SyncPushLatencyMiddleware(view)
+        self.assertTrue(metrics.SyncPushLatencyMiddleware.async_capable)
+        self.assertTrue(metrics.SyncPushLatencyMiddleware.sync_capable)
+        self.assertTrue(iscoroutinefunction(middleware))
+        before = observed("2xx")
+        response = asyncio.run(middleware(RequestFactory().post(metrics.SYNC_PUSH_PATH)))
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(observed("2xx"), before + 1)
+
+    def test_the_async_branch_counts_an_exception_as_5xx(self) -> None:
+        import asyncio
+
+        async def boom(request):
+            raise RuntimeError("fallo")
+
+        middleware = metrics.SyncPushLatencyMiddleware(boom)
+        before = observed("5xx")
+        with self.assertRaises(RuntimeError):
+            asyncio.run(middleware(RequestFactory().post(metrics.SYNC_PUSH_PATH)))
+        self.assertEqual(observed("5xx"), before + 1)
+
     def test_the_buckets_have_edges_at_the_thresholds(self) -> None:
         """1,5 s (criterio de carga) y 2 s (disparador de ADR-0010)."""
         middleware = metrics.SyncPushLatencyMiddleware(lambda request: HttpResponse(status=200))
