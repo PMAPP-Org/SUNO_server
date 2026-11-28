@@ -871,6 +871,7 @@ def apply_push(
                 saved=saved,
                 live_records=live_records,
                 authors=authors,
+                record_templates=checks.record_templates,
             )
             for index, op in enumerate(ops):
                 key = str(op.op_uuid)
@@ -914,7 +915,7 @@ def apply_push(
                     allocator=allocator,
                     now=now,
                 )
-                writer.settle(index, op, outcome)
+                writer.settle(index, op, outcome, item)
             writer.flush()
             results = writer.finish()
 
@@ -950,6 +951,15 @@ class _Checks:
             return self.early[key]
         return self.answers_gate.check(parsed, self.references)
 
+    @property
+    def record_templates(self) -> dict[uuid.UUID, uuid.UUID]:
+        """`record_id → template_version_id` que usa `answers` cuando un `update` no
+        nombra plantilla. **Mutable**: empieza con las filas que ya existían y el
+        bucle le suma las altas y cambios de plantilla que va aplicando, para que
+        un `update` de un registro creado en el mismo lote también se valide
+        (#118, RD-03)."""
+        return self.references.record_template_versions
+
 
 @dataclass(slots=True)
 class _PendingCreate:
@@ -981,8 +991,10 @@ class _BatchWriter:
         saved: dict[str, dict[str, Any]],
         live_records: set[uuid.UUID],
         authors: dict[uuid.UUID, uuid.UUID],
+        record_templates: dict[uuid.UUID, uuid.UUID],
     ) -> None:
         self.ctx = ctx
+        self.record_templates = record_templates
         self.cursor = cursor
         self.device_id = device_id
         self.batch_uuid = batch_uuid
@@ -1010,11 +1022,24 @@ class _BatchWriter:
         self._pending_ids.add(parsed.entity_id)
         self._pending_keys.add(str(op.op_uuid))
 
-    def settle(self, index: int, op: RawSyncOp, outcome: dict[str, Any]) -> None:
+    def settle(
+        self,
+        index: int,
+        op: RawSyncOp,
+        outcome: dict[str, Any],
+        parsed: RecordWrite | AttachmentWrite | Rejection | None = None,
+    ) -> None:
         """Fija el resultado de una operación y lo que depende de él."""
         self.results[index] = outcome
-        if op.entity == "record" and op.op_type == "create" and outcome["status"] == STATUS_APPLIED:
+        applied = outcome["status"] == STATUS_APPLIED
+        if op.entity == "record" and op.op_type == "create" and applied:
             self.authors[uuid.UUID(outcome["entity_id"])] = self.ctx.user_id
+        if applied and isinstance(parsed, RecordWrite):
+            template_version_id = parsed.fields.get("template_version_id")
+            if template_version_id is not None:
+                # La plantilla con la que la fila queda: la que validará un
+                # `update` posterior del mismo lote que no la nombre (#118).
+                self.record_templates[parsed.entity_id] = template_version_id
         self.saved[str(op.op_uuid)] = outcome  # un `op_uuid` repetido en el mismo lote
         _track_record(self.live_records, op, outcome)
         entity_id = outcome["entity_id"]
@@ -1070,7 +1095,7 @@ class _BatchWriter:
                 outcome = _conflict_result(p.op, server_rows[record_id])
             else:
                 outcome = _rejected_result(p.op, _unknown_row(record_id))
-            self.settle(p.index, p.op, outcome)
+            self.settle(p.index, p.op, outcome, p.parsed)
 
     def finish(self) -> list[dict[str, Any]]:
         """Los resultados en el orden de `ops`, con las repeticiones rellenadas."""

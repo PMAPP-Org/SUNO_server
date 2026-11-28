@@ -183,6 +183,42 @@ class GroupedCreatesTests(TestCase):
 
 
 @skip_without_db
+class AnswersOfRecordsCreatedInTheBatchTests(TestCase):
+    """Regresión de #118 (RD-03): un `update` que cambia `answers` sin nombrar la
+    plantilla se valida contra la de la fila, también si la fila se creó en el
+    mismo lote."""
+
+    def setUp(self) -> None:
+        self.scenario = build_scenario()
+
+    def test_update_answers_of_record_created_in_same_batch_is_validated(self) -> None:
+        record_id = uuid.uuid4()
+        response = push(
+            self.scenario,
+            [
+                create_op(self.scenario, record_id=record_id),
+                update_op(record_id, base_version=1, answers={"altura_cm": "basura", "x": 1}),
+            ],
+        )
+        results = response.json()["results"]
+        self.assertEqual([r["status"] for r in results], ["applied", "rejected"])
+        self.assertEqual(results[1]["error"]["code"], "validation_error")
+        self.assertEqual(record_of(record_id).answers, {"altura_cm": 12})
+
+    def test_valid_answers_of_record_created_in_same_batch_are_applied(self) -> None:
+        record_id = uuid.uuid4()
+        results = push(
+            self.scenario,
+            [
+                create_op(self.scenario, record_id=record_id),
+                update_op(record_id, base_version=1, answers={"altura_cm": 40}),
+            ],
+        ).json()["results"]
+        self.assertEqual([r["status"] for r in results], ["applied", "applied"])
+        self.assertEqual(record_of(record_id).answers, {"altura_cm": 40})
+
+
+@skip_without_db
 class MassConflictTests(TestCase):
     """Un lote reenviado con `op_uuid` nuevos y los mismos ids: todo `conflict`."""
 
