@@ -1,4 +1,4 @@
-"""Las sentencias CAS del push: **una sentencia por operación, sin read-then-write**.
+"""Las sentencias CAS del push: **la guarda dentro de la sentencia, sin read-then-write**.
 
 Mismo patrón que la rotación de refresh del Paso 7
 (`authn/services.py::refresh_session`: `UPDATE ... WHERE rotated_at IS NULL`),
@@ -7,9 +7,13 @@ sentencia, así que no existe ventana entre "leer la versión" y "escribir sobre
 ella" en la que dos escritores puedan ganar los dos (ADR-003).
 
 - `create` → `INSERT ... ON CONFLICT (id) DO NOTHING RETURNING`.
-  Cero filas significa que el `id` ya existía, que para un alta es
-  exactamente un fallo de CAS (`base_version: null` contra una fila que ya
-  tiene versión) ⇒ `conflict`.
+  Una fila que no vuelve en el `RETURNING` es un `id` que ya existía, que para
+  un alta es exactamente un fallo de CAS (`base_version: null` contra una fila
+  que ya tiene versión) ⇒ `conflict`. Las altas **consecutivas** de un lote van
+  en una sola sentencia multi-fila (`build_insert_many`, ADR-0041): la guarda
+  sigue siendo por fila —`ON CONFLICT` decide fila a fila— y el `RETURNING`
+  trae el `id`, porque Postgres no garantiza que las filas vuelvan en el orden
+  del `VALUES`.
 - `update`/`delete` → `UPDATE ... WHERE id = %s AND org_id = %s AND version = %s
   RETURNING`. Cero filas ⇒ `conflict`.
 - `delete` es un `update` que escribe `deleted_at`: los borrados son lógicos
@@ -37,8 +41,10 @@ que se concatena son identificadores obtenidos del modelo y citados con
 
 from __future__ import annotations
 
+import functools
 import json
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -47,7 +53,13 @@ from django.db import connection
 
 from suno.core.models import INITIAL_VERSION, Record, RecordAttachment
 
-__all__ = ["Statement", "build_attachment_insert", "build_insert", "build_update"]
+__all__ = [
+    "Statement",
+    "build_attachment_insert",
+    "build_insert",
+    "build_insert_many",
+    "build_update",
+]
 
 
 #: Nombre del contrato → nombre del campo en el modelo. Solo difieren los que
@@ -100,12 +112,19 @@ _INSERT_FIELDS: tuple[str, ...] = (
 # Bandit: el texto SQL solo interpola lo que devuelven `column()`/`table()`
 # —un nombre de contrato fuera de `_MODEL_FIELD_BY_CONTRACT_NAME` lanza
 # `KeyError` antes de llegar al SQL— y placeholders `%s`; los valores, nunca.
+@functools.cache
 def column(contract_name: str) -> str:
-    """Columna citada de un campo del contrato, resuelta contra `Record._meta`."""
+    """Columna citada de un campo del contrato, resuelta contra `Record._meta`.
+
+    Cacheada (ADR-0041): un alta usa 18 columnas, y resolver `_meta.get_field`
+    más `quote_name` 18 veces por operación era la mayor parte del Python del
+    bucle. El resultado solo depende del modelo, que no cambia en ejecución.
+    """
     field = Record._meta.get_field(_MODEL_FIELD_BY_CONTRACT_NAME[contract_name])
     return connection.ops.quote_name(field.column)
 
 
+@functools.cache
 def table() -> str:
     return connection.ops.quote_name(Record._meta.db_table)
 
@@ -133,6 +152,43 @@ def _placeholder_and_param(contract_name: str, value: Any) -> tuple[str, Any]:
     return "%s", value
 
 
+def _insert_row(
+    *,
+    org_id: uuid.UUID,
+    record_id: uuid.UUID,
+    change_seq: int,
+    created_by: uuid.UUID,
+    fields: dict[str, Any],
+) -> tuple[str, list[Any]]:
+    """`(%s, %s, ...)` y sus parámetros para una fila de `record`, en `_INSERT_FIELDS`."""
+    values: dict[str, Any] = {
+        "id": record_id,
+        "org_id": org_id,
+        "version": INITIAL_VERSION,
+        "change_seq": change_seq,
+        "deleted_at": None,
+        "created_by": created_by,
+        # Costos, etapa 1: un alta sin tarea las escribe en NULL.
+        "task_id": None,
+        "progress_pct": None,
+        # Costos, pieza 4: sin cantidades, la lista vacía.
+        "quantities": [],
+        **fields,
+    }
+    placeholders: list[str] = []
+    params: list[Any] = []
+    for name in _INSERT_FIELDS:
+        placeholder, param = _placeholder_and_param(name, values[name])
+        placeholders.append(placeholder)
+        params.append(param)
+    return f"({', '.join(placeholders)})", params
+
+
+def _insert_head() -> str:
+    columns = ", ".join(column(name) for name in _INSERT_FIELDS)
+    return f"INSERT INTO {table()} ({columns}) VALUES "  # nosec B608
+
+
 def build_insert(
     *,
     org_id: uuid.UUID,
@@ -149,34 +205,57 @@ def build_insert(
     de modo que un cliente no puede crear un registro en otra organización ni
     atribuírselo a otro usuario.
     """
-    values: dict[str, Any] = {
-        "id": record_id,
-        "org_id": org_id,
-        "version": INITIAL_VERSION,
-        "change_seq": change_seq,
-        "deleted_at": None,
-        "created_by": created_by,
-        # Costos, etapa 1: un alta sin tarea las escribe en NULL.
-        "task_id": None,
-        "progress_pct": None,
-        # Costos, pieza 4: sin cantidades, la lista vacía.
-        "quantities": [],
-        **fields,
-    }
-    columns: list[str] = []
-    placeholders: list[str] = []
-    params: list[Any] = []
-    for name in _INSERT_FIELDS:
-        placeholder, param = _placeholder_and_param(name, values[name])
-        columns.append(column(name))
-        placeholders.append(placeholder)
-        params.append(param)
-
+    row, params = _insert_row(
+        org_id=org_id,
+        record_id=record_id,
+        change_seq=change_seq,
+        created_by=created_by,
+        fields=fields,
+    )
     sql = (
-        f"INSERT INTO {table()} ({', '.join(columns)}) "  # nosec B608
-        f"VALUES ({', '.join(placeholders)}) "
+        f"{_insert_head()}{row} "  # nosec B608
         f"ON CONFLICT ({column('id')}) DO NOTHING "
         f"RETURNING {column('version')}, {column('change_seq')}"
+    )
+    return Statement(sql=sql, params=tuple(params))
+
+
+def build_insert_many(
+    *,
+    org_id: uuid.UUID,
+    created_by: uuid.UUID,
+    rows: Sequence[tuple[uuid.UUID, int, dict[str, Any]]],
+) -> Statement:
+    """Varias altas en **una** sentencia, con la misma guarda que `build_insert` (ADR-0041).
+
+    `rows` son `(record_id, change_seq, fields)`. Los `id` no pueden repetirse
+    dentro de la sentencia: con dos filas del mismo `id`, `DO NOTHING` insertaría
+    una y no habría forma de saber a qué operación corresponde; quien llama
+    deduplica (`services._BatchWriter`). El `RETURNING` empieza por el `id`: es
+    la única forma fiable de saber qué filas se insertaron.
+
+    Tamaño: 18 parámetros por fila, 9 000 para el lote máximo de 500, lejos del
+    límite de 65 535 del protocolo (que además no aplica con el binding del lado
+    del cliente que usa Django con psycopg 3).
+    """
+    if not rows:
+        raise ValueError("build_insert_many necesita al menos una fila")
+    tuples: list[str] = []
+    params: list[Any] = []
+    for record_id, change_seq, fields in rows:
+        row, row_params = _insert_row(
+            org_id=org_id,
+            record_id=record_id,
+            change_seq=change_seq,
+            created_by=created_by,
+            fields=fields,
+        )
+        tuples.append(row)
+        params.extend(row_params)
+    sql = (
+        f"{_insert_head()}{', '.join(tuples)} "  # nosec B608
+        f"ON CONFLICT ({column('id')}) DO NOTHING "
+        f"RETURNING {column('id')}, {column('version')}, {column('change_seq')}"
     )
     return Statement(sql=sql, params=tuple(params))
 

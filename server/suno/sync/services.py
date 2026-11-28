@@ -1,15 +1,21 @@
 """La transacción del push: lock → idempotencia → CAS → log (ADR-003, doc 08 §4.2).
 
-**El orden exacto, y por qué es ese** (doc 08 §4.2, diagrama de secuencia):
+**El orden exacto, y por qué es ese** (doc 08 §4.2, diagrama de secuencia;
+ingesta por grupos de ADR-0041):
 
 ```
+  parse_op + answers contra su plantilla        ← 0. solo trabajo puro, sin lock
+  SELECT ... FROM form_template_version          ←    (versiones inmutables, ADR-012)
 BEGIN
-  SELECT pg_advisory_xact_lock(org_id)          ← 1. antes de tocar nada
+  SELECT pg_advisory_xact_lock(org_id)          ← 1. antes de tocar nada mutable
   SELECT ... FROM sync_op_log WHERE op_uuid IN  ← 2. idempotencia, ya bajo el lock
-  SELECT MAX(change_seq) ...                    ← 3. de dónde sigue el cursor
-  SELECT ... FROM form_template_version|...     ← 4. referencias del lote
-  por operación:                                ← 5. cero queries de permisos
-      UPSERT ... WHERE version = base_version   ←    una sentencia, con change_seq dentro
+  SELECT ... referencias del lote               ← 3. tareas, asignaciones, validados…
+  SELECT MAX(change_seq) ...                    ← 4. de dónde sigue el cursor
+  por grupo de altas consecutivas:              ← 5. cero queries de permisos
+      INSERT ... VALUES (…), (…) ON CONFLICT    ←    una sentencia, change_seq por fila
+        DO NOTHING RETURNING id, ...
+  por update / delete / adjunto:
+      UPDATE ... WHERE version = base_version   ←    una sentencia, con change_seq dentro
   INSERT INTO sync_op_log ...                   ← 6. el resultado de cada operación
 COMMIT                                          ← 7. suelta el lock
 ```
@@ -33,7 +39,30 @@ Los tres puntos donde el orden **no** es intercambiable:
    ni un `SELECT FOR UPDATE`, ni una constraint que haga de red.
 
 3. **`change_seq` se asigna dentro del lock y se escribe en la misma sentencia
-   que aplica el cambio.** Ver `changeseq.py` para el argumento completo.
+   que aplica el cambio.** Ver `changeseq.py` para el argumento completo. En
+   un grupo de altas cada fila lleva su propio número, en el orden de las
+   operaciones.
+
+**Qué puede ir antes del lock, y qué no** (ADR-0041). Solo lo que no puede
+cambiar entre la lectura y el `COMMIT`: parsear el lote, leer las versiones de
+plantilla que nombra (inmutables una vez publicadas, FK `PROTECT`) y validar
+`answers` contra ellas. Todo lo demás se lee bajo el lock: el log de
+idempotencia, los registros validados (`select_for_update`, ADR-0038), las
+tareas (el importador de cronograma las cambia sin el lock de organización),
+las asignaciones, los dispositivos, los registros vivos de los adjuntos y el
+`change_seq`.
+
+**Grupos de altas** (ADR-0041). Las altas de `record` consecutivas se escriben
+en un solo `INSERT` multi-fila (`_BatchWriter`), que es donde se iba el tiempo
+dentro del lock: una ida y vuelta por alta. La semántica por operación no
+cambia: el grupo se vacía antes de cualquier otra operación (un update del
+mismo `id` ve el alta), un `id` repetido va solo tras vaciar el grupo, y el
+`RETURNING id` dice qué filas entraron; las que no, se leen en una consulta y
+se contestan `conflict` o `not_found`. Un error de la base de datos tumba el
+lote entero, igual que antes: el aislamiento por operación nunca vino de la
+base de datos sino de validar antes de escribir (`payloads.py`, `_References`,
+`_AnswersGate`).
+
 
 **Autorización: resuelta antes del bucle, cero queries dentro** (RD-07 /
 H-07 / ADR-013). El bucle no llama a ninguna `can_*`: para `record`, la
@@ -546,7 +575,34 @@ def _quantity_refs(
     return items, nodes, planned
 
 
-def _resolve_references(ctx: RequestContext, writes: list[RecordWrite]) -> _References:
+def _template_definitions(ctx: RequestContext, ids: set[uuid.UUID]) -> dict[uuid.UUID, Any]:
+    """`id → definition` de las versiones de plantilla **de esta organización**.
+
+    Se puede leer antes del lock (ADR-0041): una versión publicada es inmutable
+    (ADR-012, `FormTemplateVersion.save`) y su FK es `PROTECT`, así que lo que
+    se lee no cambia entre esta consulta y el `COMMIT`. Una versión que no
+    aparece aquí se vuelve a buscar bajo el lock (`_resolve_references`).
+    """
+    if not ids:
+        return {}
+    return dict(
+        scoped_qs(ctx, FormTemplateVersion).filter(pk__in=ids).values_list("pk", "definition")
+    )
+
+
+def _template_version_ids(writes: list[RecordWrite]) -> set[uuid.UUID]:
+    return {
+        value for write in writes if (value := write.fields.get("template_version_id")) is not None
+    }
+
+
+def _resolve_references(
+    ctx: RequestContext,
+    writes: list[RecordWrite],
+    known_definitions: dict[uuid.UUID, Any],
+) -> _References:
+    """Referencias del lote, **bajo el lock**. `known_definitions` llega leído de
+    antes del lock; aquí solo se consultan las versiones que no estaban en él."""
     wanted: dict[str, set[uuid.UUID]] = {
         "template_version_id": set(),
         "assignment_id": set(),
@@ -559,12 +615,9 @@ def _resolve_references(ctx: RequestContext, writes: list[RecordWrite]) -> _Refe
                 bucket.add(value)
 
     record_template_versions = _record_template_versions(ctx, writes)
-    definitions: dict[uuid.UUID, Any] = {}
     known = wanted["template_version_id"] | set(record_template_versions.values())
-    if known:
-        definitions = dict(
-            scoped_qs(ctx, FormTemplateVersion).filter(pk__in=known).values_list("pk", "definition")
-        )
+    definitions = {pk: known_definitions[pk] for pk in known if pk in known_definitions}
+    definitions.update(_template_definitions(ctx, known - definitions.keys()))
 
     items, nodes, planned = _quantity_refs(ctx, writes)
     return _References(
@@ -614,8 +667,26 @@ class _AnswersGate:
     __slots__ = ("_compiled", "_raw")
 
     def __init__(self, definitions: dict[uuid.UUID, Any]) -> None:
-        self._raw = definitions
+        self._raw = dict(definitions)
         self._compiled: dict[uuid.UUID, FormDefinition | None | _BrokenTemplate] = {}
+
+    def add_definitions(self, definitions: dict[uuid.UUID, Any]) -> None:
+        """Suma las definiciones leídas bajo el lock a las leídas antes."""
+        for pk, definition in definitions.items():
+            self._raw.setdefault(pk, definition)
+
+    def can_check_early(self, parsed: RecordWrite) -> bool:
+        """¿Se puede validar `answers` antes del lock? (ADR-0041)
+
+        Solo si la operación nombra su versión de plantilla y esa versión ya se
+        leyó: una versión publicada es inmutable (ADR-012), así que el
+        veredicto no cambia hasta el `COMMIT`. El `update` que omite la
+        plantilla depende de la fila actual y se valida bajo el lock.
+        """
+        if "answers" not in parsed.fields:
+            return False
+        template_version_id = parsed.fields.get("template_version_id")
+        return template_version_id is not None and template_version_id in self._raw
 
     def _template(self, template_version_id: uuid.UUID) -> FormDefinition | None | _BrokenTemplate:
         if template_version_id not in self._compiled:
@@ -653,7 +724,12 @@ class _AnswersGate:
             template_version_id = references.record_template_versions.get(parsed.entity_id)
         if template_version_id is None:
             return None
+        return self.check_against(parsed, template_version_id)
 
+    def check_against(
+        self, parsed: RecordWrite, template_version_id: uuid.UUID
+    ) -> Rejection | None:
+        """`answers` de `parsed` contra la versión `template_version_id`."""
         template = self._template(template_version_id)
         if template is None:
             return None
@@ -738,85 +814,111 @@ def apply_push(
     # los roles ya vienen resueltos en el contexto.
     check_write_record(ctx, _OrgResource(ctx.org_id))
 
+    # Antes del lock, solo trabajo puro (ADR-0041): parsear, leer las
+    # definiciones de plantilla (inmutables) y validar `answers` contra ellas.
+    # Nada de esto depende de lo que otra transacción pueda cambiar.
+    parsed: dict[str, RecordWrite | AttachmentWrite | Rejection] = {}
+    for op in ops:
+        key = str(op.op_uuid)
+        if key not in parsed:
+            parsed[key] = parse_op(op.entity, op.op_type, op.base_version, op.payload)
+    writes = [item for item in parsed.values() if isinstance(item, RecordWrite)]
+    definitions = _template_definitions(ctx, _template_version_ids(writes))
+    answers_gate = _AnswersGate(definitions)
+    early_answers = {
+        key: answers_gate.check_against(item, item.fields["template_version_id"])
+        for key, item in parsed.items()
+        if isinstance(item, RecordWrite) and answers_gate.can_check_early(item)
+    }
+
     with transaction.atomic():
         acquire_org_lock(ctx.org_id)
 
         saved = _saved_results(ctx, [op.op_uuid for op in ops])
-
-        # Paso puro: validar todo lo que no venga ya resuelto del log.
-        parsed: dict[str, RecordWrite | AttachmentWrite | Rejection] = {}
-        for op in ops:
-            key = str(op.op_uuid)
-            if key in saved or key in parsed:
-                continue
-            parsed[key] = parse_op(op.entity, op.op_type, op.base_version, op.payload)
+        # Lo ya registrado no se vuelve a resolver: solo lo nuevo.
+        pending = {key: item for key, item in parsed.items() if key not in saved}
 
         references = _resolve_references(
-            ctx, [item for item in parsed.values() if isinstance(item, RecordWrite)]
+            ctx,
+            [item for item in pending.values() if isinstance(item, RecordWrite)],
+            definitions,
         )
-        answers_gate = _AnswersGate(references.template_versions)
+        answers_gate.add_definitions(references.template_versions)
         # Registros vivos a los que apuntan los adjuntos del lote: una query, y
         # ninguna si el lote no trae adjuntos. Los que se crean dentro de este
-        # mismo lote se añaden en el bucle (el cliente envía el registro antes
+        # mismo lote se añaden al aplicarlos (el cliente envía el registro antes
         # que sus adjuntos).
         live_records = _live_record_ids(
-            ctx, [item for item in parsed.values() if isinstance(item, AttachmentWrite)]
+            ctx, [item for item in pending.values() if isinstance(item, AttachmentWrite)]
         )
         # Autores de los registros que el lote edita o borra: una query, y
         # ninguna si el lote solo trae altas. Un registro creado en este mismo
-        # lote lo añade el bucle (su autor es quien lo envía).
+        # lote lo añade `_BatchWriter.settle` (su autor es quien lo envía).
         authors = _authors_of_modifications(
-            ctx, [item for item in parsed.values() if isinstance(item, RecordWrite)]
+            ctx, [item for item in pending.values() if isinstance(item, RecordWrite)]
         )
         allocator = ChangeSeqAllocator.for_org(ctx)
         now = timezone.now()
+        checks = _Checks(references=references, answers_gate=answers_gate, early=early_answers)
 
-        results: list[dict[str, Any]] = []
-        log_rows: list[SyncOpLog] = []
         with connection.cursor() as cursor:
-            for op in ops:
+            writer = _BatchWriter(
+                ctx,
+                cursor=cursor,
+                ops=ops,
+                device_id=device_id,
+                batch_uuid=batch_uuid,
+                saved=saved,
+                live_records=live_records,
+                authors=authors,
+            )
+            for index, op in enumerate(ops):
                 key = str(op.op_uuid)
-                if key in saved:
+                if key in writer.saved:
                     # Idempotencia: el resultado guardado, sin re-aplicar nada.
-                    results.append(saved[key])
+                    writer.results[index] = writer.saved[key]
+                    continue
+                if writer.is_pending(key):
+                    # El mismo `op_uuid` repetido mientras su primera aparición
+                    # espera en el grupo: recibe ese resultado al vaciarse.
+                    writer.repeat_later(index, key)
                     continue
 
+                item = parsed[key]
+                if isinstance(item, RecordWrite) and item.op_type == "create":
+                    if writer.has_pending_id(item.entity_id):
+                        # Dos altas del mismo `id`: la segunda va sola, después
+                        # de escribir la primera, y el CAS la contesta `conflict`.
+                        writer.flush()
+                    else:
+                        rejection = _precheck(ctx, key, item, checks, authors)
+                        if rejection is not None:
+                            writer.settle(index, op, _rejected_result(op, rejection))
+                        else:
+                            # `take()` en orden de operación: el número viaja en
+                            # su fila del `INSERT` multi-fila.
+                            writer.defer_create(index, op, item, allocator.take())
+                        continue
+
+                # Cualquier otra operación vacía antes el grupo: un update, un
+                # delete o un adjunto pueden depender de un alta pendiente.
+                writer.flush()
                 outcome = _process(
                     ctx,
                     cursor=cursor,
                     op=op,
-                    parsed=parsed[key],
-                    references=references,
-                    answers_gate=answers_gate,
+                    parsed=item,
+                    checks=checks,
                     live_records=live_records,
                     authors=authors,
                     allocator=allocator,
                     now=now,
                 )
-                results.append(outcome)
-                if (
-                    op.entity == "record"
-                    and op.op_type == "create"
-                    and outcome["status"] == STATUS_APPLIED
-                ):
-                    authors[uuid.UUID(outcome["entity_id"])] = ctx.user_id
-                saved[key] = outcome  # un `op_uuid` repetido en el mismo lote
-                _track_record(live_records, op, outcome)
+                writer.settle(index, op, outcome)
+            writer.flush()
+            results = writer.finish()
 
-                entity_id = outcome["entity_id"]
-                if entity_id is not None:
-                    log_rows.append(
-                        _log_row(
-                            ctx,
-                            op_uuid=op.op_uuid,
-                            device_id=device_id,
-                            batch_uuid=batch_uuid,
-                            entity=op.entity,
-                            entity_id=uuid.UUID(entity_id),
-                            result=outcome,
-                        )
-                    )
-
+        log_rows = writer.log_rows
         if log_rows:
             # `ignore_conflicts=True`: `op_uuid` es PK **global**, así que una
             # `op_uuid` que ya exista en OTRA organización (colisión o intento
@@ -832,6 +934,175 @@ def apply_push(
             scoped_qs(ctx, SyncOpLog).bulk_create(log_rows, ignore_conflicts=True)
 
     return results
+
+
+@dataclass(frozen=True, slots=True)
+class _Checks:
+    """Lo que las comprobaciones de una operación necesitan, ya resuelto."""
+
+    references: _References
+    answers_gate: _AnswersGate
+    #: `op_uuid → veredicto de answers` calculado antes del lock (ADR-0041).
+    early: dict[str, Rejection | None]
+
+    def answers(self, key: str, parsed: RecordWrite) -> Rejection | None:
+        if key in self.early:
+            return self.early[key]
+        return self.answers_gate.check(parsed, self.references)
+
+
+@dataclass(slots=True)
+class _PendingCreate:
+    index: int
+    op: RawSyncOp
+    parsed: RecordWrite
+    change_seq: int
+
+
+class _BatchWriter:
+    """Resultados del lote y el grupo de altas pendientes (ADR-0041).
+
+    Las altas de `record` que llegan seguidas se acumulan y se escriben juntas
+    en un solo `INSERT` multi-fila (`flush`). El grupo se vacía antes de
+    cualquier otra operación, así que un update, un delete o un adjunto ven
+    siempre las altas que los preceden, igual que cuando cada alta era su
+    propia sentencia. Los resultados se rellenan en dos fases: las altas del
+    grupo, y los `op_uuid` que las repiten, reciben el suyo al vaciarse.
+    """
+
+    def __init__(
+        self,
+        ctx: RequestContext,
+        *,
+        cursor: Any,
+        ops: list[RawSyncOp],
+        device_id: uuid.UUID,
+        batch_uuid: uuid.UUID,
+        saved: dict[str, dict[str, Any]],
+        live_records: set[uuid.UUID],
+        authors: dict[uuid.UUID, uuid.UUID],
+    ) -> None:
+        self.ctx = ctx
+        self.cursor = cursor
+        self.device_id = device_id
+        self.batch_uuid = batch_uuid
+        self.saved = saved
+        self.live_records = live_records
+        self.authors = authors
+        self.results: list[dict[str, Any] | None] = [None] * len(ops)
+        self._log: list[tuple[int, SyncOpLog]] = []
+        self._pending: list[_PendingCreate] = []
+        self._pending_ids: set[uuid.UUID] = set()
+        self._pending_keys: set[str] = set()
+        self._repeats: list[tuple[int, str]] = []
+
+    def is_pending(self, key: str) -> bool:
+        return key in self._pending_keys
+
+    def has_pending_id(self, record_id: uuid.UUID) -> bool:
+        return record_id in self._pending_ids
+
+    def repeat_later(self, index: int, key: str) -> None:
+        self._repeats.append((index, key))
+
+    def defer_create(self, index: int, op: RawSyncOp, parsed: RecordWrite, change_seq: int) -> None:
+        self._pending.append(_PendingCreate(index, op, parsed, change_seq))
+        self._pending_ids.add(parsed.entity_id)
+        self._pending_keys.add(str(op.op_uuid))
+
+    def settle(self, index: int, op: RawSyncOp, outcome: dict[str, Any]) -> None:
+        """Fija el resultado de una operación y lo que depende de él."""
+        self.results[index] = outcome
+        if op.entity == "record" and op.op_type == "create" and outcome["status"] == STATUS_APPLIED:
+            self.authors[uuid.UUID(outcome["entity_id"])] = self.ctx.user_id
+        self.saved[str(op.op_uuid)] = outcome  # un `op_uuid` repetido en el mismo lote
+        _track_record(self.live_records, op, outcome)
+        entity_id = outcome["entity_id"]
+        if entity_id is not None:
+            self._log.append(
+                (
+                    index,
+                    _log_row(
+                        self.ctx,
+                        op_uuid=op.op_uuid,
+                        device_id=self.device_id,
+                        batch_uuid=self.batch_uuid,
+                        entity=op.entity,
+                        entity_id=uuid.UUID(entity_id),
+                        result=outcome,
+                    ),
+                )
+            )
+
+    def flush(self) -> None:
+        """Escribe el grupo pendiente en una sentencia y resuelve cada alta.
+
+        Un `id` que no vuelve en el `RETURNING` chocó con una fila existente:
+        `conflict` si es de esta organización, `not_found` si no (RD-11, sin
+        oráculo de existencia). Todas las filas en conflicto se leen en **una**
+        consulta.
+        """
+        if not self._pending:
+            return
+        group, self._pending = self._pending, []
+        self._pending_ids.clear()
+        self._pending_keys.clear()
+
+        statement = sql.build_insert_many(
+            org_id=self.ctx.org_id,
+            created_by=self.ctx.user_id,
+            rows=[(p.parsed.entity_id, p.change_seq, p.parsed.fields) for p in group],
+        )
+        self.cursor.execute(statement.sql, list(statement.params))
+        applied = {row[0]: row[1] for row in self.cursor.fetchall()}
+        clashes = [p.parsed.entity_id for p in group if p.parsed.entity_id not in applied]
+        server_rows: dict[uuid.UUID, Record] = {}
+        if clashes:
+            server_rows = {
+                row.pk: row for row in scoped_qs(self.ctx, Record).filter(pk__in=clashes)
+            }
+        for p in group:
+            record_id = p.parsed.entity_id
+            outcome: dict[str, Any]
+            if record_id in applied:
+                outcome = _applied_result(p.op, record_id, version=applied[record_id])
+            elif record_id in server_rows:
+                outcome = _conflict_result(p.op, server_rows[record_id])
+            else:
+                outcome = _rejected_result(p.op, _unknown_row(record_id))
+            self.settle(p.index, p.op, outcome)
+
+    def finish(self) -> list[dict[str, Any]]:
+        """Los resultados en el orden de `ops`, con las repeticiones rellenadas."""
+        for index, key in self._repeats:
+            self.results[index] = self.saved[key]
+        complete = [result for result in self.results if result is not None]
+        if len(complete) != len(self.results):  # pragma: no cover — defecto de este bucle
+            raise RuntimeError("una operación del lote quedó sin resultado")
+        return complete
+
+    @property
+    def log_rows(self) -> list[SyncOpLog]:
+        """Las filas del log, en el orden de las operaciones."""
+        return [row for _, row in sorted(self._log, key=lambda pair: pair[0])]
+
+
+def _unknown_row(record_id: uuid.UUID) -> Rejection:
+    """El CAS falló y la fila no existe **en esta organización**.
+
+    O el `update` apunta a un registro que nunca existió, o el `create` chocó
+    con un `id` que pertenece a otra organización. Los dos casos se contestan
+    igual y sin distinguirlos (RD-11: confirmar la existencia de una fila ajena
+    sería el oráculo de enumeración de H-16), y como `rejected` y no como
+    `conflict`: el contrato exige `server_row` en todo conflicto, y aquí no hay
+    fila autoritativa que adjuntar.
+    """
+    return Rejection(
+        code=CODE_NOT_FOUND,
+        message="Target row does not exist in this organization.",
+        details={"field": "payload.id", "reason": "unknown_row"},
+        entity_id=record_id,
+    )
 
 
 def _authors_of_modifications(
@@ -920,20 +1191,81 @@ def _process_attachment(
     return _conflict_result(op, server_row)
 
 
+def _precheck(
+    ctx: RequestContext,
+    key: str,
+    parsed: RecordWrite,
+    checks: _Checks,
+    authors: dict[uuid.UUID, uuid.UUID],
+) -> Rejection | None:
+    """Todo lo que puede rechazar una operación de `record` antes de escribirla.
+
+    Cero queries: autor, referencias, tarea, cantidades y `answers` llegan ya
+    resueltos. El orden es el de siempre y decide qué motivo se contesta cuando
+    hay varios. Va antes de tomar `change_seq`: una operación que no se aplica
+    no gasta número.
+    """
+    # Editar o borrar un registro ajeno: solo supervisión (`can_modify_record`).
+    # El autor ya se leyó en lote. Un registro que no existe sigue su camino y
+    # acaba en `not_found` por el CAS.
+    author = authors.get(parsed.entity_id) if parsed.op_type != "create" else None
+    if author is not None and not can_modify_record(ctx, _AuthoredRecord(ctx.org_id, author)):
+        return Rejection(
+            code=CODE_FORBIDDEN,
+            message="Only the record's author or a supervisor can modify it.",
+            details={"field": "created_by", "reason": "not_author"},
+            entity_id=parsed.entity_id,
+        )
+
+    references = checks.references
+    missing = references.missing(parsed.fields)
+    if missing is not None:
+        return Rejection(
+            code=CODE_NOT_FOUND,
+            message=f"Referenced {missing} does not exist in this organization.",
+            details={"field": missing, "reason": "unknown_reference"},
+            entity_id=parsed.entity_id,
+        )
+
+    validated_problem = references.validated_rejection(parsed)
+    if validated_problem is not None:
+        return validated_problem
+
+    # Costos, etapa 1: tarea vigente, de detalle y de la que quien envía es
+    # responsable.
+    task_problem = references.task_rejection(parsed)
+    if task_problem is not None:
+        return task_problem
+
+    # Costos, pieza 4: cantidades coherentes con la tarea, su ubicación y su plan.
+    quantity_problem = references.quantities_rejection(parsed)
+    if quantity_problem is not None:
+        return quantity_problem
+
+    # `answers` contra el esquema de **su** versión de plantilla (Paso 20). Va
+    # después de resolver referencias —hace falta saber que la plantilla existe
+    # en esta organización antes de validar contra ella—. Si la operación nombra
+    # su plantilla, el veredicto se calculó antes del lock (ADR-0041).
+    return checks.answers(key, parsed)
+
+
 def _process(
     ctx: RequestContext,
     *,
     cursor: Any,
     op: RawSyncOp,
     parsed: RecordWrite | AttachmentWrite | Rejection,
-    references: _References,
-    answers_gate: _AnswersGate,
+    checks: _Checks,
     live_records: set[uuid.UUID],
     authors: dict[uuid.UUID, uuid.UUID],
     allocator: ChangeSeqAllocator,
     now: datetime,
 ) -> dict[str, Any]:
-    """Resuelve **una** operación ya validada. Cero queries de permisos."""
+    """Resuelve **una** operación, en su propia sentencia. Cero queries de permisos.
+
+    Las altas de `record` normalmente no pasan por aquí sino por el grupo de
+    `_BatchWriter`; llegan solo las que repiten un `id` ya pendiente.
+    """
     if isinstance(parsed, Rejection):
         return _rejected_result(op, parsed)
     if isinstance(parsed, AttachmentWrite):
@@ -941,55 +1273,9 @@ def _process(
             ctx, cursor=cursor, op=op, parsed=parsed, live_records=live_records, allocator=allocator
         )
 
-    # Editar o borrar un registro ajeno: solo supervisión (`can_modify_record`).
-    # El autor ya se leyó en lote, así que esto no cuesta queries. Un registro
-    # que no existe sigue su camino y acaba en `not_found` por el CAS.
-    author = authors.get(parsed.entity_id) if parsed.op_type != "create" else None
-    if author is not None and not can_modify_record(ctx, _AuthoredRecord(ctx.org_id, author)):
-        return _rejected_result(
-            op,
-            Rejection(
-                code=CODE_FORBIDDEN,
-                message="Only the record's author or a supervisor can modify it.",
-                details={"field": "created_by", "reason": "not_author"},
-                entity_id=parsed.entity_id,
-            ),
-        )
-
-    missing = references.missing(parsed.fields)
-    if missing is not None:
-        return _rejected_result(
-            op,
-            Rejection(
-                code=CODE_NOT_FOUND,
-                message=f"Referenced {missing} does not exist in this organization.",
-                details={"field": missing, "reason": "unknown_reference"},
-                entity_id=parsed.entity_id,
-            ),
-        )
-
-    validated_problem = references.validated_rejection(parsed)
-    if validated_problem is not None:
-        return _rejected_result(op, validated_problem)
-
-    # Costos, etapa 1: tarea vigente, de detalle y de la que quien envía es
-    # responsable. Antes de tomar `change_seq`, como las respuestas.
-    task_problem = references.task_rejection(parsed)
-    if task_problem is not None:
-        return _rejected_result(op, task_problem)
-
-    # Costos, pieza 4: cantidades coherentes con la tarea, su ubicación y su plan.
-    quantity_problem = references.quantities_rejection(parsed)
-    if quantity_problem is not None:
-        return _rejected_result(op, quantity_problem)
-
-    # `answers` contra el esquema de **su** versión de plantilla (Paso 20). Va
-    # después de resolver referencias —hace falta saber que la plantilla existe
-    # en esta organización antes de validar contra ella— y antes de tomar un
-    # `change_seq`: una operación que no va a aplicarse no gasta número.
-    invalid_answers = answers_gate.check(parsed, references)
-    if invalid_answers is not None:
-        return _rejected_result(op, invalid_answers)
+    rejection = _precheck(ctx, str(op.op_uuid), parsed, checks, authors)
+    if rejection is not None:
+        return _rejected_result(op, rejection)
 
     # `take()` antes de saber si el CAS va a coincidir: el número tiene que
     # viajar dentro de la propia sentencia. Un conflicto deja por tanto un
@@ -1036,20 +1322,5 @@ def _process(
 
     server_row = scoped_qs(ctx, Record).filter(pk=parsed.entity_id).first()
     if server_row is None:
-        # El CAS falló y la fila no existe **en esta organización**. O el
-        # `update` apunta a un registro que nunca existió, o el `create` chocó
-        # con un `id` que pertenece a otra organización. Los dos casos se
-        # contestan igual y sin distinguirlos (RD-11: confirmar la existencia
-        # de una fila ajena sería el oráculo de enumeración de H-16), y como
-        # `rejected` y no como `conflict`: el contrato exige `server_row` en
-        # todo conflicto, y aquí no hay fila autoritativa que adjuntar.
-        return _rejected_result(
-            op,
-            Rejection(
-                code=CODE_NOT_FOUND,
-                message="Target row does not exist in this organization.",
-                details={"field": "payload.id", "reason": "unknown_row"},
-                entity_id=parsed.entity_id,
-            ),
-        )
+        return _rejected_result(op, _unknown_row(parsed.entity_id))
     return _conflict_result(op, server_row)
