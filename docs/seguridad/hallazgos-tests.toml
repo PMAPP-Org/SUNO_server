@@ -86,7 +86,8 @@ title = "N+1 de permisos dentro del bucle"
 severity = "HIGH"
 rd = "RD-07"
 evidence = [
-  { repo = "server", kind = "test", path = "server/suno/sync/tests/test_query_budget.py", contains = "def test_the_marginal_cost_of_an_operation_is_one_query" },
+  { repo = "server", kind = "test", path = "server/suno/sync/tests/test_query_budget.py", contains = "def test_a_batch_of_creates_costs_the_same_as_one_create" },
+  { repo = "server", kind = "test", path = "server/suno/sync/tests/test_query_budget.py", contains = "def test_the_marginal_cost_of_an_update_is_one_query" },
   { repo = "server", kind = "test", path = "server/suno/sync/tests/test_query_budget.py", contains = "def test_permission_queries_are_constant" },
   { repo = "server", kind = "test", path = "server/suno/sync/tests/test_pull_isolation_budget.py", contains = "def test_the_number_of_queries_does_not_grow_with_the_rows" },
   { repo = "server", kind = "test", path = "server/suno/backoffice/tests/test_services.py", contains = "def test_query_count_does_not_grow_with_the_rows" },
