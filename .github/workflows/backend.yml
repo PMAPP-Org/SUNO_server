@@ -89,6 +89,11 @@ jobs:
           python -m unittest infra/scripts/tests/test_check_naming.py
           python infra/scripts/check_naming.py concept
 
+      # Regresión de #113: Caddy suelta las conexiones ociosas hacia la API
+      # antes que uvicorn.
+      - name: Keep-alive de Caddy menor que el de uvicorn
+        run: python -m unittest infra/scripts/tests/test_keepalive.py
+
       # Cobertura de ramas del código de producción con suelo `fail_under`
       # (server/pyproject.toml, [tool.coverage.report]): bajar de ahí falla.
       - name: pytest + cobertura (contra PostgreSQL real)
