@@ -65,4 +65,8 @@ ENTRYPOINT ["./entrypoint.sh"]
 # uvicorn_worker.UvicornWorker (paquete uvicorn-worker) en vez de la clase
 # uvicorn.workers.UvicornWorker empaquetada dentro de uvicorn (deprecada/
 # retirada en versiones recientes de uvicorn).
-CMD ["gunicorn", "config.asgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "uvicorn_worker.UvicornWorker", "--workers", "3"]
+# --keep-alive 75: uvicorn-worker lo pasa como `timeout_keep_alive`. Tiene que
+# ser mayor que el `keepalive` del reverse_proxy de Caddy (60 s, infra/Caddyfile);
+# con el valor por defecto de gunicorn (2 s) uvicorn cerraba conexiones que
+# Caddy seguía reutilizando y salían 502 esporádicos (#113).
+CMD ["gunicorn", "config.asgi:application", "--bind", "0.0.0.0:8000", "--worker-class", "uvicorn_worker.UvicornWorker", "--workers", "3", "--keep-alive", "75"]
