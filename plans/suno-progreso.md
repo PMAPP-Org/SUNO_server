@@ -404,6 +404,17 @@ El **orden de construcción vigente es Paso 20 → 17 → 19 → 15** (Grupo C c
 
 - [x] **Paso 24** — Django Admin personalizado (back-office) + exportación CSV/Excel. Aislamiento por organización en todo el Admin (H-16 probado por HTTP), revisión de visitas (`VisitReview`), revocación de dispositivos, asignaciones con `change_seq`, publicación de plantillas validada, reintento de jobs, exportación CSV/XLSX con límite de 10 000 filas y neutralización de fórmulas, y derechos del titular (consulta y supresión por anonimización; ver `docs/seguridad/tratamiento-datos-personales.md`). Todas las acciones pasan por `backoffice/services.py` (política + auditoría).
 - [ ] **Paso 25** — Suite de seguridad, prueba de carga y validación de criterios de aceptación MVP (en curso: suite y mapa H-01…H-21 automatizados, workflow de carga listo; faltan su primera ejecución y las mediciones en dispositivo, ver [`docs/seguridad/verificacion-mvp.md`](../docs/seguridad/verificacion-mvp.md))
+  - **2026-11-28, #85 (rama `perf/sync-push`, sin integrar):** las 6 corridas semanales de `load.yml` fallaron (p95 de la ráfaga entre 2,33 y 4,26 s).
+    - **Diagnóstico:** el lock por organización serializa la ráfaga y, dentro del lock, había un `INSERT` por alta.
+    - **Cambio:** [ADR-0041](../docs/adr/0041-ingesta-por-grupos-y-carga-abierta.md).
+      - Altas consecutivas en un `INSERT … SELECT FROM unnest` con el mismo lock.
+      - Antes del lock, solo trabajo puro.
+      - Fase abierta (Poisson, 1 push/s × 10 min) que bloquea con p95 < 1,5 s y p99 < 3 s; la ráfaga queda como reporte.
+      - Histograma `suno_sync_push_duration_seconds` y alerta `SyncPushSlow` (disparador de ADR-0010).
+    - **Local, misma sesión:** ráfaga p95 3,1–3,3 → 1,8–2,4 s; abierta p95 0,13 → 0,10 s.
+    - **Verificación:** suite completa 2468 passed (con `infra/load` montado, tras la revisión); ruff, mypy, `makemigrations --check`, `check --deploy`, `check_naming.py`, `check_findings_map.py`, `check_lockfiles.py`, promtool y amtool limpios.
+    - **Pendiente:** la primera corrida de `load.yml` con el criterio nuevo tras integrar.
+    - Issues aparte: #113 (502 de la ráfaga del 02-11) y #118 (answers sin validar en un update sobre un alta del mismo lote, corregido en la rama).
 
 ---
 

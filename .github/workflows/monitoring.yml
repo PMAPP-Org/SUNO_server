@@ -119,7 +119,7 @@ jobs:
           probes = q('/api/v1/query?query=probe_success%7Bjob%3D%22api-probe%22%7D')["result"]
           ok = {r["metric"]["endpoint"]: r["value"][1] for r in probes}
           print("targets caídos:", down, "| sondas:", ok)
-          sys.exit(0 if not down and len(targets) >= 7 and ok == {"healthz": "1", "readyz": "1"} else 1)
+          sys.exit(0 if not down and len(targets) >= 8 and ok == {"healthz": "1", "readyz": "1"} else 1)
           PY
           }
           for _ in $(seq 1 40); do check && exit 0; sleep 5; done
@@ -134,7 +134,7 @@ jobs:
           exp = q("/api/v1/query?query=probe_ssl_earliest_cert_expiry")["result"]
           assert exp and float(exp[0]["value"][1]) > time.time(), exp
           rules = [r for g in q("/api/v1/rules")["groups"] for r in g["rules"]]
-          assert len(rules) == 14, len(rules)
+          assert len(rules) == 15, len(rules)
           print("certificado caduca:", time.ctime(float(exp[0]["value"][1])), "| reglas:", len(rules))
           PY
 

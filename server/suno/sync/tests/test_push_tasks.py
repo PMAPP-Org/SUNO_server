@@ -167,8 +167,9 @@ class TaskProgressPushTests(TestCase):
         )
         self.assertEqual((data["task_id"], data["progress_pct"]), (str(self.task(3).pk), 35.5))
 
-    def test_linked_operations_cost_one_query_each(self) -> None:
-        """La resolución de tareas va en bloque: no crece con el lote (RD-07)."""
+    def test_linked_creates_do_not_grow_the_query_count(self) -> None:
+        """La resolución de tareas va en bloque (RD-07) y las altas van en un solo
+        `INSERT` (ADR-0041): un lote de 200 cuesta las mismas queries que uno de 1."""
 
         def queries(size: int) -> int:
             ops = [self.linked(3, 10) for _ in range(size)]
@@ -178,7 +179,7 @@ class TaskProgressPushTests(TestCase):
             self.assertTrue(all(r["status"] == "applied" for r in response.json()["results"]))
             return len(captured.captured_queries)
 
-        self.assertEqual(queries(200), queries(1) + 199)
+        self.assertEqual(queries(200), queries(1))
 
 
 @skip_without_db

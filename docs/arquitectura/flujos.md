@@ -32,13 +32,15 @@ sequenceDiagram
     Note over APP: Sin red: guardar = una transacción local<br/>(fila + operación de outbox + adjunto pendiente)
 
     APP->>API: POST /v1/sync/push {device_id, batch_uuid, schema_version, ops[]}
+    Note over API: sin lock: parsea el lote y valida answers<br/>contra su versión de plantilla (inmutable)
     API->>PG: BEGIN + pg_advisory_xact_lock(org)
-    loop por operación (permisos ya resueltos en RequestContext)
-        API->>PG: ¿op_uuid en sync_op_log? → devuelve el resultado guardado
-        API->>PG: valida (formulario, tarea, cantidades, registro validado)<br/>UPSERT con CAS: version = base_version
-        API->>PG: change_seq = MAX + 1 (bajo el lock)
+    API->>PG: ¿op_uuid en sync_op_log? (una consulta) → resultados guardados
+    API->>PG: referencias, registros validados, change_seq = MAX + 1 (bajo el lock)
+    loop por grupo de altas consecutivas / por update, delete o adjunto
+        API->>PG: altas: INSERT multi-fila ON CONFLICT DO NOTHING RETURNING id
+        API->>PG: update/delete: UPDATE con CAS (version = base_version)
     end
-    API->>PG: COMMIT
+    API->>PG: INSERT sync_op_log + COMMIT
     API-->>APP: [{op_uuid, status: applied | conflict | rejected, server_row?, reason?}]
     Note over APP: conflict o rejected → cuarentena visible<br/>("Para revisar"); nunca se descarta en silencio
 

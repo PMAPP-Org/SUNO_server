@@ -1,6 +1,6 @@
 # ADR-0010: Un VPS con Docker Compose y Caddy; R2 para blobs y backups
 
-- **Estado:** Aceptada. Enmendada por [ADR-0014](0014-monitoreo-prometheus-grafana.md) (monitoreo) y, en el despliegue, por [ADR-0016](0016-despliegue-al-publicar-release.md), a su vez reemplazada por [ADR-0017](0017-despliegue-continuo-de-master.md).
+- **Estado:** Aceptada. Enmendada por [ADR-0014](0014-monitoreo-prometheus-grafana.md) (monitoreo) y, en el despliegue, por [ADR-0016](0016-despliegue-al-publicar-release.md), a su vez reemplazada por [ADR-0017](0017-despliegue-continuo-de-master.md). El disparador de migración se mide desde [ADR-0041](0041-ingesta-por-grupos-y-carga-abierta.md) (alerta `SyncPushSlow`).
 - **Fecha:** 2026-07-30
 
 ## Contexto

@@ -29,6 +29,7 @@ La app móvil tiene su propio `stack.md` en `docs/arquitectura/` de SUNO_client.
 | openpyxl + defusedxml | 3.1.5 / 0.7.1 | Lectura y escritura de `.xlsx` (presupuestos, matriz, costos, exportaciones) y XML seguro (MSPDI, XLSForm). | Planes de C5/C6 y piezas de costos |
 | reportlab | 5.1.0 | PDF del registro, del acta y del corte de consumos. | Plan C5/C6 |
 | segno | 1.6.6 | QR de equipos en SVG, sin dependencias. | `requirements.txt` |
+| prometheus-client | 0.26.0 | Histograma de latencia de `/v1/sync/push` (modo multiproceso). | [ADR-0041](../adr/0041-ingesta-por-grupos-y-carga-abierta.md) |
 
 ## Infraestructura
 

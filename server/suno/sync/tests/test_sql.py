@@ -219,3 +219,47 @@ class QuantitiesTests(SimpleTestCase):
         )
         self.assertIn('"quantities" = %s::jsonb', statement.sql)
         self.assertIn(json.dumps(self.ROWS), statement.params)
+
+
+class InsertManyTests(SimpleTestCase):
+    """Altas en bloque (ADR-0041): un array por columna, guarda CAS y `RETURNING id`."""
+
+    def build(self, n: int = 3) -> sql.Statement:
+        rows = [(uuid.uuid4(), 100 + i, create_fields()) for i in range(n)]
+        return sql.build_insert_many(org_id=ORG, created_by=USER, rows=rows)
+
+    def test_one_parameter_per_column_whatever_the_batch(self) -> None:
+        self.assertEqual(len(self.build(1).params), 18)
+        self.assertEqual(len(self.build(500).params), 18)
+
+    def test_each_column_carries_one_value_per_row_in_order(self) -> None:
+        statement = self.build(3)
+        self.assertTrue(all(len(values) == 3 for values in statement.params))
+        change_seq = statement.params[3]
+        self.assertEqual(change_seq, [100, 101, 102])
+
+    def test_the_server_authoritative_columns_come_from_the_caller(self) -> None:
+        statement = self.build(2)
+        self.assertEqual(statement.params[1], [ORG, ORG], "org_id lo pone el servidor")
+        self.assertEqual(statement.params[14], [USER, USER], "created_by lo pone el servidor")
+        self.assertEqual(statement.params[2], [INITIAL_VERSION, INITIAL_VERSION])
+
+    def test_guard_and_returning(self) -> None:
+        text = self.build().sql
+        self.assertIn("SELECT * FROM unnest(", text)
+        self.assertIn('ON CONFLICT ("id") DO NOTHING', text)
+        self.assertTrue(text.endswith('RETURNING "id", "version", "change_seq"'))
+
+    def test_array_types_come_from_the_model(self) -> None:
+        text = self.build().sql
+        for cast in ("%s::uuid[]", "%s::jsonb[]", "%s::timestamp with time zone[]"):
+            with self.subTest(cast=cast):
+                self.assertIn(cast, text)
+
+    def test_jsonb_values_travel_serialized(self) -> None:
+        answers = self.build(1).params[7]
+        self.assertEqual(json.loads(answers[0]), {"altura_cm": 12})
+
+    def test_an_empty_group_is_a_bug_not_an_empty_insert(self) -> None:
+        with self.assertRaises(ValueError):
+            sql.build_insert_many(org_id=ORG, created_by=USER, rows=[])

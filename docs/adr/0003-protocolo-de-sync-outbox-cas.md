@@ -1,6 +1,6 @@
 # ADR-0003: Sync con outbox, CAS por versión y aplicación síncrona
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada (ampliada por [ADR-0041](0041-ingesta-por-grupos-y-carga-abierta.md): ingesta por grupos y criterio de carga)
 - **Fecha:** 2026-07-30
 
 ## Contexto

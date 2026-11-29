@@ -2,13 +2,19 @@
 
 Problemas abiertos al 2026-11-17 (KI-02, KI-04, KI-07 y KI-10 resueltos el 2026-11-24), verificados contra el código, la CI y GitHub. Cada uno debe convertirse en un issue con la etiqueta `known-issue` (y su severidad); a partir de ahí **el issue es la fuente de verdad** y esta lista solo sirve de punto de partida. Severidades como en [`CONTRIBUTING.md`](../../CONTRIBUTING.md#bugs-y-parches): S1 crítica, S2 alta, S3 media, S4 baja.
 
-## KI-01. La prueba de carga semanal del push falla desde el 2026-10-19
+## KI-01. La prueba de carga semanal del push falla desde el 2026-10-19 — en resolución
 - **Issue:** [#85](https://github.com/PMAPP-Org/SUNO_server/issues/85)
 
 - **Título propuesto:** `Prueba de carga: p95 de /v1/sync/push 2,33 s, por encima del objetivo de 1,5 s`
 - **Severidad:** S3. Sin impacto visible con los usuarios actuales, pero es el riesgo S-05 de doc 08 (ráfaga de fin de jornada) y ADR-0010 fija 2 s como disparador de migración.
-- **Descripción:** `load.yml` (lunes 07:35 UTC) simula 50 dispositivos de una organización con 100 operaciones por lote contra el stack de producción. No se aplicó ninguna operación con fallo, pero el p95 no cumple. Las 5 ejecuciones programadas fallaron: 3,79 s (2026-10-19), …, 2,33 s (2026-11-16). El lock por organización del push (ADR-0003, ADR-0035) serializa a los 50 dispositivos. Hay que decidir si se optimiza el push, se cambia el criterio para runners compartidos o se mide en el VPS real.
-- **Evidencia:** `gh run list --workflow load.yml` (runs 39273297855 … 43917406983); log de 43917406983: `FALLO: p95 2.330 s ≥ 1.5 s (riesgo S-05)`; `infra/load/push_load.py`.
+- **Descripción:** `load.yml` (lunes 07:35 UTC) simulaba 50 dispositivos de una organización enviando a la vez lotes de 100 operaciones contra el stack de producción. No se perdió ninguna operación, pero el p95 no cumplía: las 6 corridas programadas fallaron, entre 2,33 s (2026-11-16) y 4,26 s (2026-11-23). El diagnóstico de #85 mostró que el lock por organización (ADR-0003, ADR-0035) serializa por completo la ráfaga y que, dentro del lock, el tiempo se iba en un `INSERT` por alta.
+- **Resolución (rama `perf/sync-push`, pendiente de integrar):** [ADR-0041](../adr/0041-ingesta-por-grupos-y-carga-abierta.md).
+  - Las altas consecutivas se escriben en un `INSERT` multi-fila, con el mismo lock.
+  - La prueba bloquea con un modelo abierto (Poisson, 1 push/s durante 10 min, p95 < 1,5 s y p99 < 3 s) y la ráfaga pasa a ser un reporte de capacidad.
+  - La alerta `SyncPushSlow` vigila el disparador de ADR-0010 en producción.
+  - **Queda abierto hasta** la primera corrida verde de `load.yml` tras integrar.
+- **Evidencia:** `gh run list --workflow load.yml` (runs 39273297855 … 45248985897); log de 45248985897: `FALLO: p95 4.255 s ≥ 1.5 s (riesgo S-05)`; `infra/load/push_load.py`.
+- **Relacionado:** [#113](https://github.com/PMAPP-Org/SUNO_server/issues/113) (502 esporádico en la ráfaga del 2026-11-02, posible carrera de keep-alive entre Caddy y uvicorn).
 
 ## KI-02. ~~Cuatro pruebas de `test_load_script.py` fallan al correr la suite en local~~ — resuelto
 

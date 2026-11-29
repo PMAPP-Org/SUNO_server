@@ -7,13 +7,15 @@ deltas, y cada llamada re-consultaba la vista SQL de roles: un lote de 500
 deltas costaba 500 consultas de permisos. RD-07 exige resolver los roles una
 vez, antes del bucle, y que las políticas sean evaluación en memoria.
 
-Un test que solo contara "queries totales" no serviría: crecerían igualmente
-con el tamaño del lote (una sentencia CAS por operación, que es el trabajo
-real). Lo que aquí se fija es más fuerte y más específico:
+Un test que solo contara "queries totales" no serviría: dependen de detalles
+de Django que no son lo que se protege. Lo que aquí se fija es más fuerte y más
+específico:
 
-1. **El coste marginal de una operación es exactamente una query.** Se mide un
-   lote de 1 y otro de 200 y se comprueba que la diferencia son 199 queries:
-   ni una sola consulta adicional se ha colado en el bucle.
+1. **Un lote de altas cuesta lo mismo sea de 1 o de 200** (#85, ADR-0041): las
+   altas consecutivas se escriben en un solo `INSERT` multi-fila, así que ni el
+   bucle de permisos ni el de escrituras crecen con el lote. Antes de ADR-0041
+   la pendiente era exactamente una query por operación (la sentencia CAS);
+   ahora es cero para las altas y sigue siendo una para update y delete.
 2. **Las consultas de permisos son una, sea el lote de 1 o de 200** — la del
    `RequestContext`, que `RequestContextAuth` hace antes de la vista.
 3. Ninguna consulta del bucle toca las tablas de identidad.
@@ -37,7 +39,7 @@ from suno.core.tests.dbsupport import (
     teardown_test_database,
 )
 
-from .factories import build_scenario, create_op, push
+from .factories import build_scenario, create_op, push, update_op
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -59,6 +61,10 @@ def queries_of(scenario, size: int) -> list[str]:
     return [query["sql"] for query in captured.captured_queries]
 
 
+def version_of(record_id: uuid.UUID) -> int:
+    return Record.objects.values_list("version", flat=True).get(pk=record_id)
+
+
 def count_touching(queries: list[str], table: str) -> int:
     return sum(1 for sql in queries if f'"{table}"' in sql)
 
@@ -68,18 +74,17 @@ class QueryBudgetTests(TestCase):
     def setUp(self) -> None:
         self.scenario = build_scenario()
 
-    def test_the_marginal_cost_of_an_operation_is_one_query(self) -> None:
+    def test_a_batch_of_creates_costs_the_same_as_one_create(self) -> None:
         one = queries_of(self.scenario, 1)
         many = queries_of(self.scenario, BATCH)
-        # `assertNumQueries` con el presupuesto **derivado** del lote de 1, en
-        # vez de un literal: el número exacto de queries fijas depende de
-        # detalles de Django (savepoints de `TestCase`) que no son lo que este
-        # test protege, y clavarlos a mano lo haría frágil sin hacerlo más
-        # estricto. Lo que se fija es la pendiente, que es lo que H-07 rompía.
+        # Presupuesto **derivado** del lote de 1, en vez de un literal: el número
+        # exacto de queries fijas depende de detalles de Django (savepoints de
+        # `TestCase`) que no son lo que este test protege. Lo que se fija es la
+        # pendiente: cero queries por alta adicional.
         self.assertEqual(
             len(many),
-            len(one) + (BATCH - 1),
-            "Una operación adicional debe costar exactamente una query "
+            len(one),
+            "Un alta adicional no debe costar ninguna query "
             f"(lote de 1: {len(one)}; lote de {BATCH}: {len(many)}).",
         )
 
@@ -87,8 +92,22 @@ class QueryBudgetTests(TestCase):
         """La forma `assertNumQueries` que pide el brief, con el mismo presupuesto."""
         baseline = len(queries_of(self.scenario, 1))
         ops = [create_op(self.scenario, record_id=uuid.uuid4()) for _ in range(BATCH)]
-        with self.assertNumQueries(baseline + BATCH - 1):
+        with self.assertNumQueries(baseline):
             push(self.scenario, ops)
+
+    def test_the_marginal_cost_of_an_update_is_one_query(self) -> None:
+        """Update y delete siguen siendo una sentencia CAS por operación."""
+        ids = [uuid.uuid4() for _ in range(BATCH)]
+        push(self.scenario, [create_op(self.scenario, record_id=i) for i in ids])
+
+        def updates(size: int) -> int:
+            ops = [update_op(i, base_version=version_of(i)) for i in ids[:size]]
+            with CaptureQueriesContext(connection) as captured:
+                response = push(self.scenario, ops)
+            assert response.status_code == 200, response.content
+            return len(captured.captured_queries)
+
+        self.assertEqual(updates(BATCH), updates(1) + BATCH - 1)
 
     def test_permission_queries_are_constant(self) -> None:
         """Una consulta de roles, la del `RequestContext`, cueste el lote 1 o 200."""
@@ -134,6 +153,24 @@ class QueryBudgetTests(TestCase):
             i for i, sql in enumerate(queries) if sql.startswith("INSERT INTO") and "record" in sql
         )
         self.assertLess(lock_at, first_write)
+
+    def test_only_immutable_reads_happen_before_the_lock(self) -> None:
+        """ADR-0041: antes del lock solo se leen las definiciones de plantilla
+        (inmutables, ADR-012). La idempotencia, las referencias mutables y el
+        `change_seq` se leen bajo el lock, como siempre."""
+        queries = queries_of(self.scenario, BATCH)
+        lock_at = next(i for i, sql in enumerate(queries) if "pg_advisory_xact_lock" in sql)
+        before = [sql for sql in queries[:lock_at] if not sql.startswith(("SAVEPOINT", "RELEASE"))]
+        sync_reads = [
+            sql for sql in before if any(f'"{t}"' in sql for t in ("form_template_version",))
+        ]
+        self.assertEqual(len(sync_reads), 1, "las definiciones se leen una vez, antes del lock")
+        for table in ("sync_op_log", "record", "assignment", "device", "project_task"):
+            with self.subTest(table=table):
+                self.assertFalse(
+                    [sql for sql in before if f'FROM "{table}"' in sql],
+                    f"{table} se lee antes del lock",
+                )
 
     def test_all_the_rows_land(self) -> None:
         """Un presupuesto de queries que se cumple sin escribir nada no valdría."""

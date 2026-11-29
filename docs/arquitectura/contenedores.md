@@ -59,7 +59,7 @@ flowchart LR
 | `worker` | Misma imagen | Bucle de la cola (`suno/jobs`): toma jobs con `SKIP LOCKED`, lease y heartbeat, reaper; periódicos `queue.reap`, `sync.purge_tombstones`, `attachments.gc_unconfirmed_uploads`, `security.purge_logs`. | Sin Celery ni Redis (ADR-0006). |
 | `db` | PostgreSQL 16 (sin PostGIS, ADR-0005) | Datos de negocio, cola `job`, `sync_op_log`, `audit_event`, buckets de rate limit. | Volumen `pgdata`. Sin puerto público. |
 | `backup` | `postgres:16` + `age` + `rclone` | `pg_dump` periódico cifrado con llave pública, retención, copia de blobs, métrica para Prometheus. | `infra/backup/`; simulacro de restauración en CI (`backup.yml`). |
-| Monitoreo | Prometheus, Alertmanager, Grafana, node-, postgres- y blackbox-exporter | Alertas probadas (`promtool test rules`); interfaces solo en `127.0.0.1` (túnel SSH). | ADR-0014, `infra/monitoring/`. |
+| Monitoreo | Prometheus, Alertmanager, Grafana, node-, postgres- y blackbox-exporter | Alertas probadas (`promtool test rules`); interfaces solo en `127.0.0.1` (túnel SSH). Raspa además `api:8000/metrics` (latencia de `/v1/sync/push`, ADR-0041) por la red interna. | ADR-0014, ADR-0041, `infra/monitoring/`. |
 | Desarrollo | MinIO, Mailpit | S3 local y correo simulado. | MinIO usa `latest` sin digest porque dejó de publicar imágenes (issue #21). |
 
 ## Fuera del VPS

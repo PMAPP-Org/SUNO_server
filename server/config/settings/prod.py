@@ -51,6 +51,12 @@ SECRET_KEY = _require_strong_secret_key(os.environ.get("DJANGO_SECRET_KEY"))
 ALLOWED_HOSTS = [
     host.strip() for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if host.strip()
 ]
+# Prometheus raspa `http://api:8000/metrics` por la red interna de compose
+# (suno/health/metrics.py, ADR-0041), con el nombre del servicio como Host.
+# Desde fuera no se llega con ese Host: Caddy solo enruta su propio dominio.
+METRICS_HOST = "api"
+if METRICS_HOST not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(METRICS_HOST)
 
 # --- RD-15: cabeceras de proxy confiable detrás de Caddy (doc 08 §5, ADR-010) ---
 # `infra/Caddyfile` sobrescribe INCONDICIONALMENTE X-Forwarded-Proto/For con
@@ -71,6 +77,9 @@ USE_X_FORWARDED_HOST = False
 # automático, pero es la misma defensa en profundidad que `manage.py check
 # --deploy` exige).
 SECURE_SSL_REDIRECT = True
+# La única ruta que se sirve en HTTP plano: la raspa Prometheus dentro de la
+# red de compose, sin pasar por Caddy (que la contesta 404 desde fuera).
+SECURE_REDIRECT_EXEMPT = [r"^metrics$"]
 
 # HSTS: un año, incluye subdominios. Coherente con la cabecera que
 # `infra/Caddyfile` ya envía a nivel de proxy (`Strict-Transport-Security`) —

@@ -66,6 +66,9 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = "core.AppUser"
 
 MIDDLEWARE = [
+    # Primero, para medir todo el tiempo de `POST /v1/sync/push` en el
+    # servidor (ADR-0041). Las demás rutas pasan de largo.
+    "suno.health.metrics.SyncPushLatencyMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # whitenoise: sirve `/static/*` (CSS/JS de Django Admin) directamente
     # desde el proceso de gunicorn (hallazgo Importante de la revisión final
