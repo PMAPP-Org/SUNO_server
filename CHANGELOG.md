@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.21.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.1...v0.21.2) (2026-11-29)
+
+
+### Corregido
+
+* **infra:** Caddy suelta las conexiones ociosas hacia la API antes que uvicorn ([#121](https://github.com/PMAPP-Org/SUNO_server/issues/121)) ([6d939d0](https://github.com/PMAPP-Org/SUNO_server/commit/6d939d0895c7bbcc701288028d5dd8e8ae228698))
+
 ## [0.21.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.0...v0.21.1) (2026-11-29)
 
 
