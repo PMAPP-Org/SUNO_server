@@ -118,6 +118,7 @@ def entry(
     reverses: CostEntry | None = None,
     note: str = "",
     description: str = "Concreto premezclado",
+    document_date: date | None = None,
 ) -> CostEntry:
     """Un movimiento escrito directo en la BD (sin el servicio): para el cálculo, el cargador
     y las restricciones. Aprobado: con soporte y aprobado por la supervisión."""
@@ -145,6 +146,7 @@ def entry(
         decision_note=note or ("Sin soporte válido" if status == CostStatus.REJECTED else ""),
         attachment=attachment,
         reverses=reverses,
+        document_date=document_date,
     )
     for budget_item in items:
         CostEntryItem.objects.create(org=world.org, entry=row, item=budget_item)

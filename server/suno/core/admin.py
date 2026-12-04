@@ -77,6 +77,8 @@ from suno.core.models import (
     LocationNode,
     Membership,
     Organization,
+    PeriodClose,
+    PeriodSnapshot,
     PrivacyConsent,
     QuantityPlan,
     Record,
@@ -995,3 +997,18 @@ class BlobAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: Any, obj: Any = None) -> bool:
         return False
+
+
+@admin.register(PeriodClose)
+class PeriodCloseAdmin(ReadOnlyAdmin):
+    """Costos, pieza 7a: se cierra y se reabre desde la pestaña Cierres, con auditoría."""
+
+    list_display = ("project", "month", "status", "version", "closed_at", "reopened_at")
+    list_filter = ("status",)
+
+
+@admin.register(PeriodSnapshot)
+class PeriodSnapshotAdmin(ReadOnlyAdmin):
+    """La foto es inmutable (también en la BD)."""
+
+    list_display = ("period", "version", "taken_at", "superseded_at", "fingerprint")

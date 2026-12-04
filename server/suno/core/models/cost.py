@@ -88,6 +88,9 @@ class CostEntry(OrgScopedModel):
     )
     #: Fecha de causación: define el periodo del control.
     incurred_on = models.DateField(verbose_name="fecha de causación")
+    #: Costos, pieza 7a: la fecha original cuando el movimiento se corrió a un mes abierto
+    #: porque el suyo estaba cerrado ("tardío"). Nula cuando coincide con `incurred_on`.
+    document_date = models.DateField(null=True, blank=True, verbose_name="fecha del documento")
     kind = models.CharField(max_length=24, choices=CostKind.choices, verbose_name="tipo")
     description = models.CharField(max_length=300, verbose_name="descripción")
     #: Con IVA incluido. Negativo solo en un reverso.
@@ -222,6 +225,11 @@ class CostEntry(OrgScopedModel):
         indexes = [
             models.Index(fields=["org", "project", "incurred_on"], name="cost_entry_day_idx"),
             models.Index(fields=["org", "project", "status"], name="cost_entry_status_idx"),
+            models.Index(
+                fields=["project", "document_date"],
+                condition=models.Q(document_date__isnull=False),
+                name="cost_entry_late_idx",
+            ),
         ]
         constraints = [
             # Pieza 6c: un corte escribe el neto de un destino, que puede ser negativo (se
@@ -268,6 +276,11 @@ class CostEntry(OrgScopedModel):
             models.CheckConstraint(
                 condition=_at_most_one_origin(), name="cost_entry_single_origin"
             ),
+            models.CheckConstraint(
+                condition=models.Q(document_date__isnull=True)
+                | models.Q(document_date__lt=models.F("incurred_on")),
+                name="cost_entry_document_date_before",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -277,6 +290,11 @@ class CostEntry(OrgScopedModel):
     def from_document(self) -> bool:
         """Viene de un acta, una compra, un corte, un ajuste o una planilla de tareo."""
         return any(getattr(self, f"{field}_id") is not None for field in ORIGIN_FIELDS)
+
+    @property
+    def is_late(self) -> bool:
+        """Se corrió al primer día abierto porque su mes estaba cerrado (pieza 7a)."""
+        return self.document_date is not None
 
 
 class CostEntryItem(OrgScopedModel):
