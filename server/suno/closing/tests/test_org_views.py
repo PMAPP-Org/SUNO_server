@@ -73,6 +73,15 @@ class OrgClosingTests(TestCase):
         self.assertNotContains(response, "Mar-2026 ya está cerrado.")
         self.assertNotContains(response, f'name="obras" value="{self.cw.project.pk}"')
 
+    def test_month_before_the_first_year_is_invalid(self) -> None:
+        for bad in ("0001-01", "1999-12"):
+            response = self.client.get(URL + f"?mes={bad}&hasta={bad}")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context["month"], APRIL)
+            self.assertEqual(response.context["matrix"].months[-1], APRIL)
+            response = self.client.post(URL + "cerrar/", {"mes": bad})
+            self.assertEqual(response.context["month"], APRIL)
+
     def test_close_selected_closes_what_passes_and_explains_the_rest(self) -> None:
         response = self.client.post(
             URL + "cerrar/",

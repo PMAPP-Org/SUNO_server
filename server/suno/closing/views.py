@@ -41,12 +41,18 @@ from .snapshot import dec
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ITEMS_PER_PAGE = 200  # ⚑D21
+FIRST_YEAR = 2000  # piso de entrada: un mes de la URL anterior a este año es un 404
 
 
 def _month(text: str) -> date:
-    """El mes de la URL; 404 si no es `AAAA-MM` o si no ha terminado (⚑D16)."""
+    """El mes de la URL; 404 si no es `AAAA-MM`, es anterior a `FIRST_YEAR` o no ha terminado
+    (⚑D16)."""
     found = parse_slug(text)
-    if found is None or found > add_months(month_start(timezone.localdate()), -1):
+    if (
+        found is None
+        or found.year < FIRST_YEAR
+        or found > add_months(month_start(timezone.localdate()), -1)
+    ):
         raise Http404
     return found
 
@@ -176,7 +182,10 @@ def detail(request: HttpRequest, project_id: UUID, month: str) -> HttpResponse:
     data = queries.current_data(ctx, project, found)
     period = _period(ctx, project, found)
     if data is None or period is None:
-        return redirect("closing:close", project.pk, slug(found))
+        # Sin foto vigente no hay detalle: quien puede cerrar va a "Cerrar"; el resto, a la lista.
+        if can_close_period(ctx, project):
+            return redirect("closing:close", project.pk, slug(found))
+        return redirect("closing:list", project.pk)
     totals = data.get("project", {})
     return _render(
         request,

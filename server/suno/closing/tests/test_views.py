@@ -223,6 +223,25 @@ class ClosingPageTests(TestCase):
         response = self.client.get(f"{self.base}2026-04/")
         self.assertRedirects(response, f"{self.base}2026-04/cerrar/", fetch_redirect_response=False)
 
+    def test_open_month_detail_without_close_permission_goes_to_the_list(self) -> None:
+        self.client.force_login(self.cw.viewer)
+        response = self.client.get(f"{self.base}2026-04/")
+        self.assertRedirects(response, self.base, fetch_redirect_response=False)
+
+    def test_months_before_the_first_year_404_without_creating_anything(self) -> None:
+        self.close_march()
+        for slug in ("0001-01", "1999-12"):
+            for suffix in ("", "items/", "excepciones/", "cerrar/", "reabrir/"):
+                self.assertEqual(self.client.get(f"{self.base}{slug}/{suffix}").status_code, 404)
+            self.assertEqual(self.client.post(f"{self.base}{slug}/cerrar/").status_code, 404)
+            self.assertEqual(
+                self.client.post(f"{self.base}{slug}/reabrir/", {"reason": "x"}).status_code, 404
+            )
+            self.assertEqual(
+                self.client.get(f"{self.base}{slug}/cierre-{slug}.xlsx").status_code, 404
+            )
+        self.assertEqual(PeriodClose.objects.count(), 1)
+
     def test_a_snapshot_is_never_recomputed_on_read(self) -> None:
         self.close_march()
         before = PeriodSnapshot.objects.get().data

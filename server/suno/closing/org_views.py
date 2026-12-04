@@ -23,6 +23,7 @@ from suno.projects.views import _ctx, _render
 from .months import add_months, label, month_start, parse_slug
 from .queries import org_matrix
 from .services import CloseOutcome, close_many
+from .views import FIRST_YEAR
 
 
 def _org_ctx(request: HttpRequest) -> RequestContext:
@@ -37,10 +38,13 @@ def _last_finished() -> date:
 
 
 def _chosen(text: str | None) -> date:
-    """El mes pedido si es válido y ya terminó; si no, el último terminado."""
+    """El mes pedido si es válido, de `FIRST_YEAR` en adelante y ya terminado; si no, el último
+    terminado."""
     found = parse_slug(text or "")
     last = _last_finished()
-    return found if found is not None and found <= last else last
+    if found is None or found.year < FIRST_YEAR or found > last:
+        return last
+    return found
 
 
 def _uuids(values: list[str]) -> list[UUID]:
