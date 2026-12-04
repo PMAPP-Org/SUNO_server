@@ -206,6 +206,12 @@ class MatrixRow:
     def blocked(self) -> bool:
         return not self.check.can_close
 
+    @property
+    def month_closed(self) -> bool:
+        """El mes elegido ya está cerrado: no se cierra otra vez. Sale de la validación, no de
+        `cells`, porque el mes elegido puede quedar fuera de los 12 meses de la tabla."""
+        return any(p.kind == "closed" for p in self.check.items)
+
 
 @dataclass(frozen=True)
 class OrgMatrix:
