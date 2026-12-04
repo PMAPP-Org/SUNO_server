@@ -75,6 +75,35 @@ class EstimateTests(SimpleTestCase):
         self.assertTrue(eac.estimate_range(**{**BASE, "ev": D("500000.00")}, trend=None).indicative)
         self.assertTrue(eac.estimate_range(**{**BASE, "bac": D("0")}, trend=None).indicative)
 
+    def test_equal_values_are_not_marked(self) -> None:
+        # AC = EV: CPI 1, el EAC por CPI es el presupuesto restante; sin SPI ni tendencia
+        # queda un solo valor distinto y no hay mínimo ni máximo (⚑D12).
+        even = {**BASE, "ac": D("900000.00"), "pv": D("0")}
+        found = eac.estimate_range(**even, trend=None)
+        self.assertEqual(found.get(CPI).eac, D("3600000.00"))
+        self.assertEqual(found.get(REMAINING).eac, D("3600000.00"))
+        self.assertFalse(any(e.lowest or e.highest for e in found.estimates))
+        self.assertEqual((found.low, found.high), (None, None))
+        # Con SPI 1 (PV = EV) los tres coinciden: tampoco se marca.
+        same = eac.estimate_range(**{**even, "pv": D("900000.00")}, trend=None)
+        self.assertEqual(len({e.eac for e in same.estimates if e.eac is not None}), 1)
+        self.assertFalse(any(e.lowest or e.highest for e in same.estimates))
+
+    def test_a_tie_in_the_lowest_marks_both(self) -> None:
+        # AC = EV y SPI 0,5 (PV = 2·EV): CPI y restante empatan abajo; CPI × SPI arriba.
+        found = eac.estimate_range(
+            **{**BASE, "ac": D("900000.00"), "pv": D("1800000.00")}, trend=None
+        )
+        self.assertEqual([e.method for e in found.estimates if e.lowest], [CPI, REMAINING])
+        self.assertEqual([e.method for e in found.estimates if e.highest], [CPI_SPI])
+        self.assertEqual((found.low, found.high), (D("3600000.00"), D("6300000.00")))
+
+    def test_exactly_twenty_percent_is_not_indicative(self) -> None:
+        self.assertFalse(
+            eac.estimate_range(**{**BASE, "ev": D("720000.00")}, trend=None).indicative
+        )
+        self.assertTrue(eac.estimate_range(**{**BASE, "ev": D("719999.99")}, trend=None).indicative)
+
     def test_eac_by_cpi_alone(self) -> None:
         self.assertEqual(eac.eac_by_cpi(D("3600000"), D("900000"), D("600000")), D("2400000.00"))
         self.assertIsNone(eac.eac_by_cpi(D("3600000"), D("0"), D("600000")))
