@@ -15,6 +15,7 @@ from datetime import date
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Max
+from django.http import Http404
 from django.utils import timezone
 
 from suno.control.earned_value import compute
@@ -209,4 +210,10 @@ def close_many(ctx: RequestContext, projects: Sequence[Project], month: date) ->
             outcomes.append(CloseOutcome(project, close_period(ctx, project, month)))
         except ClosingRejected as exc:
             outcomes.append(CloseOutcome(project, errors=tuple(exc.errors)))
+        # Lo que cambia entre la lista y el bloqueo (permiso retirado, obra borrada o fuera de la
+        # organización) rechaza solo esa obra: el lote sigue y la página pinta el resultado.
+        except PermissionDenied:
+            outcomes.append(CloseOutcome(project, errors=("No puedes cerrar esta obra.",)))
+        except Http404:
+            outcomes.append(CloseOutcome(project, errors=("No encontramos esta obra.",)))
     return outcomes

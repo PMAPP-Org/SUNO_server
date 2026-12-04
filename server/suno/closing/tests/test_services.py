@@ -232,3 +232,30 @@ class CloseManyTests(TestCase):
             [(o.closed, o.errors) for o in outcomes], [(False, ("No puedes cerrar esta obra.",))]
         )
         self.assertFalse(PeriodClose.objects.exists())
+
+    def test_a_project_that_stops_being_closable_does_not_cut_the_batch(self) -> None:
+        """La segunda revisión del permiso, bajo el bloqueo, falla en la primera obra: las demás
+        se cierran y la afectada sale rechazada con su motivo (⚑D31)."""
+        # Tres llamadas por obra: close_many, close_period antes del bloqueo y bajo el bloqueo.
+        allowed = [True, True, False, True, True, True]
+        with mock.patch.object(services, "can_close_period", side_effect=allowed):
+            outcomes = services.close_many(self.cw.ctx(), [self.second, self.cw.project], MARCH)
+        self.assertEqual(
+            [(o.project, o.closed, o.errors) for o in outcomes],
+            [(self.second, False, ("No puedes cerrar esta obra.",)), (self.cw.project, True, ())],
+        )
+        self.assertFalse(PeriodClose.objects.filter(project=self.second).exists())
+        self.assertTrue(
+            PeriodClose.objects.filter(project=self.cw.project, status="closed").exists()
+        )
+
+    def test_a_project_that_is_gone_does_not_cut_the_batch(self) -> None:
+        """`lock_project` no la encuentra (borrada o de otra organización): Http404 por obra."""
+        gone = closing_world("Otra").project
+        with mock.patch.object(services, "can_close_period", return_value=True):
+            outcomes = services.close_many(self.cw.ctx(), [gone, self.cw.project], MARCH)
+        self.assertEqual(
+            [(o.closed, o.errors) for o in outcomes],
+            [(False, ("No encontramos esta obra.",)), (True, ())],
+        )
+        self.assertFalse(PeriodClose.objects.filter(project=gone).exists())
