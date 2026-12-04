@@ -88,6 +88,18 @@ class LiveRangeTests(TestCase):
     def test_a_cut_inside_march_only_sees_up_to_february(self) -> None:
         self.assertIsNone(self.live(date(2026, 3, 20)).get(TREND).eac)  # type: ignore[attr-defined]
 
+    def test_a_cut_on_the_last_day_of_march_includes_march(self) -> None:
+        # ⚑D11: el último mes cerrado con fin ≤ corte; el 31/03 marzo ya terminó (enero-marzo).
+        found = self.live(date(2026, 3, 31))
+        self.assertIsNotNone(found.get(TREND).eac)  # type: ignore[attr-defined]
+        self.assertEqual(found.trend_cpi, D("0.86"))  # type: ignore[attr-defined]
+
+    def test_a_cut_one_day_before_the_end_of_march_has_no_trend(self) -> None:
+        # El 30/03 el último mes terminado es febrero: diciembre a febrero no tiene tres fotos.
+        found = self.live(date(2026, 3, 30))
+        self.assertIsNone(found.get(TREND).eac)  # type: ignore[attr-defined]
+        self.assertIsNone(found.trend_cpi)  # type: ignore[attr-defined]
+
     def test_the_official_snapshot_link(self) -> None:
         # Las rutas `closing:*` se montan en la Task 15; hasta entonces se comprueba con qué se
         # arma el enlace (la Task 15 vuelve a la URL literal).
