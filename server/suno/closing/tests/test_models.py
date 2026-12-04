@@ -9,7 +9,14 @@ from django.db import IntegrityError, ProgrammingError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from suno.core.models import CostEntry, PeriodClose, PeriodSnapshot, PeriodStatus
+from suno.core.models import (
+    BudgetVersion,
+    CostEntry,
+    PeriodClose,
+    PeriodSnapshot,
+    PeriodSnapshotBudgetVersion,
+    PeriodStatus,
+)
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -85,23 +92,68 @@ class PeriodSnapshotTests(TestCase):
             )
 
     def test_the_database_refuses_to_change_or_delete_a_snapshot(self) -> None:
-        with self.assertRaises(ProgrammingError), transaction.atomic():
+        with (
+            self.assertRaisesMessage(ProgrammingError, "solo se marca como reemplazada"),
+            transaction.atomic(),
+        ):
             PeriodSnapshot.objects.filter(pk=self.snapshot.pk).update(data={"otra": "cosa"})
-        with self.assertRaises(ProgrammingError), transaction.atomic():
+        with (
+            self.assertRaisesMessage(ProgrammingError, "period_snapshot es inmutable: no se borra"),
+            transaction.atomic(),
+        ):
             PeriodSnapshot.objects.filter(pk=self.snapshot.pk).delete()
 
     def test_superseding_once_is_the_only_allowed_change(self) -> None:
         PeriodSnapshot.objects.filter(pk=self.snapshot.pk).update(
             superseded_at=timezone.now(), reopen_reason="Faltaba una factura"
         )
-        with self.assertRaises(ProgrammingError), transaction.atomic():
+        with (
+            self.assertRaisesMessage(ProgrammingError, "period_snapshot ya está reemplazada"),
+            transaction.atomic(),
+        ):
             PeriodSnapshot.objects.filter(pk=self.snapshot.pk).update(reopen_reason="Otro motivo")
 
     def test_superseded_needs_its_reason(self) -> None:
         # El disparador (BEFORE) lo rechaza antes que el CHECK. Su `RAISE EXCEPTION` (SQLSTATE
         # P0001) llega con psycopg 3 como ProgrammingError, no como IntegrityError.
-        with self.assertRaises(ProgrammingError), transaction.atomic():
+        with (
+            self.assertRaisesMessage(ProgrammingError, "period_snapshot reemplazada sin motivo"),
+            transaction.atomic(),
+        ):
             PeriodSnapshot.objects.filter(pk=self.snapshot.pk).update(superseded_at=timezone.now())
+
+
+@skip_without_db
+class SnapshotBudgetVersionTests(TestCase):
+    """Las versiones de presupuesto de la foto (⚑D3): tabla intermedia con organización,
+    inmutable como la foto."""
+
+    def setUp(self) -> None:
+        self.cw = closing_world()
+        self.snapshot = stored_snapshot(self.cw, MARCH, project_flow("100", "50"))
+        self.version = BudgetVersion.objects.filter(budget=self.cw.budget).first()
+        self.link = PeriodSnapshotBudgetVersion.objects.create(
+            org=self.cw.world.org, snapshot=self.snapshot, budget_version=self.version
+        )
+
+    def test_the_snapshot_lists_its_budget_versions(self) -> None:
+        self.assertEqual(list(self.snapshot.budget_versions.all()), [self.version])
+        self.assertEqual(self.link.org_id, self.cw.world.org.pk)
+
+    def test_one_row_per_snapshot_and_version(self) -> None:
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            PeriodSnapshotBudgetVersion.objects.create(
+                org=self.cw.world.org, snapshot=self.snapshot, budget_version=self.version
+            )
+
+    def test_the_database_refuses_to_change_or_delete_a_link(self) -> None:
+        message = "period_snapshot_budget_version es inmutable"
+        with self.assertRaisesMessage(ProgrammingError, message), transaction.atomic():
+            PeriodSnapshotBudgetVersion.objects.filter(pk=self.link.pk).update(
+                budget_version=self.version
+            )
+        with self.assertRaisesMessage(ProgrammingError, message), transaction.atomic():
+            PeriodSnapshotBudgetVersion.objects.filter(pk=self.link.pk).delete()
 
 
 @skip_without_db

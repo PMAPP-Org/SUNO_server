@@ -7,6 +7,8 @@ Diseño: plans/2026-11-29-costos-pieza7a-cierre-design.md, sección 1.
 - `PeriodSnapshot`: la foto de cada cierre, versionada e inmutable (la BD lo exige con el
   disparador `period_snapshot_immutable` de la migración 0033). La vigente es la única sin
   `superseded_at`; una reapertura la deja como historial con su motivo.
+- `PeriodSnapshotBudgetVersion`: las versiones de presupuesto de cada foto, con organización
+  (ADR-011) e inmutables como la foto (disparador `period_snapshot_budget_version_immutable`).
 """
 
 from __future__ import annotations
@@ -102,7 +104,11 @@ class PeriodSnapshot(OrgScopedModel):
     )
     #: Las versiones de presupuesto vigentes al cerrar, una por presupuesto (⚑D3).
     budget_versions = models.ManyToManyField(
-        "core.BudgetVersion", related_name="+", blank=True, verbose_name="versiones de presupuesto"
+        "core.BudgetVersion",
+        through="PeriodSnapshotBudgetVersion",
+        related_name="+",
+        blank=True,
+        verbose_name="versiones de presupuesto",
     )
     #: Versión del cálculo, para leer fotos viejas si el cálculo cambia (⚑D29).
     calc_version = models.CharField(max_length=20, verbose_name="versión del cálculo")
@@ -138,3 +144,24 @@ class PeriodSnapshot(OrgScopedModel):
 
     def __str__(self) -> str:
         return f"{self.period_id}:v{self.version}"
+
+
+class PeriodSnapshotBudgetVersion(OrgScopedModel):
+    """Una versión de presupuesto vigente al tomar la foto (⚑D3). Se escribe al crear la foto
+    y nunca cambia: la BD rechaza `UPDATE` y `DELETE`."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    snapshot = models.ForeignKey(
+        PeriodSnapshot, on_delete=models.PROTECT, related_name="budget_version_links"
+    )
+    budget_version = models.ForeignKey(
+        "core.BudgetVersion", on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        db_table = "period_snapshot_budget_version"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["snapshot", "budget_version"], name="period_snapshot_budget_version_uq"
+            ),
+        ]
