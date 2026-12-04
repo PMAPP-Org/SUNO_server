@@ -20,6 +20,7 @@ from suno.core.models import (
     CostStatus,
     PeriodClose,
     PeriodStatus,
+    Project,
 )
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -82,6 +83,24 @@ class GuardTests(TestCase):
         mark_closed(closing_world("Otra").world, MARCH)
         self.assertEqual(self.effective(date(2026, 3, 20)), (date(2026, 3, 20), None))
 
+    def test_another_project_of_the_same_org_does_not_count(self) -> None:
+        """El filtro es por obra, no solo por organización."""
+        world = self.cw.world
+        other = Project.objects.create(org=world.org, name="Obra 2", created_by=world.admin)
+        PeriodClose.objects.create(
+            org=world.org,
+            project=other,
+            month=MARCH,
+            status=PeriodStatus.CLOSED,
+            closed_at=timezone.now(),
+            closed_by=world.admin,
+            version=1,
+        )
+        self.assertEqual(self.effective(date(2026, 3, 20)), (date(2026, 3, 20), None))
+        with transaction.atomic():
+            moved = dates.effective_date(self.ctx, other, date(2026, 3, 20))
+        self.assertEqual(moved, (APRIL, date(2026, 3, 20)))
+
     def test_stamp_entries_moves_in_place_and_counts_the_late_ones(self) -> None:
         mark_closed(self.cw.world, MARCH)
         rows = [self.unsaved(date(2026, 3, 31)), self.unsaved(date(2026, 4, 2))]
@@ -105,6 +124,9 @@ class GuardTests(TestCase):
                 dates.effective_date(self.ctx, self.cw.project, date(2026, 3, 20))
             with self.assertRaises(RuntimeError):
                 dates.stamp_entries(self.ctx, self.cw.project, [self.unsaved(date(2026, 3, 1))])
+            # También con la lista vacía: el error de programación no depende de los datos.
+            with self.assertRaises(RuntimeError):
+                dates.stamp_entries(self.ctx, self.cw.project, [])
 
     def test_notice_and_closed_labels(self) -> None:
         self.assertEqual(dates.late_notice(self.ctx, self.cw.project, date(2026, 3, 20)), "")

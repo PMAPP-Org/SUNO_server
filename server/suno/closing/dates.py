@@ -74,9 +74,9 @@ def stamp_entries(ctx: RequestContext, project: Project, entries: Sequence[CostE
     """Corre en su sitio `incurred_on` y llena `document_date` de movimientos sin guardar o por
     aprobar, con una sola consulta. Idempotente: parte de la fecha original si ya la tiene.
     Devuelve cuántos quedaron tardíos."""
+    _require_transaction()
     if not entries:
         return 0
-    _require_transaction()
     originals = [entry.document_date or entry.incurred_on for entry in entries]
     closed = closed_months(ctx, project, since=min(originals))
     late = 0

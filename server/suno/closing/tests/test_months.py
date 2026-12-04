@@ -28,7 +28,19 @@ class MonthTests(SimpleTestCase):
     def test_slug_round_trip(self) -> None:
         self.assertEqual(months.slug(MAR), "2026-03")
         self.assertEqual(months.parse_slug("2026-03"), MAR)
-        for bad in ("2026-3", "2026-13", "abcd-ef", "", "2026-03-01", "0000-01"):
+        # "\n" al final: `$` lo aceptaría; dígitos Unicode: `\d` sin ASCII los aceptaría.
+        unicode_digits = "٢٠٢٦-٠٣"  # 2026-03 en arábigo-índicos
+        for bad in (
+            "2026-3",
+            "2026-13",
+            "abcd-ef",
+            "",
+            "2026-03-01",
+            "0000-01",
+            "2026-03\n",
+            unicode_digits,
+            "２０２６-０３",  # 2026-03 con dígitos de ancho completo
+        ):
             with self.subTest(bad=bad):
                 self.assertIsNone(months.parse_slug(bad))
 

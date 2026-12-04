@@ -14,7 +14,8 @@ from datetime import date, timedelta
 from suno.equipment.charts import month_label
 
 ONE_DAY = timedelta(days=1)
-_SLUG = re.compile(r"^(\d{4})-(\d{2})$")
+#: Solo dígitos ASCII y la cadena entera (`fullmatch`: `$` aceptaría un "\n" al final).
+_SLUG = re.compile(r"(\d{4})-(\d{2})", re.ASCII)
 
 
 def month_start(day: date) -> date:
@@ -47,7 +48,7 @@ def slug(month: date) -> str:
 
 def parse_slug(text: str) -> date | None:
     """El mes de un `2026-03`; `None` si no es un mes válido (la vista responde 404)."""
-    found = _SLUG.match(text or "")
+    found = _SLUG.fullmatch(text or "")
     if found is None:
         return None
     year, month = int(found.group(1)), int(found.group(2))
