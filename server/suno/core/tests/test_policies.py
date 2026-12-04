@@ -433,6 +433,11 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_read_labor_registry": ORG,
             "can_manage_labor_registry": ORG,
             "can_export_labor_registry": ORG,
+            # Costos, pieza 7a: cierre mensual.
+            "can_read_closing": project(),
+            "can_close_period": project(),
+            "can_reopen_period": project(),
+            "can_export_closing": project(),
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -695,3 +700,64 @@ class LaborPolicyTests(SimpleTestCase):
         with self.assertRaises(HttpError) as denied:
             policies.check_manage_labor_registry(self.actor(SectionRole.VIEWER), ORG)
         self.assertEqual(denied.exception.status_code, 403)
+
+
+class ClosingPolicyTests(SimpleTestCase):
+    """Costos, pieza 7a (spec 3.4): cerrar pide `approve` de Costos en la obra; reabrir,
+    `reverse` con alcance de toda la organización."""
+
+    def actor(
+        self,
+        role: Any,
+        *,
+        scope: Any = AccessScope.ORGANIZATION,
+        projects: frozenset[uuid.UUID] = frozenset(),
+    ) -> RequestContext:
+        return RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.SUPERVISOR}),
+            section_access=(
+                SectionAccess(section=Section.COSTS, role=role, scope=scope, project_ids=projects),
+            ),
+        )
+
+    def test_by_role(self) -> None:
+        target = project()
+        expected = {
+            SectionRole.MANAGER: (True, True, True, True),
+            SectionRole.REVIEWER: (True, True, False, True),
+            SectionRole.CONTRIBUTOR: (True, False, False, True),
+            SectionRole.VIEWER: (True, False, False, True),
+        }
+        for role, (read, close, reopen, export) in expected.items():
+            ctx = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(policies.can_read_closing(ctx, target), read)
+                self.assertEqual(policies.can_close_period(ctx, target), close)
+                self.assertEqual(policies.can_reopen_period(ctx, target), reopen)
+                self.assertEqual(policies.can_export_closing(ctx, target), export)
+
+    def test_a_manager_limited_to_some_projects_closes_there_but_never_reopens(self) -> None:
+        target = project()
+        limited = self.actor(
+            SectionRole.MANAGER,
+            scope=AccessScope.PROJECTS,
+            projects=frozenset({target.id}),
+        )
+        self.assertTrue(policies.can_close_period(limited, target))
+        self.assertFalse(policies.can_reopen_period(limited, target))
+        self.assertFalse(policies.can_close_period(limited, project()))
+
+    def test_another_organization_gets_nothing(self) -> None:
+        other = project(org_id=uuid.uuid4())
+        ctx = self.actor(SectionRole.MANAGER)
+        self.assertFalse(policies.can_read_closing(ctx, other))
+        self.assertFalse(policies.can_reopen_period(ctx, other))
+
+    def test_check_helpers_raise(self) -> None:
+        ctx = self.actor(SectionRole.VIEWER)
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_close_period(ctx, project())
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_reopen_period(ctx, project())
