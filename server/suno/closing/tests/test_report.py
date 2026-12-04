@@ -3,21 +3,21 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
 
 from suno.closing import report, services
-from suno.core.models import CostScope, PeriodSnapshot
+from suno.core.models import CostScope, EquipmentUsage, PeriodSnapshot, Trip
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
 from suno.costs import services as cost_services
-from suno.costs.tests.factories import entry, equipment, item, support_blob, usage
+from suno.costs.tests.factories import entry, equipment, item, support_blob, trip, usage
 from suno.matrix.tests.factories import quantity_record, quantity_row
 
 from .factories import MARCH, TODAY, closing_world
@@ -66,6 +66,26 @@ class ExceptionsReportTests(TestCase):
         found = report.late_entries(self.cw.ctx(), self.project, MARCH)
         self.assertEqual([(row.automatic, row.amount, row.incurred_on) for row in found],
                          [(True, D("200000.00"), date(2026, 3, 25))])  # fmt: skip
+
+    def test_trip_created_after_the_close_is_listed(self) -> None:
+        """⚑D6: los viajes se detectan por fecha de creación."""
+        made = trip(self.cw.world, date(2026, 3, 25), "300000.00")
+        found = report.late_entries(self.cw.ctx(), self.project, MARCH)
+        self.assertEqual(
+            [(row.automatic, row.kind, row.amount, row.incurred_on, row.description)
+             for row in found],
+            [(True, "Transporte de terceros", D("300000.00"), date(2026, 3, 25),
+              f"Viaje {made.number} · Gravas")],
+        )  # fmt: skip
+
+    def test_automatic_costs_created_before_the_close_are_not_listed(self) -> None:
+        first_close = PeriodSnapshot.objects.get().taken_at
+        before = first_close - timedelta(days=1)
+        old_usage = usage(self.cw.world, equipment(self.cw.world), date(2026, 3, 25), "200000.00")
+        old_trip = trip(self.cw.world, date(2026, 3, 26), "300000.00")
+        EquipmentUsage.objects.filter(pk=old_usage.pk).update(created_at=before, updated_at=before)
+        Trip.objects.filter(pk=old_trip.pk).update(created_at=before)
+        self.assertEqual(report.late_entries(self.cw.ctx(), self.project, MARCH), [])
 
     def test_changes_during_a_reopening(self) -> None:
         services.reopen_period(self.cw.ctx(), self.project, MARCH, "Faltaba una factura")

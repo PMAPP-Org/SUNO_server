@@ -2,7 +2,11 @@
 
 1. Tardíos: movimientos del libro con fecha del documento en el mes y aplicados después; y los
    costos automáticos del mes (equipos propios, transporte) registrados o cambiados después del
-   primer cierre, que no se corren (⚑D6).
+   primer cierre, que no se corren (⚑D6). Los usos se detectan por `updated_at` (creados o
+   modificados) y los viajes solo por `created_at`, porque `Trip` no tiene `updated_at`. Límite
+   conocido: un viaje sin tarifa al cerrar que se valora después (`recalculate_trip_prices`)
+   cambia el AC vivo del mes sin aparecer aquí (ver el issue de ⚑D6). En los usos recalculados
+   "quién" es quien registró el uso, porque `recalculate_usage_costs` no cambia `updated_by`.
 2. Cambios durante una reapertura: lo aprobado con fecha del mes entre la reapertura y el cierre
    siguiente, y la diferencia por indicador entre las dos versiones (⚑D15).
 3. EV validado tarde: el EV acumulado al corte de la foto frente al recalculado hoy con el mismo
