@@ -1,0 +1,14 @@
+{% for panel, title in evolution_panels %}
+<figure class="cl-chart">
+  <figcaption>{{ title }}</figcaption>
+  <div class="cl-plot">
+    <span class="cl-top">{{ panel.top_label }}</span>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="{{ title }}">
+      {% if panel.reference is not None %}<line class="cl-ref" x1="0" x2="100" y1="{{ panel.reference|stringformat:'s' }}" y2="{{ panel.reference|stringformat:'s' }}" vector-effect="non-scaling-stroke"/>{% endif %}
+      {% for line in panel.lines %}{% if line.points %}<polyline class="{{ line.css }}" points="{{ line.points }}" fill="none" vector-effect="non-scaling-stroke"/>{% endif %}{% endfor %}
+    </svg>
+  </div>
+  <ol class="cl-x">{% for x, text in panel.x_labels %}<li style="left: {{ x|stringformat:'s' }}%">{{ text }}</li>{% endfor %}</ol>
+  <ul class="cl-legend">{% for line in panel.lines %}<li><span class="{{ line.css }}"></span>{{ line.name }}</li>{% endfor %}</ul>
+</figure>
+{% endfor %}

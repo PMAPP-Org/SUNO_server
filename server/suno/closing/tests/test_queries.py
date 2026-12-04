@@ -101,16 +101,12 @@ class LiveRangeTests(TestCase):
         self.assertIsNone(found.trend_cpi)  # type: ignore[attr-defined]
 
     def test_the_official_snapshot_link(self) -> None:
-        # Las rutas `closing:*` se montan en la Task 15; hasta entonces se comprueba con qué se
-        # arma el enlace (la Task 15 vuelve a la URL literal).
-        url = "/plataforma/proyectos/x/cierres/2026-03/"
-        with mock.patch("suno.closing.queries.reverse", return_value=url) as reverse:
-            self.assertEqual(
-                queries.official_link(self.ctx, self.cw.project, date(2026, 3, 20)),
-                ("Mar-2026", url),
-            )
-            reverse.assert_called_once_with("closing:detail", args=[self.cw.project.pk, "2026-03"])
-            self.assertIsNone(queries.official_link(self.ctx, self.cw.project, date(2026, 4, 20)))
+        url = f"/plataforma/proyectos/{self.cw.project.pk}/cierres/2026-03/"
+        self.assertEqual(
+            queries.official_link(self.ctx, self.cw.project, date(2026, 3, 20)),
+            ("Mar-2026", url),
+        )
+        self.assertIsNone(queries.official_link(self.ctx, self.cw.project, date(2026, 4, 20)))
 
 
 @skip_without_db

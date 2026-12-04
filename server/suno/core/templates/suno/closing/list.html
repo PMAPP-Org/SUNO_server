@@ -1,0 +1,39 @@
+{% extends "suno/projects/base.html" %}
+{% load money_tags %}
+{% block title %}Cierres · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<section class="cl-panel" aria-labelledby="cl-evolution">
+  <div class="cl-head">
+    <h2 id="cl-evolution">Evolución de los cierres</h2>
+    {% if can_export %}<a class="button secondary" href="{% url 'closing:series_xlsx' project.pk %}">Exportar serie (Excel)</a>{% endif %}
+  </div>
+  {% if evolution_panels %}{% include "suno/closing/_evolution.html" %}{% else %}<p class="cl-empty">Aún no hay meses cerrados.</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="cl-months">
+  <h2 id="cl-months">Meses</h2>
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="cl-table">
+      <thead><tr><th scope="col">Mes</th><th scope="col">Estado</th><th scope="col">Versión</th><th scope="col">Cerró</th><th scope="col">Fecha</th><th scope="col" class="num">CPI</th><th scope="col" class="num">SPI</th><th scope="col" class="num">EAC por CPI</th><th scope="col" class="num">Rango</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          <td>{% if row.closed %}<span class="cl-status cl-closed">Cerrado</span>{% elif row.reopened_at %}<span class="cl-status cl-reopened">Reabierto</span>{% else %}<span class="cl-status">Abierto</span>{% endif %}</td>
+          <td>{% if row.version %}v{{ row.version }}{% else %}—{% endif %}</td>
+          <td>{% if row.closed %}{{ row.closed_by|default:"—" }}{% else %}—{% endif %}</td>
+          <td>{% if row.closed and row.closed_at %}{{ row.closed_at|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.cpi is not None %}{{ row.cpi|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.spi is not None %}{{ row.spi|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.eac_cpi is not None %}{{ row.eac_cpi|money }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.low is not None %}{{ row.low|money }} – {{ row.high|money }}{% if row.indicative %} <small>(indicativo)</small>{% endif %}{% else %}—{% endif %}</td>
+          <td>{% if row.closed %}<a href="{% url 'closing:detail' project.pk row.slug %}">Ver</a>{% elif can_close %}<a href="{% url 'closing:close' project.pk row.slug %}">Cerrar…</a>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="cl-empty">La obra todavía no tiene movimientos ni avance.</p>{% endif %}
+</section>
+{% endblock %}

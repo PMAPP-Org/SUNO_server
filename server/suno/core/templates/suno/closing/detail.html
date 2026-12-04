@@ -1,0 +1,40 @@
+{% extends "suno/projects/base.html" %}
+{% load money_tags %}
+{% block title %}Cierre {{ month_label }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a></p>
+<div class="cl-head">
+  <h2>{{ month_label }} · Versión {{ period.version }}</h2>
+  <div class="cl-actions">
+    <a class="button secondary" href="{% url 'closing:items' project.pk month_slug %}">Ítems</a>
+    <a class="button secondary" href="{% url 'closing:exceptions' project.pk month_slug %}">Excepciones</a>
+    {% if can_export %}<a class="button secondary" href="{% url 'closing:snapshot_xlsx' project.pk month_slug month_slug %}">Excel</a>{% endif %}
+    {% if can_reopen and is_last_closed %}<a class="button secondary" href="{% url 'closing:reopen' project.pk month_slug %}">Reabrir…</a>{% endif %}
+  </div>
+</div>
+<p class="cl-meta">Cerró {{ period.closed_by.display_name|default:period.closed_by.username }} el {{ period.closed_at|date:"d/m/Y H:i" }}. Foto al {{ header_cut|date:"d/m/Y" }}.</p>
+<section class="cl-metrics" aria-label="Indicadores del mes">
+  <article><span>BAC</span><strong>{{ totals.bac|money }}</strong></article>
+  <article><span>EV acumulado</span><strong>{{ totals.ev|money }}</strong><small>del mes {{ totals.ev_month|money }}</small></article>
+  <article><span>AC directo acumulado</span><strong>{{ totals.ac_direct|money }}</strong><small>del mes {{ totals.ac_direct_month|money }}</small></article>
+  <article><span>AC total</span><strong>{{ totals.ac_total|money }}</strong><small>con administración</small></article>
+  <article><span>CPI</span><strong>{% if totals.cpi %}{{ totals.cpi|floatformat:2 }}{% else %}—{% endif %}</strong></article>
+  <article><span>SPI</span><strong>{% if totals.spi %}{{ totals.spi|floatformat:2 }}{% else %}—{% endif %}</strong></article>
+</section>
+{% include "suno/closing/_range.html" %}
+<section class="cl-panel" aria-labelledby="cl-chapters">
+  <h2 id="cl-chapters">Por capítulo</h2>
+  {% if chapters %}<div class="pj-scroll"><table class="cl-table">
+    <thead><tr><th scope="col">Capítulo</th><th scope="col" class="num">BAC</th><th scope="col" class="num">EV</th><th scope="col" class="num">AC</th><th scope="col" class="num">EV del mes</th><th scope="col" class="num">AC del mes</th><th scope="col" class="num">CPI</th><th scope="col" class="num">EAC por CPI</th></tr></thead>
+    <tbody>{% for row in chapters %}<tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.bac|money }}</td><td class="num">{{ row.ev|money }}</td><td class="num">{{ row.ac|money }}</td><td class="num">{{ row.ev_month|money }}</td><td class="num">{{ row.ac_month|money }}</td><td class="num">{% if row.cpi %}{{ row.cpi|floatformat:2 }}{% else %}—{% endif %}</td><td class="num">{% if row.eac %}{{ row.eac|money }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="cl-empty">La foto no tiene capítulos.</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="cl-versions">
+  <h2 id="cl-versions">Versiones</h2>
+  <div class="pj-scroll"><table class="cl-table">
+    <thead><tr><th scope="col">Versión</th><th scope="col">Cerró</th><th scope="col">Fecha</th><th scope="col">Reabierta el</th><th scope="col">Motivo de la reapertura</th></tr></thead>
+    <tbody>{% for v in versions %}<tr><th scope="row">v{{ v.version }}</th><td>{{ v.taken_by }}</td><td>{{ v.taken_at|date:"d/m/Y H:i" }}</td><td>{% if v.superseded_at %}{{ v.superseded_at|date:"d/m/Y H:i" }}{% else %}vigente{% endif %}</td><td>{{ v.reopen_reason|default:"—" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
