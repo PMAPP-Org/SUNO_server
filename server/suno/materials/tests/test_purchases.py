@@ -12,6 +12,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.test import TestCase, override_settings
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
     CostEntry,
     CostEntryItem,
@@ -301,3 +302,28 @@ class PurchaseTests(TestCase):
             purchases.create_purchase(self.contributor, self.project, self.data(half, half))
         self.assertEqual(caught.exception.errors, [purchases.TOO_BIG_TOTAL])
         self.assertFalse(MaterialPurchase.objects.exists())
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_a_direct_purchase_of_a_closed_month_posts_to_the_first_open_day(self) -> None:
+        purchase = self.direct()
+        self.supported(purchase)
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        approved = purchases.approve_purchase(self.supervisor, self.project, purchase.pk)
+        self.assertEqual(approved.purchased_on, date(2026, 3, 5))
+        self.assertEqual(
+            set(CostEntry.objects.filter(material_purchase=approved).values_list(
+                "incurred_on", "document_date"
+            )),
+            {(date(2026, 4, 1), date(2026, 3, 5))},
+        )  # fmt: skip
+
+    def test_voiding_a_purchase_after_the_close_reverses_today(self) -> None:
+        purchase = self.direct()
+        self.supported(purchase)
+        purchases.approve_purchase(self.supervisor, self.project, purchase.pk)
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        purchases.void_purchase(self.admin, self.project, purchase.pk, "Factura anulada")
+        reversals = CostEntry.objects.filter(material_purchase=purchase, reverses__isnull=False)
+        self.assertEqual(set(reversals.values_list("incurred_on", "document_date")),
+                         {(TODAY, None)})  # fmt: skip

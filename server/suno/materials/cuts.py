@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from suno.attachments.web import Upload
 from suno.budgets.totals import ZERO
+from suno.closing.dates import stamp_entries
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -517,6 +518,7 @@ def _post(ctx: RequestContext, project: Project, cut: ConsumptionCut, proposal: 
         )
         entries.append(entry)
         links += [CostEntryItem(org_id=ctx.org_id, entry=entry, item_id=i) for i in item_ids]
+    stamp_entries(ctx, project, entries)  # pieza 7a: el documento conserva su fecha
     scoped_qs(ctx, CostEntry).bulk_create(entries)
     scoped_qs(ctx, CostEntryItem).bulk_create(links)
     return len(entries)

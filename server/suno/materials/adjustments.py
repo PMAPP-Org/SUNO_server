@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from suno.attachments.web import Upload
 from suno.budgets.totals import ZERO, item_total, quantity
+from suno.closing.dates import effective_date
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -424,10 +425,13 @@ def _post_shortage(
     ctx: RequestContext, project: Project, adjustment: InventoryAdjustment, amount: Decimal
 ) -> None:
     """Un costo aprobado por el total de los faltantes, al destino del ajuste (spec 2.5)."""
+    # Pieza 7a (⚑D7): el ajuste conserva su fecha de conteo; el movimiento pasa por la guardia.
+    incurred_on, document_date = effective_date(ctx, project, adjustment.counted_on)
     entry = scoped_qs(ctx, CostEntry).create(
         org_id=ctx.org_id,
         project=project,
-        incurred_on=adjustment.counted_on,
+        incurred_on=incurred_on,
+        document_date=document_date,
         kind=CostKind.MATERIALS,
         description=(
             f"Ajuste {adjustment.code} · faltantes de inventario en {adjustment.warehouse.name}"

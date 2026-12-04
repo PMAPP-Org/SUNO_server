@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.test import TestCase
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
     CostEntry,
     InventoryAdjustment,
@@ -192,3 +193,16 @@ class AdjustmentTests(TestCase):
         void = StockMovement.objects.get(kind="adjustment_void")
         self.assertEqual((void.quantity, void.value), (D("-5"), D("-8600.00")))
         assert_consistent(self, self.mw)
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_a_shortage_of_a_closed_month_posts_to_the_first_open_day(self) -> None:
+        """⚑D7: el ajuste también escribe en el libro y pasa por la guardia."""
+        draft = self.count(AdjustmentLineData(self.mw.cement.pk, D("145")))
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        approved = adjustments.approve_adjustment(self.supervisor, self.project, draft.pk)
+        entry = CostEntry.objects.get(inventory_adjustment=approved)
+        self.assertEqual(
+            (approved.counted_on, entry.incurred_on, entry.document_date),
+            (date(2026, 3, 31), date(2026, 4, 1), date(2026, 3, 31)),
+        )

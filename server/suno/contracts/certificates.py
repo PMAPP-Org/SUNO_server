@@ -29,6 +29,7 @@ from suno.attachments import validation
 from suno.attachments.storage import get_blob_store
 from suno.attachments.web import Upload, UploadRejected, store_upload
 from suno.budgets.totals import ZERO, item_total, quantity
+from suno.closing.dates import stamp_entries
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -66,6 +67,7 @@ from suno.costs.services import (
     MAX_FILE_NAME,
     MAX_THIRD_PARTY,
 )
+from suno.materials.common import lock_project
 
 from .calc import Balances, CertificateTotals, LineInput, certificate_totals, ledger_split
 from .proposal import Proposal, line_scopes, paid_by_line, proposals
@@ -602,6 +604,7 @@ def post_to_ledger(
         )
         entries.append(entry)
         links.append(CostEntryItem(org_id=ctx.org_id, entry=entry, item_id=line.item_id))
+    stamp_entries(ctx, project, entries)  # pieza 7a: el acta conserva su periodo
     scoped_qs(ctx, CostEntry).bulk_create(entries)
     scoped_qs(ctx, CostEntryItem).bulk_create(links)
     return entries
@@ -618,8 +621,11 @@ def approve_certificate(
     """Aprueba con el contrato bloqueado: comprueba el firmado, el periodo y el tope por línea,
     recalcula los totales con los saldos de hoy y exige que sean los guardados (los del acta
     firmada), escribe el libro y, si es la liquidación, cierra el contrato."""
+    if not can_approve_costs(ctx, project):
+        raise PermissionDenied
     catalog = catalog if catalog is not None else load_catalog(ctx, project)
     with transaction.atomic():
+        lock_project(ctx, project)  # pieza 7a: proyecto → contrato → acta (⚑D5)
         contract = locked_contract(ctx, project, contract_id)
         certificate = _locked_certificate(ctx, contract, certificate_id)
         if not can_approve_costs(ctx, project):
@@ -711,7 +717,10 @@ def void_certificate(
     """Anula la última acta aprobada: reversa sus movimientos con fecha de hoy y el motivo. Si
     era la liquidación, el contrato vuelve a aprobado."""
     reason = clean_note(note, "de la anulación")
+    if not can_reverse_costs(ctx, project):
+        raise PermissionDenied
     with transaction.atomic():
+        lock_project(ctx, project)  # pieza 7a: proyecto → contrato → acta (⚑D5)
         contract = locked_contract(ctx, project, contract_id)
         certificate = _locked_certificate(ctx, contract, certificate_id)
         if not can_reverse_costs(ctx, project):
@@ -766,6 +775,7 @@ def void_certificate(
             )
             for original in originals
         ]
+        stamp_entries(ctx, project, reversals)  # pieza 7a: hoy, que nunca está cerrado (⚑D30)
         scoped_qs(ctx, CostEntry).bulk_create(reversals)
         scoped_qs(ctx, CostEntryItem).bulk_create(
             [

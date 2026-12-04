@@ -4,6 +4,7 @@ autoaprobación, valores congelados y costos por destino en el libro."""
 from __future__ import annotations
 
 import unittest
+from datetime import date
 from decimal import Decimal
 from unittest import mock
 
@@ -12,6 +13,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
     AuditEvent,
     BenefitFactor,
@@ -220,3 +222,17 @@ class ApprovalTests(TestCase):
         again = timesheets.create_timesheet(self.author, self.lw.project, *WEEK)
         self.assertEqual(again.code, "TA-002")
         self.assertEqual(Timesheet.objects.filter(project=self.lw.project).count(), 2)
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_a_timesheet_of_a_closed_month_posts_to_the_first_open_day(self) -> None:
+        self.sign()
+        mark_closed(self.lw.world, date(2026, 3, 1))
+        sheet = approval.approve_timesheet(self.approver, self.lw.project, self.sheet.pk)
+        self.assertEqual((sheet.starts_on, sheet.ends_on), WEEK)
+        self.assertEqual(
+            set(CostEntry.objects.filter(timesheet=sheet).values_list(
+                "incurred_on", "document_date"
+            )),
+            {(date(2026, 4, 1), WEEK[1])},
+        )  # fmt: skip
