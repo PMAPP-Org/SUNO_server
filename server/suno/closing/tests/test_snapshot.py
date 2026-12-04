@@ -6,12 +6,21 @@ import unittest
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from django.test import SimpleTestCase, TestCase
 
 from suno.closing import snapshot
 from suno.closing.eac import MonthFlow
-from suno.control.earned_value import compute
+from suno.control.actual_cost import CostIndicators, CostMeasure
+from suno.control.earned_value import (
+    BreakdownRow,
+    ControlResult,
+    Indicators,
+    Measure,
+    Warnings,
+    compute,
+)
 from suno.control.loader import load_control_input
 from suno.control.periods import MONTH
 from suno.core.models import CostScope, CostStatus
@@ -43,6 +52,66 @@ class CanonicalTests(SimpleTestCase):
         data = {"project": {"ev_month": "100.00", "ac_direct_month": "50.00"}}
         self.assertEqual(snapshot.flow_of(MARCH, data), MonthFlow(MARCH, D("100.00"), D("50.00")))
         self.assertEqual(snapshot.flow_of(MARCH, {}), MonthFlow(MARCH, D("0"), D("0")))
+
+
+ITEM_A = UUID("00000000-0000-0000-0000-00000000000a")
+ITEM_B = UUID("00000000-0000-0000-0000-00000000000b")
+ITEM_C = UUID("00000000-0000-0000-0000-00000000000c")
+
+
+def _result(*items: BreakdownRow) -> ControlResult:
+    """Un resultado del control armado a mano, solo con lo que lee la foto."""
+    cost = CostIndicators(
+        bac=D("1000.00"), ev=D("300.00"), ac_assigned=D("200.00"), ac_unassigned=D("0"),
+        ac_indirect=D("0"), admin_earned=None,
+    )  # fmt: skip
+    return ControlResult(
+        cut=date(2026, 3, 31), kind=MONTH, has_budget=True, has_plan=True,
+        indicators=Indicators(bac=D("1000.00"), at_cut=Measure(D("300.00"), D("300.00"))),
+        periods=(), by_chapter=(), by_task=(), by_location=(), warnings=Warnings(),
+        by_item=items, cost=cost,
+    )  # fmt: skip
+
+
+def _item(item_id: UUID, label: str, cost: CostMeasure) -> BreakdownRow:
+    return BreakdownRow(label, D("500.00"), Measure(D("150.00"), cost.ev), cost=cost,
+                        item_id=item_id)  # fmt: skip
+
+
+def _items(*rows: BreakdownRow) -> list[dict[str, Any]]:
+    data = snapshot.snapshot_data(
+        _result(*rows), month=MARCH, previous=None, flows=(), budget_versions=[]
+    )
+    return list(data["items"])
+
+
+class ItemRowsTests(SimpleTestCase):
+    def test_items_with_the_same_label_keep_a_stable_order(self) -> None:
+        cost = CostMeasure(ac=D("100.00"), ev=D("150.00"))
+        rows = [_item(ITEM_B, "1.1 Igual", cost), _item(ITEM_A, "1.1 Igual", cost),
+                _item(ITEM_C, "0.9 Antes", cost)]  # fmt: skip
+        expected = [str(ITEM_C), str(ITEM_A), str(ITEM_B)]
+        self.assertEqual([row["id"] for row in _items(*rows)], expected)
+        self.assertEqual([row["id"] for row in _items(*reversed(rows))], expected)
+        self.assertEqual(
+            snapshot.fingerprint({"items": _items(*rows)}),
+            snapshot.fingerprint({"items": _items(*reversed(rows))}),
+        )
+
+    def test_a_grouped_item_has_no_eac_and_carries_the_group_cpi(self) -> None:
+        # ⚑D13: el ítem de grupo lleva el CPI del grupo (300 / 200) y no su propio EAC.
+        grouped = CostMeasure(ac=D("100.00"), ev=D("120.00"), group="X",
+                              group_ev=D("300.00"), group_ac=D("200.00"))  # fmt: skip
+        alone = CostMeasure(ac=D("100.00"), ev=D("150.00"))
+        rows = {row["id"]: row for row in _items(_item(ITEM_A, "1.1 Grupo", grouped),
+                                                  _item(ITEM_B, "1.2 Solo", alone))}  # fmt: skip
+        in_group, single = rows[str(ITEM_A)], rows[str(ITEM_B)]
+        # 1,50 es el del grupo; el propio del ítem sería 1,20.
+        self.assertEqual((in_group["group"], in_group["eac"], in_group["cpi"]),
+                         ("X", None, "1.50"))  # fmt: skip
+        # Sin grupo: EAC = 100 + (500 − 150) · 100 / 150.
+        self.assertEqual((single["group"], single["cpi"], single["eac"]),
+                         ("", "1.50", "333.33"))  # fmt: skip
 
 
 @skip_without_db

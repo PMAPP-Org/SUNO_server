@@ -149,6 +149,7 @@ def snapshot_data(
         ],
         "items": [
             _row(row, before_items.get(str(row.item_id), {}))
-            for row in sorted(result.by_item, key=lambda r: r.label)
+            # Con el id de desempate: dos ítems de igual rótulo no cambian de orden (ni la huella).
+            for row in sorted(result.by_item, key=lambda r: (r.label, str(r.item_id)))
         ],
     }
