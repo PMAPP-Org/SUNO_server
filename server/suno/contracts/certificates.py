@@ -618,9 +618,10 @@ def approve_certificate(
     *,
     catalog: Catalog | None = None,
 ) -> ContractCertificate:
-    """Aprueba con el contrato bloqueado: comprueba el firmado, el periodo y el tope por línea,
-    recalcula los totales con los saldos de hoy y exige que sean los guardados (los del acta
-    firmada), escribe el libro y, si es la liquidación, cierra el contrato."""
+    """Aprueba con el proyecto y el contrato bloqueados (en ese orden, ⚑D5): comprueba el
+    firmado, el periodo y el tope por línea, recalcula los totales con los saldos de hoy y exige
+    que sean los guardados (los del acta firmada), escribe el libro y, si es la liquidación,
+    cierra el contrato."""
     if not can_approve_costs(ctx, project):
         raise PermissionDenied
     catalog = catalog if catalog is not None else load_catalog(ctx, project)
