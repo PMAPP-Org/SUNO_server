@@ -9,6 +9,7 @@ from unittest import mock, skipUnless
 
 from django.test import TestCase, override_settings
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import MaterialPurchase
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -111,3 +112,18 @@ class PurchasePageTests(TestCase):
         self.assertEqual(self.client.get(f"{self.base}{foreign.pk}/").status_code, 404)
         self.client.force_login(self.mw.cw.viewer)
         self.assertEqual(self.client.get(self.base + "nueva/").status_code, 403)
+
+    def test_a_direct_purchase_warns_when_its_month_is_closed(self) -> None:
+        """Pieza 7a (spec 3.3): junto a "Aprobar", la fecha con que quedará el costo. Una
+        compra a bodega no escribe en el libro: sin aviso."""
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        self.post(kind="direct", warehouse="", **{"lineas-0-destination": "2.1"})
+        self.post(**{"document_number": "FE-2"})
+        direct = MaterialPurchase.objects.get(kind="direct")
+        stocked = MaterialPurchase.objects.get(kind="warehouse")
+        self.client.force_login(self.mw.world.supervisor)
+        self.assertContains(
+            self.client.get(f"{self.base}{direct.pk}/"),
+            "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )
+        self.assertNotContains(self.client.get(f"{self.base}{stocked.pk}/"), "está cerrado")

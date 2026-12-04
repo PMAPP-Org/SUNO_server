@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import tempfile
 from datetime import date
+from decimal import Decimal
 from typing import Any
 from unittest import mock, skipUnless
 
 from django.test import TestCase, override_settings
 
-from suno.core.models import CostEntry, InventoryAdjustment
+from suno.closing.tests.factories import mark_closed
+from suno.core.models import CostEntry, InventoryAdjustment, InventoryAdjustmentLine
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -78,3 +80,20 @@ class AdjustmentPageTests(TestCase):
                 self.assertEqual(page.status_code, 200)
                 self.assertContains(page, "Bodega:")
         self.assertFalse(InventoryAdjustment.objects.exists())
+
+    def test_a_shortage_warns_when_its_month_is_closed(self) -> None:
+        """Pieza 7a (spec 3.3): junto a "Aprobar", la fecha con que quedará el costo del
+        faltante. Un conteo sin faltantes no escribe en el libro: sin aviso."""
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        self.post("guardar")
+        adjustment = InventoryAdjustment.objects.get()
+        self.client.force_login(self.mw.world.supervisor)
+        self.assertContains(
+            self.client.get(f"{self.base}{adjustment.pk}/"),
+            "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )
+        # Un sobrante entra al kárdex, no al libro (el conteo se corrige directo en la BD).
+        InventoryAdjustmentLine.objects.filter(adjustment=adjustment).update(
+            counted=Decimal("155"), difference=Decimal("5")
+        )
+        self.assertNotContains(self.client.get(f"{self.base}{adjustment.pk}/"), "está cerrado")

@@ -21,6 +21,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from suno.attachments import validation
 from suno.attachments.storage import get_blob_store
 from suno.budgets.excel import MAX_BYTES, ExcelRejected, check_file_name
+from suno.closing.dates import late_notice
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -98,6 +99,11 @@ def _render_sheet(
     chosen = day if day in days else days[0]
     position = days.index(chosen)
     url = reverse("labor:timesheet", args=[project.pk, sheet.pk])
+    can_decide = (
+        sheet.status == "draft"
+        and can_approve_labor(ctx, project)
+        and ctx.user_id not in (sheet.created_by_id, sheet.updated_by_id)
+    )
     return page(
         request,
         ctx,
@@ -126,9 +132,9 @@ def _render_sheet(
         tasks=list(tasks.values()),
         can_delete=sheet.status in OPEN_STATES and can_delete_labor(ctx, sheet),
         can_attach=sheet.status == "draft" and can_update_labor(ctx, sheet),
-        can_decide=sheet.status == "draft"
-        and can_approve_labor(ctx, project)
-        and ctx.user_id not in (sheet.created_by_id, sheet.updated_by_id),
+        can_decide=can_decide,
+        # Pieza 7a (⚑D18): la planilla escribe en el libro con su último día.
+        late_notice=late_notice(ctx, project, sheet.ends_on) if can_decide else "",
         can_reverse=sheet.status == "approved" and can_reverse_labor(ctx, project),
         needs="" if sheet.attachment_id else "Falta la planilla firmada",
         urls={

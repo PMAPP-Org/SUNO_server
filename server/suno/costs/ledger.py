@@ -107,6 +107,8 @@ class LedgerFilters:
     chapter_id: UUID | None = None
     item_id: UUID | None = None
     origin: str = ALL
+    #: Solo los movimientos corridos por un mes cerrado (pieza 7a): con `document_date`.
+    late: bool = False
 
     @classmethod
     def from_query(cls, query: Mapping[str, str]) -> LedgerFilters:
@@ -122,6 +124,7 @@ class LedgerFilters:
             chapter_id=_uuid(query.get("capitulo")),
             item_id=_uuid(query.get("item")),
             origin=origin if origin in ORIGINS else ALL,
+            late=query.get("tardios") == "1",
         )
 
     @property
@@ -134,6 +137,7 @@ class LedgerFilters:
             "capitulo": str(self.chapter_id) if self.chapter_id else "",
             "item": str(self.item_id) if self.item_id else "",
             "origen": "" if self.origin == ALL else self.origin,
+            "tardios": "1" if self.late else "",
         }
         return urlencode({key: value for key, value in values.items() if value})
 
@@ -147,6 +151,7 @@ class LedgerFilters:
             self.origin not in (LEDGER_ONLY, *DOCUMENT_ORIGINS)
             and not self.kind
             and self.status in ("", CostStatus.APPROVED)
+            and not self.late
         )
 
 
@@ -176,6 +181,8 @@ class LedgerLine:
     source_kind: str = ""
     source_label: str = ""
     source_url: str = ""
+    #: Fecha del documento cuando difiere de la aplicada (pieza 7a): un movimiento tardío.
+    document_date: date | None = None
 
     @property
     def automatic(self) -> bool:
@@ -218,6 +225,8 @@ def manual_entries(
         entries = entries.filter(**{f"{DOCUMENT_ORIGINS[filters.origin]}__isnull": False})
     if filters.status:
         entries = entries.filter(status=filters.status)
+    if filters.late:
+        entries = entries.filter(document_date__isnull=False)
     if filters.kind:
         entries = entries.filter(kind=filters.kind)
     if filters.date_from:
@@ -340,6 +349,7 @@ def _entry_line(entry: CostEntry, catalog: Catalog, labor_links: bool = True) ->
         source_kind=kind,
         source_label=label,
         source_url=url,
+        document_date=entry.document_date,
     )
 
 

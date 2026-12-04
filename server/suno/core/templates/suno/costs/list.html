@@ -13,6 +13,7 @@
     <label>Capítulo <select name="capitulo"><option value="">Todos</option>{% for row in catalog.chapters %}<option value="{{ row.item_id }}" {% if filters.chapter_id == row.item_id %}selected{% endif %}>{{ row.label|truncatechars:60 }}</option>{% endfor %}</select></label>
     <label>Ítem <select name="item"><option value="">Todos</option>{% for row in catalog.items %}<option value="{{ row.item_id }}" {% if filters.item_id == row.item_id %}selected{% endif %}>{{ row.label|truncatechars:60 }}</option>{% endfor %}</select></label>
     <label>Origen <select name="origen">{% for key, label in origins.items %}<option value="{{ key }}" {% if filters.origin == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label><input type="checkbox" name="tardios" value="1"{% if filters.late %} checked{% endif %}> Solo tardíos</label>
     <button class="button" type="submit">Filtrar</button>
   </form>
 </section>
@@ -21,11 +22,12 @@
   <div class="pj-scroll">
   <table class="pj-table cst-ledger">
     <caption class="sr-only">Libro de costos</caption>
-    <thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Asignación</th><th>Tercero</th><th>Documento</th><th class="num">Valor</th><th>Estado</th><th>Registró</th><th>Aprobó</th></tr></thead>
+    <thead><tr><th>Fecha</th><th>Fecha documento</th><th>Tipo</th><th>Descripción</th><th>Asignación</th><th>Tercero</th><th>Documento</th><th class="num">Valor</th><th>Estado</th><th>Registró</th><th>Aprobó</th></tr></thead>
     <tbody>
     {% for line in page.lines %}
       <tr{% if line.automatic %} class="cst-auto"{% endif %}>
         <td>{{ line.day|date:"d/m/Y" }}</td>
+        <td>{% if line.document_date %}{{ line.document_date|date:"d/m/Y" }} <span class="cl-tag">tardío</span>{% endif %}</td>
         <td>{{ line.kind }}</td>
         <td class="pj-name">{% if line.entry_id %}<a href="{% url 'costs:detail' project.pk line.entry_id %}">{{ line.description }}</a>{% else %}{{ line.description }}{% endif %}{% if line.reversed %} <small class="cst-mark">reversado</small>{% endif %}{% if line.is_reversal %} <small class="cst-mark">reverso</small>{% endif %}{% if line.source_url %}<br><a class="cst-mark" href="{{ line.source_url }}">{{ line.source_label }}</a>{% elif line.source_label %}<br><span class="cst-mark">{{ line.source_label }}</span>{% endif %}</td>{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
         <td class="pj-wrap">{{ line.assignment }}</td>
@@ -40,8 +42,8 @@
     </tbody>
     {% if page.totals %}
     <tfoot>
-      {% for label, amount in page.totals %}<tr><th colspan="6" scope="row">{{ label }}</th><td class="num">{{ amount|signed }}</td><td colspan="3"></td></tr>{% endfor %}
-      <tr><th colspan="6" scope="row">Total aprobado</th><td class="num">{{ page.total|signed }}</td><td colspan="3"></td></tr>
+      {% for label, amount in page.totals %}<tr><th colspan="7" scope="row">{{ label }}</th><td class="num">{{ amount|signed }}</td><td colspan="3"></td></tr>{% endfor %}
+      <tr><th colspan="7" scope="row">Total aprobado</th><td class="num">{{ page.total|signed }}</td><td colspan="3"></td></tr>
     </tfoot>
     {% endif %}
   </table>

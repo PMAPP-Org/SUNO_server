@@ -31,7 +31,7 @@
     <thead><tr><th>Fila</th><th>Fecha</th><th>Tipo</th><th>Asignación</th><th>Tarea</th><th>Descripción</th><th class="num">Valor</th></tr></thead>
     <tbody>
     {% for row in result.rows %}
-      <tr><td>{{ row.line }}</td><td>{{ row.data.incurred_on|date:"d/m/Y" }}</td><td>{{ row.kind_label }}</td><td class="pj-wrap">{{ row.assignment }}</td><td class="pj-wrap">{{ row.task|default:"—" }}</td><td class="pj-name">{{ row.data.description }}</td><td class="num">{{ row.data.amount|signed }}</td></tr>
+      <tr><td>{{ row.line }}</td><td>{{ row.data.incurred_on|date:"d/m/Y" }}{% if row.line in late_lines %} <span class="cl-tag">mes cerrado</span>{% endif %}</td><td>{{ row.kind_label }}</td><td class="pj-wrap">{{ row.assignment }}</td><td class="pj-wrap">{{ row.task|default:"—" }}</td><td class="pj-name">{{ row.data.description }}</td><td class="num">{{ row.data.amount|signed }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from suno.closing.dates import late_notice
 from suno.core.models import MaterialPurchase, MaterialStatus, PurchaseKind, Warehouse
 from suno.core.models.contract import OPEN_STATES
 from suno.core.policies import (
@@ -176,14 +177,21 @@ def purchase_detail(request: HttpRequest, project_id: UUID, purchase_id: UUID) -
     is_open = purchase.status in OPEN_STATES
     mine = ctx.user_id in (purchase.created_by_id, purchase.updated_by_id)
     url = reverse("materials:purchase", args=[project.pk, purchase.pk])
+    can_decide = purchase.status == "draft" and can_approve_costs(ctx, project) and not mine
+    # Pieza 7a (⚑D18): solo la compra directa escribe en el libro (la de bodega va al kárdex).
+    notice = (
+        late_notice(ctx, project, purchase.purchased_on)
+        if can_decide and purchase.kind == PurchaseKind.DIRECT
+        else ""
+    )
     return page(
         request, ctx, project, "suno/materials/purchase_detail.html",
-        purchase=purchase, lines=lines,
+        purchase=purchase, lines=lines, late_notice=notice,
         can_edit=is_open and can_update_cost(ctx, purchase)
         and (purchase.status == "draft" or purchase.created_by_id == ctx.user_id),
         can_delete=is_open and can_delete_cost(ctx, purchase),
         can_attach=is_open and can_update_cost(ctx, purchase),
-        can_decide=purchase.status == "draft" and can_approve_costs(ctx, project) and not mine,
+        can_decide=can_decide,
         can_void=purchase.status == "approved" and can_reverse_costs(ctx, project),
         needs="" if purchase.attachment_id else "Falta la factura",
         urls={"approve": url + "aprobar/", "reject": url + "rechazar/", "void": url + "anular/",

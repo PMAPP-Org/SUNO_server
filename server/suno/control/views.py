@@ -23,6 +23,7 @@ from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from suno.closing.queries import live_range, official_link
 from suno.contracts.queries import committed_by_item
 from suno.core import audit
 from suno.core.audit import AuditAction
@@ -136,6 +137,10 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "curve": build_s_curve(result.periods, result.indicators.bac) if result else None,
             "can_export_control": can_export_budgets(ctx, ctx.org_id),
             "error": error,
+            # Pieza 7a: los cuatro EAC con su rango y, si el corte cae en un mes cerrado, la foto
+            # oficial (lo de esta página es el cálculo vivo; ⚑D11).
+            "estimates": live_range(ctx, project, result) if costs and result else None,
+            "official": official_link(ctx, project, options.cut) if costs else None,
         },
     )
 

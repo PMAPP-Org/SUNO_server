@@ -23,6 +23,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from suno.budgets.totals import BASE_DIRECT, describe_base, pct_text
+from suno.closing.dates import late_notice
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -726,6 +727,7 @@ def certificate_detail(
     document = certificate_document(ctx, project, contract, certificate, load_catalog(ctx, project))
     draft = certificate.status == CertificateStatus.DRAFT
     mine = ctx.user_id in (certificate.created_by_id, certificate.updated_by_id)
+    can_decide = draft and can_approve_costs(ctx, project) and not mine
     last = (
         scoped_qs(ctx, ContractCertificate)
         .filter(contract=contract, status=CertificateStatus.APPROVED)
@@ -751,7 +753,9 @@ def certificate_detail(
             "can_edit": _is_editable(ctx, certificate, delete=False),
             "can_delete": _is_editable(ctx, certificate, delete=True),
             "can_sign": draft and can_update_cost(ctx, certificate),
-            "can_decide": draft and can_approve_costs(ctx, project) and not mine,
+            "can_decide": can_decide,
+            # Pieza 7a (⚑D18): el acta escribe en el libro con el fin de su periodo.
+            "late_notice": late_notice(ctx, project, certificate.period_end) if can_decide else "",
             "can_void": certificate.status == CertificateStatus.APPROVED
             and last == certificate.pk
             and can_reverse_costs(ctx, project),

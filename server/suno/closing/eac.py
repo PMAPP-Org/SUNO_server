@@ -61,6 +61,11 @@ class Estimate:
     def label(self) -> str:
         return METHOD_LABELS[self.method]
 
+    @property
+    def name(self) -> str:
+        """Lo que pinta `_range.html` (las filas de la foto traen `name`)."""
+        return self.label
+
 
 @dataclass(frozen=True)
 class EacRange:
