@@ -323,6 +323,8 @@ button.text-link:hover { color: var(--suno-red); }
 polyline.cl-cpi, polyline.cl-eac { stroke: var(--chart-petrol); stroke-width: 2; }
 polyline.cl-spi { stroke: var(--chart-amber); stroke-width: 2; }
 polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.5; stroke-dasharray: 2 2; }
+/* Un solo valor: trazo de largo cero con extremo redondo (chart.py repite el punto). */
+.cl-plot polyline.cl-dot { stroke-width: 8; stroke-linecap: round; stroke-dasharray: none; }
 .cl-legend .cl-cpi, .cl-legend .cl-eac { color: var(--chart-petrol); }
 .cl-legend .cl-spi { color: var(--chart-amber); }
 .cl-legend .cl-low, .cl-legend .cl-high { color: var(--chart-steel); }

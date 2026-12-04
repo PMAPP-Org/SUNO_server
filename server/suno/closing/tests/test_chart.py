@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
+from django.conf import settings
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase
 
 from suno.closing import chart
@@ -51,3 +55,50 @@ class EvolutionTests(SimpleTestCase):
         found = chart.build_evolution([point(3, "1.00", "1.00", "900")])
         assert found is not None  # noqa: S101
         self.assertTrue(found.indices.lines[0].points.startswith("50.00,"))
+
+
+class SinglePointTests(SimpleTestCase):
+    """Con un solo mes cerrado (o un solo valor en una línea) la línea es un punto: un
+    `<polyline>` de una coordenada no pinta nada, así que se repite el punto (trazo de largo
+    cero) y se marca `dot` para que la plantilla lo dibuje con extremo redondo."""
+
+    def test_a_lone_value_repeats_its_point_and_is_marked(self) -> None:
+        found = chart.build_evolution([point(3, "1.00", "0.50", "900")])
+        assert found is not None  # noqa: S101
+        cpi = found.indices.lines[0]
+        self.assertEqual(cpi.points, "50.00,33.33 50.00,33.33")
+        self.assertTrue(cpi.dot)
+
+    def test_a_line_with_one_value_among_several_months_is_a_dot(self) -> None:
+        found = chart.build_evolution(
+            [point(1, None, "1.00", None), point(2, "1.00", "1.00", None)]
+        )
+        assert found is not None  # noqa: S101
+        indices = {line.name: line for line in found.indices.lines}
+        self.assertTrue(indices["CPI"].dot)
+        self.assertEqual(indices["CPI"].points, "100.00,33.33 100.00,33.33")
+        self.assertFalse(indices["SPI"].dot)
+
+    def test_negative_values_stay_inside_the_plot(self) -> None:
+        found = chart.build_evolution(
+            [point(1, "-0.50", "1.00", None), point(2, "1.00", "1.00", None)]
+        )
+        assert found is not None  # noqa: S101
+        self.assertEqual(found.indices.lines[0].points, "0.00,100.00 100.00,33.33")
+
+    def test_the_template_and_the_css_draw_the_dot(self) -> None:
+        found = chart.build_evolution([point(3, "1.00", "1.00", "900")])
+        assert found is not None  # noqa: S101
+        html = render_to_string(
+            "suno/closing/_evolution.html",
+            {"evolution_panels": [(found.indices, "CPI y SPI"), (found.estimates, "EAC")]},
+        )
+        self.assertIn('class="cl-cpi cl-dot"', html)
+        self.assertIn('points="50.00,33.33 50.00,33.33"', html)
+        css = (Path(settings.BASE_DIR) / "suno/core/static/suno/css/projects.css").read_text(
+            encoding="utf-8"
+        )
+        dot = re.search(r"\.cl-plot polyline\.cl-dot \{([^}]*)\}", css)
+        assert dot is not None  # noqa: S101
+        self.assertIn("stroke-linecap: round", dot.group(1))
+        self.assertIn("stroke-dasharray: none", dot.group(1))  # Mínimo y Máximo van punteados

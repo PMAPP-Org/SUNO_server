@@ -40,6 +40,8 @@ class Line:
     name: str
     css: str
     points: str
+    #: Un solo valor: `points` repite la coordenada y se pinta como un punto.
+    dot: bool = False
 
 
 @dataclass(frozen=True)
@@ -75,8 +77,13 @@ def _line(
         found = value(point)
         if found is None:
             continue
-        y = (HUNDRED - found / top * HUNDRED).quantize(COORD)
+        # Un valor negativo (un CPI o un EAC bajo cero) se pinta en el piso, no fuera del área.
+        y = min(HUNDRED, HUNDRED - found / top * HUNDRED).quantize(COORD)
         coords.append(f"{_x(index, len(points))},{y}")
+    if len(coords) == 1:
+        # Un `<polyline>` de una sola coordenada no pinta nada: se repite el punto (trazo de
+        # largo cero) y la plantilla le pone `cl-dot`, que lo dibuja con extremo redondo.
+        return Line(name, css, f"{coords[0]} {coords[0]}", dot=True)
     return Line(name, css, " ".join(coords))
 
 
