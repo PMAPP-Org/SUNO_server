@@ -8,9 +8,11 @@
   <form method="get" class="cl-head" aria-label="Mes a cerrar">
     <label for="mes">Mes a cerrar</label>
     <select id="mes" name="mes">{% for m, text in month_options %}<option value="{{ m|date:'Y-m' }}"{% if m == month %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+    {% if until_slug %}<input type="hidden" name="hasta" value="{{ until_slug }}">{% endif %}
     <button type="submit" class="button secondary">Ver</button>
   </form>
 </section>
+{% if error %}<p class="pj-warning" role="alert">{{ error }}</p>{% endif %}
 {% if outcomes %}
 <section class="cl-panel" aria-labelledby="cl-result" role="status">
   <h2 id="cl-result">Resultado del cierre de {{ month_label }}</h2>
@@ -18,7 +20,7 @@
 </section>
 {% endif %}
 <section class="pj-panel">
-  <form method="post" action="{% url 'closing_org:close' %}">
+  <form method="post" action="{% url 'closing_org:close' %}{% if until_slug %}?hasta={{ until_slug }}{% endif %}">
     <input type="hidden" name="mes" value="{{ month|date:'Y-m' }}">
     <div class="pj-scroll"><table class="cl-table cl-matrix">
       <caption class="sr-only">Estado de los meses por obra y cierre de {{ month_label }}</caption>

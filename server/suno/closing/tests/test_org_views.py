@@ -79,8 +79,6 @@ class OrgClosingTests(TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.context["month"], APRIL)
             self.assertEqual(response.context["matrix"].months[-1], APRIL)
-            response = self.client.post(URL + "cerrar/", {"mes": bad})
-            self.assertEqual(response.context["month"], APRIL)
 
     def test_close_selected_closes_what_passes_and_explains_the_rest(self) -> None:
         response = self.client.post(
@@ -149,3 +147,52 @@ class OrgClosingTests(TestCase):
     def test_get_only_and_post_only(self) -> None:
         self.assertEqual(self.client.post(URL).status_code, 405)
         self.assertEqual(self.client.get(URL + "cerrar/").status_code, 405)
+
+
+@skip_without_db
+class OrgClosingInputTests(TestCase):
+    """Ajustes de revisión: un mes inválido en "Cerrar seleccionadas" no cierra nada, y el
+    selector del mes conserva `hasta`."""
+
+    def setUp(self) -> None:
+        patcher = mock.patch("django.utils.timezone.localdate", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.cw = closing_world()
+        self.cw.cost("600000.00", date(2026, 3, 12))
+        # Marzo cerrado: abril, el último mes terminado, pasa las validaciones.
+        close_period(self.cw.ctx(self.cw.world.supervisor), self.cw.project, MARCH)
+        self.client.force_login(self.cw.world.supervisor)
+
+    def test_close_selected_rejects_an_invalid_month_without_closing(self) -> None:
+        # Antes del ajuste, cualquiera de estos caía en silencio en abril y lo cerraba.
+        for bad in ("basura", "", "2026-13", "2026-05", "2026-07", "1999-12", "0001-01"):
+            with self.subTest(mes=bad):
+                response = self.client.post(
+                    URL + "cerrar/", {"mes": bad, "obras": [str(self.cw.project.pk)]}
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertContains(response, "El mes no es válido.", status_code=400)
+                self.assertNotContains(response, "Resultado del cierre", status_code=400)
+        self.assertFalse(
+            PeriodClose.objects.filter(project=self.cw.project).exclude(month=MARCH).exists()
+        )
+        response = self.client.post(
+            URL + "cerrar/", {"mes": "2026-04", "obras": [str(self.cw.project.pk)]}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Cerrada (versión 1)")
+
+    def test_the_month_selector_keeps_hasta_and_the_chosen_month(self) -> None:
+        response = self.client.get(URL + "?mes=2025-01&hasta=2026-04")
+        self.assertContains(response, '<input type="hidden" name="hasta" value="2026-04">')
+        # "Cerrar seleccionadas" también vuelve a la misma tabla.
+        self.assertContains(response, 'action="/plataforma/cierres/cerrar/?hasta=2026-04"')
+        # Enero de 2025 queda fuera de los 12 meses hasta abril: igual se ofrece y se marca.
+        self.assertNotIn(date(2025, 1, 1), response.context["matrix"].months)
+        self.assertContains(response, '<option value="2025-01" selected>Ene-2025</option>')
+        self.assertContains(response, '<option value="2026-04">Abr-2026</option>')
+        # Sin `hasta` no hay campo oculto: la tabla sigue al último mes terminado.
+        response = self.client.get(URL + "?mes=2025-01")
+        self.assertNotContains(response, 'name="hasta"')
+        self.assertContains(response, '<option value="2025-01" selected>Ene-2025</option>')
