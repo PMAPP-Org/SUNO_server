@@ -330,6 +330,22 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .cl-legend .cl-low, .cl-legend .cl-high { color: var(--chart-steel); }
 .cl-form { display: grid; gap: 12px; max-width: 576px; }
 .cl-matrix td { text-align: center; }
+/* Revisión visual a 1440 y 390 px. */
+.cl-x li:first-child { transform: none; }
+.cl-x li:last-child { transform: translateX(-100%); }
+.cl-block, .cl-warn { margin-block: 16px; }
+.cl-block h3, .cl-warn h3 { margin: 0 0 8px; font-size: 16px; }
+.cl-block ul, .cl-warn ul { margin: 0; padding-left: 20px; }
+.cl-meta { margin-top: 12px; }
+.cl-nowrap th, .cl-nowrap td { white-space: nowrap; }
+.cl-nowrap td.cl-reason { white-space: normal; min-width: 16rem; }
+.cl-nowrap td small { display: block; }
+.cl-matrix th, .cl-matrix td { white-space: nowrap; }
+.cl-matrix th[scope="row"] { position: sticky; left: 0; z-index: 1; min-width: 8rem; max-width: 14rem; white-space: normal; background: var(--suno-white); box-shadow: 1px 0 0 var(--suno-line); }
+.cl-matrix details .cl-block, .cl-matrix details .cl-warn { min-width: 16rem; text-align: left; white-space: normal; }
+.pj-panel > form.cl-head { justify-content: flex-start; }
+.cl-head select, .cl-form textarea { min-height: var(--suno-control-height); padding: 8px 10px; border: 1px solid var(--suno-line-strong); border-radius: var(--suno-radius-sm); background: var(--suno-white); font: inherit; }
+.pj-filters label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 6px; min-height: var(--suno-control-height); }
 @media (max-width: 640px) {
   .cl-x li:nth-child(even) { display: none; }
   .cl-plot { height: 144px; }

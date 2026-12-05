@@ -32,9 +32,9 @@
 </section>
 <section class="cl-panel" aria-labelledby="cl-versions">
   <h2 id="cl-versions">Versiones</h2>
-  <div class="pj-scroll"><table class="cl-table">
+  <div class="pj-scroll"><table class="cl-table cl-nowrap">
     <thead><tr><th scope="col">Versión</th><th scope="col">Cerró</th><th scope="col">Fecha</th><th scope="col">Reabierta el</th><th scope="col">Motivo de la reapertura</th></tr></thead>
-    <tbody>{% for v in versions %}<tr><th scope="row">v{{ v.version }}</th><td>{{ v.taken_by }}</td><td>{{ v.taken_at|date:"d/m/Y H:i" }}</td><td>{% if v.superseded_at %}{{ v.superseded_at|date:"d/m/Y H:i" }}{% else %}vigente{% endif %}</td><td>{{ v.reopen_reason|default:"—" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for v in versions %}<tr><th scope="row">v{{ v.version }}</th><td>{{ v.taken_by }}</td><td>{{ v.taken_at|date:"d/m/Y H:i" }}</td><td>{% if v.superseded_at %}{{ v.superseded_at|date:"d/m/Y H:i" }}{% else %}vigente{% endif %}</td><td class="cl-reason">{{ v.reopen_reason|default:"—" }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </section>
 {% endblock %}
