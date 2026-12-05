@@ -141,8 +141,8 @@ class CloseCheckTests(TestCase):
         self.assertEqual(self.kinds(found, BLOCK), ["no_activity"])
         self.assertEqual(
             found.blocking[0].label,
-            "La obra no tiene actividad (movimientos del libro, costos automáticos ni cantidades "
-            "validadas): no hay meses que cerrar.",
+            "La obra no tiene actividad (movimientos aprobados del libro, costos automáticos ni "
+            "cantidades validadas): no hay meses que cerrar.",
         )
 
     def test_first_activity_month(self) -> None:
@@ -150,6 +150,14 @@ class CloseCheckTests(TestCase):
         entry(self.world, day=date(2026, 4, 1), document_date=date(2026, 2, 10),
               status=CostStatus.APPROVED)  # fmt: skip
         self.assertEqual(checks.first_activity_month(self.lw.ctx(), self.project), FEBRUARY)
+
+    def test_rejected_and_draft_entries_are_not_activity(self) -> None:
+        """Un rechazado con la fecha mal tecleada (2001) no adelanta el primer mes ni bloquea la
+        obra; un borrador tampoco: si se aprueba después de cerrar, la guardia lo corre."""
+        entry(self.world, day=date(2001, 3, 2), status=CostStatus.REJECTED)
+        entry(self.world, day=date(2001, 4, 2))  # borrador
+        self.assertEqual(checks.first_activity_month(self.lw.ctx(), self.project), MARCH)
+        self.assertNotIn("previous_open", self.kinds(self.check(MARCH), BLOCK))
 
     def test_the_timesheet_has_no_link_without_labor(self) -> None:
         bare_timesheet(self.lw, start=date(2026, 3, 2), end=date(2026, 3, 8))

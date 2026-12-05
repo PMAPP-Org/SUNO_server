@@ -84,11 +84,15 @@ def _local_day(value: Any) -> date | None:
 
 
 def first_activity_month(ctx: RequestContext, project: Project) -> date | None:
-    """El mes más antiguo con movimientos del libro (cualquier estado, también por su fecha de
-    documento), costos automáticos o cantidades validadas (⚑D9); `None` sin actividad."""
+    """El mes más antiguo con movimientos aprobados del libro (también por su fecha de documento),
+    costos automáticos o cantidades validadas (⚑D9); `None` sin actividad.
+
+    Los rechazados no cuentan: uno con la fecha mal tecleada bloquearía la obra. Los borradores
+    tampoco: no son costo todavía, y si se aprueban después de cerrar la guardia los corre al mes
+    siguiente al último cerrado (spec 2.3), así que no tocan los meses anteriores."""
     ledger = (
         scoped_qs(ctx, CostEntry)
-        .filter(project=project)
+        .filter(project=project, status=CostStatus.APPROVED)
         .aggregate(first=Min("incurred_on"), late=Min("document_date"))
     )
     days = [
@@ -169,8 +173,8 @@ def check_close(
             Pending(
                 BLOCK,
                 "no_activity",
-                "La obra no tiene actividad (movimientos del libro, costos automáticos ni "
-                "cantidades validadas): no hay meses que cerrar.",
+                "La obra no tiene actividad (movimientos aprobados del libro, costos automáticos "
+                "ni cantidades validadas): no hay meses que cerrar.",
             )
         )
     elif month < first:

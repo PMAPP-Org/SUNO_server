@@ -228,6 +228,9 @@ class CloseManyTests(TestCase):
             scope="indirect", status=CostStatus.DRAFT,
             created_by=self.cw.world.admin, updated_by=self.cw.world.admin,
         )  # fmt: skip
+        # Un aprobado de marzo: sin actividad, la obra 2 no cerraría ningún mes (⚑D9).
+        started = entry(self.cw.world, day=date(2026, 3, 2), status=CostStatus.APPROVED)
+        CostEntry.objects.filter(pk=started.pk).update(project=self.second)
         outcomes = services.close_many(self.cw.ctx(), [self.cw.project, self.second], MARCH)
         self.assertEqual([o.closed for o in outcomes], [True, False])
         self.assertIn("Borrador del libro", outcomes[1].errors[0])
