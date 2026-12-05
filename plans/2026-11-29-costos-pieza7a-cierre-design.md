@@ -157,8 +157,9 @@ de las piezas 6b a 6d se mantiene: proyecto, documento):
 
 1. Comprueba el permiso (antes y después del bloqueo).
 2. Comprueba el orden: el mes no es anterior al último mes cerrado (la guardia ya lo trata como
-   cerrado, 2.3), el mes anterior está cerrado (o es anterior al primer mes con movimientos o
-   cantidades de la obra) y el mes ya terminó.
+   cerrado, 2.3), no es anterior al primer mes con movimientos o cantidades de la obra (una obra
+   sin actividad no cierra ningún mes), el mes anterior está cerrado (salvo en el primer mes con
+   actividad) y el mes ya terminó.
 3. Recalcula las validaciones (2.6). Si hay bloqueantes, rechaza.
 4. Calcula la foto, crea `PeriodSnapshot` con la versión siguiente y deja `PeriodClose` en `closed`.
 5. `audit.record("period.closed")` con el mes, la versión y la huella.
@@ -181,6 +182,7 @@ marca la foto vigente con `superseded_at` y el motivo, deja `PeriodClose` en `op
 | Bloquea | El mes no ha terminado | — |
 | Bloquea | El mes anterior está abierto | — |
 | Bloquea | El mes es anterior al último mes cerrado | — |
+| Bloquea | El mes es anterior al primer mes con actividad de la obra, o la obra no tiene actividad | — |
 
 La pantalla lista cada pendiente con su enlace. Quien no tiene permiso de Mano de obra ve la planilla
 como "Tareo TA-00x" sin enlace ni datos de trabajadores (6d, ADR-0040).
@@ -284,7 +286,7 @@ Las decisiones ⚑ del plan (`plans/2026-11-29-costos-pieza7a-cierre-plan.md`), 
 | D6 | Costos automáticos | No se corren; la foto los congela y el informe los lista como "tardíos automáticos": usos por `created_at` o `updated_at` y viajes solo por `created_at` (`Trip` no tiene `updated_at`). Un viaje valorado después del cierre por `recalculate_trip_prices` no sale en el informe (known-issue). Reemplaza la línea "costos automáticos" de 2.3. |
 | D7 | Ajustes de inventario | Pasan por la guardia (solo los faltantes escriben en el libro) y sus borradores bloquean el cierre por la fecha del conteo. |
 | D8 | Qué es "sin aprobar" | Estado `draft` en todos los documentos; un rechazado no bloquea; compras directas y a bodega. |
-| D9 | Primer mes de la obra | El más antiguo entre movimientos del libro (cualquier estado, también por `document_date`), usos de equipos propios contados, viajes de terceros y registros validados con cantidades. Un mes anterior se puede cerrar (foto en cero). Agregado: piso de entrada `FIRST_YEAR = 2000` en el mes de la URL y en la vista de la organización (un año anterior es 404, o 400 en "Cerrar seleccionadas"). Pendiente de decidir con el usuario si se limita el cierre previo a la actividad. |
+| D9 | Primer mes de la obra | El más antiguo entre movimientos del libro (cualquier estado, también por `document_date`), usos de equipos propios contados, viajes de terceros y registros validados con cantidades. Decisión del usuario, "rechazar meses previos": un mes anterior a ese no se puede cerrar (`check_close` lo bloquea con "No se puede cerrar … : el primer mes con actividad de la obra es …"), y una obra sin ninguna actividad no cierra ningún mes ("La obra no tiene actividad …: no hay meses que cerrar"). Así el primer cierre es siempre el primer mes con actividad y, con la regla de C1 (D4), no quedan huecos. Agregado: piso de entrada `FIRST_YEAR = 2000` en el mes de la URL y en la vista de la organización (un año anterior es 404, o 400 en "Cerrar seleccionadas"). |
 | D10 | Valores "del mes" | Acumulado de la foto − acumulado de la foto vigente del mes anterior (sin foto anterior: todo el acumulado); un solo cálculo por cierre. Los capítulos se emparejan por rótulo: con un presupuesto nuevo entre dos cierres, ese mes el capítulo muestra todo el acumulado (known-issue). |
 | D11 | Ventana de la tendencia | Foto del mes M: M, M−1 y M−2. Control vivo: el último mes cerrado que termina en o antes del corte y sus dos anteriores. Vacía si falta un mes, o si Σ EV o Σ AC ≤ 0. |
 | D12 | Aritmética de los EAC | Cocientes sin redondear; por CPI × SPI = `AC + (BAC−EV)·AC·PV/EV²`; mínimo y máximo solo con dos o más valores distintos; "indicativo" si BAC ≤ 0 o EV/BAC < 0,20. |

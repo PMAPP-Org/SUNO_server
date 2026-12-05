@@ -33,7 +33,7 @@ from suno.costs import services as cost_services
 from suno.costs.tests.factories import entry, grant_costs, support_blob
 from suno.matrix.importer import current_versions
 
-from .factories import APRIL, MARCH, TODAY, closing_world
+from .factories import APRIL, FEBRUARY, MARCH, TODAY, closing_world
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -105,6 +105,16 @@ class CloseTests(TestCase):
             self.close()
         self.assertEqual(raised.exception.errors, ["Mar-2026 ya está cerrado."])
         self.assertEqual(PeriodSnapshot.objects.count(), 1)
+
+    def test_a_month_before_the_first_activity_is_refused(self) -> None:
+        """⚑D9 "Rechazar meses previos": sin foto en cero de febrero."""
+        with self.assertRaises(ClosingRejected) as raised:
+            self.close(FEBRUARY)
+        self.assertEqual(
+            raised.exception.errors,
+            ["No se puede cerrar Feb-2026: el primer mes con actividad de la obra es Mar-2026."],
+        )
+        self.assertFalse(PeriodClose.objects.exists())
 
     def test_a_day_that_is_not_the_first_is_refused(self) -> None:
         with self.assertRaises(ClosingRejected):

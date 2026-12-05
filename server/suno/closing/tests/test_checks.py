@@ -126,6 +126,25 @@ class CloseCheckTests(TestCase):
         # El mismo mes cerrado solo dice que ya está cerrado.
         self.assertNotIn("before_last_closed", self.kinds(self.check(APRIL), BLOCK))
 
+    def test_a_month_before_the_first_activity_does_not_close(self) -> None:
+        """⚑D9 "Rechazar meses previos": la obra empieza en marzo; febrero no se cierra."""
+        found = self.check(FEBRUARY)
+        self.assertEqual(self.kinds(found, BLOCK), ["before_first"])
+        self.assertEqual(
+            found.blocking[0].label,
+            "No se puede cerrar Feb-2026: el primer mes con actividad de la obra es Mar-2026.",
+        )
+
+    def test_a_project_without_activity_closes_no_month(self) -> None:
+        other = labor_world("Sin actividad")
+        found = checks.check_close(other.ctx(), other.project, MARCH)
+        self.assertEqual(self.kinds(found, BLOCK), ["no_activity"])
+        self.assertEqual(
+            found.blocking[0].label,
+            "La obra no tiene actividad (movimientos del libro, costos automáticos ni cantidades "
+            "validadas): no hay meses que cerrar.",
+        )
+
     def test_first_activity_month(self) -> None:
         self.assertEqual(checks.first_activity_month(self.lw.ctx(), self.project), MARCH)
         entry(self.world, day=date(2026, 4, 1), document_date=date(2026, 2, 10),

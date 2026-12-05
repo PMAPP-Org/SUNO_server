@@ -15,7 +15,7 @@ from suno.control.earned_value import compute
 from suno.control.loader import load_control_input
 from suno.control.periods import MONTH
 from suno.core.access import AccessScope, SectionRole
-from suno.core.models import Project
+from suno.core.models import CostEntry, CostStatus, Project
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -119,6 +119,9 @@ class OrgMatrixTests(TestCase):
         self.second = Project.objects.create(org=self.cw.world.org, name="Obra 2",
                                              created_by=self.cw.world.admin)  # fmt: skip
         entry(self.cw.world, day=date(2026, 4, 3), description="Pendiente")  # borrador en abril
+        # La obra 2 empieza en abril (⚑D9: sin actividad no cierra ningún mes).
+        started = entry(self.cw.world, day=date(2026, 4, 8), status=CostStatus.APPROVED)
+        CostEntry.objects.filter(pk=started.pk).update(project=self.second)
         stored_snapshot(self.cw, MARCH, project_flow("1", "1"))
         self.foreign = closing_world("Otra")
 
@@ -133,6 +136,10 @@ class OrgMatrixTests(TestCase):
         self.assertTrue(first.can_close)
         second = next(row for row in matrix.rows if row.project == self.second)
         self.assertFalse(second.blocked)
+        idle = Project.objects.create(org=self.cw.world.org, name="Obra 3",
+                                      created_by=self.cw.world.admin)  # fmt: skip
+        matrix = queries.org_matrix(self.cw.ctx(), until=APRIL, month=APRIL)
+        self.assertTrue(next(row for row in matrix.rows if row.project == idle).blocked)
 
     def test_a_user_limited_to_one_project_sees_only_that_one(self) -> None:
         grant_costs(self.cw.world, self.cw.viewer, SectionRole.VIEWER,

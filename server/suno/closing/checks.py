@@ -1,8 +1,9 @@
 """Validaciones antes de cerrar un mes (costos, pieza 7a, spec 2.6).
 
 Bloquean: el mes ya cerrado, un mes anterior al último cerrado (la guardia lo trata como cerrado,
-spec 2.3), el mes que no ha terminado, el mes anterior abierto (si no es anterior al primer mes de
-la obra, ⚑D9) y los borradores con fecha del mes: del libro, compras,
+spec 2.3), el mes que no ha terminado, un mes anterior al primer mes con actividad de la obra o
+cualquiera si la obra no tiene actividad (⚑D9, "rechazar meses previos"), el mes anterior abierto
+(salvo en el primer mes de la obra) y los borradores con fecha del mes: del libro, compras,
 cortes, ajustes (⚑D7) y planillas de tareo que lo tocan. Avisan: las actas en curso. "Sin aprobar"
 es `draft` (⚑D8). La planilla se muestra como "Tareo TA-00x" y solo lleva enlace para quien lee
 Mano de obra (ADR-0040).
@@ -162,16 +163,33 @@ def check_close(
                 f"{end + timedelta(days=1):%d/%m/%Y}.",
             )
         )
-    if statuses.get(previous) != PeriodStatus.CLOSED:
-        first = first_activity_month(ctx, project)
-        if first is not None and previous >= first:
-            items.append(
-                Pending(
-                    BLOCK,
-                    "previous_open",
-                    f"Cierra primero {label(previous)}: los meses se cierran en orden.",
-                )
+    first = first_activity_month(ctx, project)
+    if first is None:
+        items.append(
+            Pending(
+                BLOCK,
+                "no_activity",
+                "La obra no tiene actividad (movimientos del libro, costos automáticos ni "
+                "cantidades validadas): no hay meses que cerrar.",
             )
+        )
+    elif month < first:
+        items.append(
+            Pending(
+                BLOCK,
+                "before_first",
+                f"No se puede cerrar {label(month)}: el primer mes con actividad de la obra es "
+                f"{label(first)}.",
+            )
+        )
+    elif previous >= first and statuses.get(previous) != PeriodStatus.CLOSED:
+        items.append(
+            Pending(
+                BLOCK,
+                "previous_open",
+                f"Cierra primero {label(previous)}: los meses se cierran en orden.",
+            )
+        )
     pk = project.pk
     _listed(
         items,
