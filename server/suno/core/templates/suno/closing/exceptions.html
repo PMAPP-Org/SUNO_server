@@ -1,0 +1,33 @@
+{% extends "suno/projects/base.html" %}
+{% load money_tags %}
+{% block title %}Excepciones del cierre {{ month_label }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a> · <a href="{% url 'closing:detail' project.pk month_slug %}">{{ month_label }}</a></p>
+<h2>Excepciones de {{ month_label }}</h2>
+<section class="cl-panel" aria-labelledby="cl-late">
+  <h2 id="cl-late">Movimientos tardíos</h2>
+  {% if late %}<div class="pj-scroll"><table class="cl-table">
+    <thead><tr><th scope="col">Descripción</th><th scope="col">Tipo</th><th scope="col">Fecha del documento</th><th scope="col">Aplicado el</th><th scope="col">Aprobó</th><th scope="col" class="num">Monto</th></tr></thead>
+    <tbody>{% for row in late %}<tr><th scope="row">{% if row.entry_id %}<a href="{% url 'costs:detail' project.pk row.entry_id %}">{{ row.description }}</a>{% else %}{{ row.description }}{% endif %}{% if row.automatic %} <span class="cl-tag">automático, no se corre</span>{% endif %}</th><td>{{ row.kind }}</td><td>{{ row.document_date|date:"d/m/Y" }}</td><td>{{ row.incurred_on|date:"d/m/Y" }}</td><td>{{ row.decided_by|default:"—" }}</td><td class="num">{{ row.amount|money }}</td></tr>{% endfor %}</tbody>
+  </table></div>{% else %}<p class="cl-empty">Ningún movimiento tardío.</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="cl-reopen">
+  <h2 id="cl-reopen">Cambios durante reaperturas</h2>
+  {% for w in windows %}
+    <h3>Reapertura de la versión {{ w.version }} · {{ w.reopened_at|date:"d/m/Y" }}{% if w.reclosed_at %} a {{ w.reclosed_at|date:"d/m/Y" }}{% else %} (sigue abierto){% endif %}</h3>
+    <p>Motivo: {{ w.reason }}</p>
+    {% if w.entries %}<ul>{% for row in w.entries %}<li>{% if row.entry_id %}<a href="{% url 'costs:detail' project.pk row.entry_id %}">{{ row.description }}</a>{% else %}{{ row.description }}{% endif %} · {{ row.amount|money }}</li>{% endfor %}</ul>{% endif %}
+    {% if w.differences %}<div class="pj-scroll"><table class="cl-table"><thead><tr><th scope="col">Indicador</th><th scope="col" class="num">Antes</th><th scope="col" class="num">Después</th><th scope="col" class="num">Diferencia</th></tr></thead>
+      <tbody>{% for c in w.differences %}<tr><th scope="row">{{ c.label }}</th><td class="num">{{ c.before|default_if_none:"—" }}</td><td class="num">{{ c.after|default_if_none:"—" }}</td><td class="num">{{ c.delta|default_if_none:"—" }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  {% empty %}<p class="cl-empty">El mes no se ha reabierto.</p>{% endfor %}
+</section>
+<section class="cl-panel" aria-labelledby="cl-ev">
+  <h2 id="cl-ev">EV validado tarde</h2>
+  {% if ev is None %}<p class="cl-empty">El cronograma ya no permite medir este corte.</p>
+  {% elif ev.items %}<p>EV de la foto {{ ev.snapshot|money }} · recalculado hoy {{ ev.now|money }} · diferencia {{ ev.delta|signed }}.</p>
+    <div class="pj-scroll"><table class="cl-table"><thead><tr><th scope="col">Ítem</th><th scope="col" class="num">Foto</th><th scope="col" class="num">Hoy</th><th scope="col" class="num">Diferencia</th></tr></thead>
+    <tbody>{% for row in ev.items %}<tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.snapshot|money }}</td><td class="num">{{ row.now|money }}</td><td class="num">{{ row.delta|signed }}</td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p class="cl-empty">Sin diferencias: nadie validó cantidades del mes después del cierre.</p>{% endif %}
+</section>
+{% endblock %}

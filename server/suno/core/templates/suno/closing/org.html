@@ -1,0 +1,39 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Cierres{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Costos</p><h1>Cierres</h1><p>El estado de cada mes en las obras cuyos costos puedes ver, y el cierre de varias a la vez.</p></div>
+</section>
+<section class="pj-panel">
+  <form method="get" class="cl-head" aria-label="Mes a cerrar">
+    <label for="mes">Mes a cerrar</label>
+    <select id="mes" name="mes">{% for m, text in month_options %}<option value="{{ m|date:'Y-m' }}"{% if m == month %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+    {% if until_slug %}<input type="hidden" name="hasta" value="{{ until_slug }}">{% endif %}
+    <button type="submit" class="button secondary">Ver</button>
+  </form>
+</section>
+{% if error %}<p class="pj-warning" role="alert">{{ error }}</p>{% endif %}
+{% if outcomes %}
+<section class="cl-panel" aria-labelledby="cl-result" role="status">
+  <h2 id="cl-result">Resultado del cierre de {{ month_label }}</h2>
+  <ul>{% for o in outcomes %}<li><strong>{{ o.project.name }}</strong>: {% if o.closed %}Cerrada (versión {{ o.snapshot.version }}){% else %}{{ o.errors|join:" " }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="pj-panel">
+  <form method="post" action="{% url 'closing_org:close' %}{% if until_slug %}?hasta={{ until_slug }}{% endif %}">
+    <input type="hidden" name="mes" value="{{ month|date:'Y-m' }}">
+    <div class="pj-scroll"><table class="cl-table cl-matrix">
+      <caption class="sr-only">Estado de los meses por obra y cierre de {{ month_label }}</caption>
+      <thead><tr><th scope="col">Obra</th><th scope="col">Cerrar {{ month_label }}</th>{% for text in month_labels %}<th scope="col">{{ text }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in matrix.rows %}
+        <tr>
+          <th scope="row"><a href="{% url 'closing:list' row.project.pk %}">{{ row.project.name }}</a></th>
+          <td>{% if row.month_closed %}<span class="cl-status cl-closed">Cerrado</span>{% elif row.blocked %}<details><summary>{{ row.check.blocking|length }} bloqueante{{ row.check.blocking|length|pluralize }}</summary>{% with check=row.check %}{% include "suno/closing/_checks.html" %}{% endwith %}</details>{% elif row.can_close %}<label><input type="checkbox" name="obras" value="{{ row.project.pk }}"> Cerrar<span class="sr-only"> {{ row.project.name }}</span></label>{% else %}Lista{% endif %}</td>
+          {% for m, status in row.cells %}<td>{% if status == "closed" %}<span class="cl-status cl-closed">Cerrado</span>{% else %}<span class="cl-status">Abierto</span>{% endif %}</td>{% endfor %}
+        </tr>{% empty %}<tr><td colspan="{{ month_labels|length|add:2 }}">No hay obras con costos que puedas ver.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% csrf_token %}
+    <button type="submit" class="button">Cerrar seleccionadas</button>
+  </form>
+</section>
+{% endblock %}

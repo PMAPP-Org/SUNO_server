@@ -1,0 +1,17 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Cerrar {{ month_label }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a></p>
+<h2>Cerrar {{ month_label }}</h2>
+{% if period.reopened_at %}<p class="cl-note">El mes está reabierto: al cerrarlo se toma la versión {{ period.version|add:1 }}. Motivo de la reapertura: <q>{{ period.reopen_reason }}</q></p>{% endif %}
+{% if errors %}<div class="cl-block" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% include "suno/closing/_checks.html" %}
+{% if check.can_close %}
+<form method="post" class="cl-form">
+  <p>Se guardará la foto de los indicadores al {{ month|date:"t/m/Y" }}. Lo que se apruebe después con fecha de {{ month_label }} quedará con fecha del primer día del mes abierto siguiente.</p>
+  {% csrf_token %}
+  <button type="submit" class="button">Cerrar {{ month_label }}</button>
+</form>
+{% endif %}
+{% endblock %}

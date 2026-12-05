@@ -1,0 +1,21 @@
+{% extends "suno/projects/base.html" %}
+{% load money_tags %}
+{% block title %}Ítems del cierre {{ month_label }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a> · <a href="{% url 'closing:detail' project.pk month_slug %}">{{ month_label }}</a></p>
+<h2>Ítems de {{ month_label }}</h2>
+<section class="cl-panel" aria-label="Ítems de la foto">
+  {% if page.object_list %}
+  <div class="pj-scroll"><table class="cl-table">
+    <thead><tr><th scope="col">Ítem</th><th scope="col">Grupo</th><th scope="col" class="num">BAC</th><th scope="col" class="num">PV</th><th scope="col" class="num">EV</th><th scope="col" class="num">AC</th><th scope="col" class="num">PV del mes</th><th scope="col" class="num">EV del mes</th><th scope="col" class="num">AC del mes</th><th scope="col" class="num">CPI</th><th scope="col" class="num">EAC por CPI</th></tr></thead>
+    <tbody>{% for row in page.object_list %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.group|default:"—" }}</td><td class="num">{{ row.bac|money }}</td><td class="num">{{ row.pv|money }}</td><td class="num">{{ row.ev|money }}</td><td class="num">{{ row.ac|money }}</td><td class="num">{{ row.pv_month|money }}</td><td class="num">{{ row.ev_month|money }}</td><td class="num">{{ row.ac_month|money }}</td><td class="num">{% if row.cpi %}{{ row.cpi|floatformat:2 }}{% else %}—{% endif %}</td><td class="num">{% if not row.group and row.eac %}{{ row.eac|money }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <nav class="cst-pages" aria-label="Páginas">
+    {% if page.has_previous %}<a href="?pagina={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} ítem{{ page.paginator.count|pluralize:"s" }}</span>
+    {% if page.has_next %}<a href="?pagina={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% else %}<p class="cl-empty">La foto no tiene ítems.</p>{% endif %}
+</section>
+{% endblock %}

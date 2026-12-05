@@ -29,6 +29,7 @@ from suno.attachments import validation
 from suno.attachments.storage import get_blob_store
 from suno.attachments.web import Upload, UploadRejected, store_upload
 from suno.budgets.totals import money
+from suno.closing.dates import effective_date, stamp_entries
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -55,6 +56,7 @@ from suno.core.policies import (
     can_update_cost,
 )
 from suno.core.scoping import blob_registry, scoped_qs
+from suno.materials.common import lock_project
 
 from .catalog import Catalog, assignable_tasks, load_catalog
 
@@ -262,7 +264,7 @@ def _link_items(ctx: RequestContext, entry: CostEntry, item_ids: Sequence[UUID])
 
 
 def _metadata(entry: CostEntry) -> dict[str, Any]:
-    return {
+    data = {
         "project": str(entry.project_id),
         "incurred_on": entry.incurred_on.isoformat(),
         "kind": entry.kind,
@@ -270,6 +272,9 @@ def _metadata(entry: CostEntry) -> dict[str, Any]:
         "amount": str(entry.amount),
         "status": entry.status,
     }
+    if entry.document_date is not None:
+        data["document_date"] = entry.document_date.isoformat()
+    return data
 
 
 def _locked(ctx: RequestContext, project: Project, entry_id: UUID) -> CostEntry:
@@ -404,18 +409,30 @@ def delete_draft(ctx: RequestContext, project: Project, entry_id: UUID) -> None:
 
 
 def approve(ctx: RequestContext, project: Project, entry_id: UUID) -> CostEntry:
+    """Aprueba un borrador. Pieza 7a: si su mes está cerrado, se corre al primer día abierto y
+    conserva su fecha como fecha del documento (`closing.dates`). Bloquea el proyecto y después
+    el movimiento (⚑D5); el permiso se mira antes de bloquear y otra vez bajo el bloqueo."""
+    if not can_approve_costs(ctx, project):
+        raise PermissionDenied
     with transaction.atomic():
+        lock_project(ctx, project)
         entry = _locked(ctx, project, entry_id)
         if not can_approve_costs(ctx, project):
             raise PermissionDenied
         _require_decidable(ctx, entry)
         if entry.attachment_id is None:
             raise CostRejected(["Adjunta el soporte antes de aprobar."])
+        stamp_entries(ctx, project, [entry])
         entry.status = CostStatus.APPROVED
         entry.decided_by_id = ctx.user_id
         entry.decided_at = timezone.now()
         entry.decision_note = ""
-        entry.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
+        entry.save(
+            update_fields=[
+                "status", "decided_by", "decided_at", "decision_note",
+                "incurred_on", "document_date",
+            ]
+        )  # fmt: skip
         audit.record(
             ctx,
             action=AuditAction.COST_APPROVED,
@@ -452,13 +469,17 @@ def reject(ctx: RequestContext, project: Project, entry_id: UUID, note: str) -> 
 
 def reverse(ctx: RequestContext, project: Project, entry_id: UUID, reason: str) -> CostEntry:
     """Anula un aprobado con otro aprobado de signo contrario, con fecha de hoy (los periodos
-    pasados no cambian), la misma asignación y el motivo. No pide soporte propio."""
+    pasados no cambian), la misma asignación y el motivo. No pide soporte propio. Pieza 7a:
+    bloquea el proyecto antes del original y la fecha pasa por la guardia (⚑D5, ⚑D30)."""
     text = reason.strip()
     if not text:
         raise CostRejected(["Escribe el motivo del reverso."])
     if len(text) > MAX_NOTE:
         raise CostRejected([f"El motivo pasa de {MAX_NOTE} caracteres."])
+    if not can_reverse_costs(ctx, project):
+        raise PermissionDenied
     with transaction.atomic():
+        lock_project(ctx, project)
         original = _locked(ctx, project, entry_id)
         if not can_reverse_costs(ctx, project):
             raise PermissionDenied
@@ -474,10 +495,12 @@ def reverse(ctx: RequestContext, project: Project, entry_id: UUID, reason: str) 
             raise CostRejected([message])
         if scoped_qs(ctx, CostEntry).filter(reverses=original).exists():
             raise CostRejected(["Este costo ya se reversó."])
+        incurred_on, document_date = effective_date(ctx, project, timezone.localdate())
         reversal = scoped_qs(ctx, CostEntry).create(
             org_id=ctx.org_id,
             project=project,
-            incurred_on=timezone.localdate(),
+            incurred_on=incurred_on,
+            document_date=document_date,
             kind=original.kind,
             description=f"Reverso: {original.description}"[:MAX_DESCRIPTION],
             amount=-original.amount,

@@ -27,6 +27,7 @@ from suno.attachments import validation
 from suno.attachments.storage import get_blob_store
 from suno.attachments.web import Upload, UploadRejected, store_upload
 from suno.budgets.totals import money, quantity
+from suno.closing.dates import stamp_entries
 from suno.core.context import RequestContext
 from suno.core.models import Blob, CostEntry, CostEntryItem, CostStatus, Project
 from suno.core.models.contract import OPEN_STATES
@@ -187,6 +188,7 @@ def reverse_entries(
         )
         for original in originals
     ]
+    stamp_entries(ctx, project, reversals)  # pieza 7a: hoy, que nunca está cerrado (⚑D30)
     scoped_qs(ctx, CostEntry).bulk_create(reversals)
     scoped_qs(ctx, CostEntryItem).bulk_create(
         [

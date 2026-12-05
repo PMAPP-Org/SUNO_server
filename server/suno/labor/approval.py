@@ -20,6 +20,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from suno.budgets.totals import ZERO
+from suno.closing.dates import stamp_entries
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -69,10 +70,12 @@ def _require(allowed: bool) -> None:
         raise PermissionDenied
 
 
-def _post(ctx: RequestContext, project: Project, sheet: Timesheet, evaluation: Evaluation) -> int:
+def _post(
+    ctx: RequestContext, project: Project, sheet: Timesheet, evaluation: Evaluation
+) -> tuple[int, int]:
     """Un costo aprobado por destino: la suma de sus líneas ya redondeadas. El destino, como lo
     imprimió la planilla firmada (`summary`, #88); una guardada antes sin la clave usa el
-    nombre vigente."""
+    nombre vigente. Devuelve (movimientos, tardíos)."""
     first: dict[str, StoredLine] = {}
     amounts: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for line, cost in zip(evaluation.lines, evaluation.costs, strict=True):
@@ -108,9 +111,10 @@ def _post(ctx: RequestContext, project: Project, sheet: Timesheet, evaluation: E
         )
         entries.append(entry)
         links += [CostEntryItem(org_id=ctx.org_id, entry=entry, item_id=i) for i in line.item_ids]
+    late = stamp_entries(ctx, project, entries)  # pieza 7a: el documento conserva su fecha
     scoped_qs(ctx, CostEntry).bulk_create(entries)
     scoped_qs(ctx, CostEntryItem).bulk_create(links)
-    return len(entries)
+    return len(entries), late
 
 
 def _freeze(ctx: RequestContext, evaluation: Evaluation) -> None:
@@ -163,7 +167,7 @@ def approve_timesheet(
         if errors:
             raise LaborRejected(errors)
         _freeze(ctx, evaluation)
-        entries = _post(ctx, project, sheet, evaluation)
+        entries, late = _post(ctx, project, sheet, evaluation)
         # El resumen guardado es el que imprimió el PDF firmado: no se reescribe.
         sheet.status = str(TimesheetStatus.APPROVED)
         sheet.decided_by_id = ctx.user_id
@@ -173,7 +177,7 @@ def approve_timesheet(
             ctx,
             action=AuditAction.TIMESHEET_APPROVED,
             target=f"timesheet:{sheet.pk}",
-            metadata={**timesheet_metadata(sheet), "entries": entries},
+            metadata={**timesheet_metadata(sheet), "entries": entries, "late": late},
         )
     return sheet
 

@@ -1,0 +1,15 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Reabrir {{ month_label }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+<p class="editorial-label"><a href="{% url 'closing:detail' project.pk month_slug %}">{{ month_label }}</a></p>
+<h2>Reabrir {{ month_label }}</h2>
+<p>La versión {{ period.version }} queda guardada. Mientras el mes esté abierto, lo que se apruebe con su fecha entra en él; al volver a cerrarlo se toma la versión {{ period.version|add:1 }}.</p>
+{% if errors %}<div class="cl-block" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" class="cl-form">
+  <label for="reason">Motivo</label>
+  <textarea id="reason" name="reason" rows="3" maxlength="500" required>{{ reason }}</textarea>
+  {% csrf_token %}
+  <button type="submit" class="button">Reabrir</button>
+</form>
+{% endblock %}

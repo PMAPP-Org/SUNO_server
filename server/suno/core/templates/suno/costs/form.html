@@ -30,6 +30,7 @@
     {% endif %}
     {% if step.scope != "indirect" %}<label>{{ form.task.label }} {{ form.task }}</label>{% endif %}
     <label>{{ form.incurred_on.label }} {{ form.incurred_on }}</label>
+    {% if closed_notice %}<p class="pj-muted">{{ closed_notice }}</p>{% endif %}
     <label>{{ form.kind.label }} {{ form.kind }}</label>
     <label>{{ form.description.label }} {{ form.description }}</label>
     <label>{{ form.amount.label }} {{ form.amount }}</label>

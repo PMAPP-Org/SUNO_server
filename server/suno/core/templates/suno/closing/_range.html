@@ -1,0 +1,15 @@
+{% load money_tags %}
+<section class="cl-panel" aria-labelledby="cl-range">
+  <h2 id="cl-range">Estimado al terminar (EAC)</h2>
+  {% if indicative %}<p class="cl-note">Rango indicativo: el avance es menor al 20 % o el BAC es cero.</p>{% endif %}
+  <div class="pj-scroll"><table class="cl-table">
+    <thead><tr><th scope="col">Método</th><th scope="col" class="num">EAC</th><th scope="col" class="num">VAC</th><th scope="col"><span class="sr-only">Marca</span></th></tr></thead>
+    <tbody>{% for e in estimates %}
+      <tr{% if e.over_budget %} class="cl-over"{% endif %}>
+        <th scope="row">{{ e.name }}</th>
+        <td class="num">{% if e.eac is not None %}{{ e.eac|money }}{% elif e.method == "trend" %}<small>falta historia (3 meses cerrados)</small>{% else %}—{% endif %}</td>
+        <td class="num">{% if e.vac is not None %}{{ e.vac|signed }}{% else %}—{% endif %}</td>
+        <td>{% if e.lowest %}<span class="cl-tag">mínimo</span>{% elif e.highest %}<span class="cl-tag">máximo</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+</section>

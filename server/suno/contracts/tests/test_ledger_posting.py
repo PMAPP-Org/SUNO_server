@@ -10,9 +10,12 @@ from decimal import Decimal
 from unittest import mock
 
 from django.core.exceptions import PermissionDenied
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from suno.budgets.totals import BASE_DIRECT, ChargeSpec
+from suno.closing.tests.factories import mark_closed
 from suno.contracts import certificates, services
 from suno.contracts.certificates import CertificateData, CertificateLineData
 from suno.contracts.queries import certificate_document
@@ -360,3 +363,42 @@ class CertificateApprovalTests(TestCase):
         self.assertIn("otrosí abierto", refused.exception.errors[0])
         self.contract.refresh_from_db()
         self.assertEqual(self.contract.status, ContractStatus.APPROVED)
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_a_certificate_of_a_closed_month_posts_to_the_first_open_day(self) -> None:
+        """Costos, pieza 7a: el acta conserva su periodo; sus movimientos se corren."""
+        certificate = self.prepared()
+        mark_closed(self.world, date(2026, 3, 1))
+        approved = self.approve(certificate)
+        self.assertEqual((approved.period_start, approved.period_end), MARCH)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(certificate=approved, document_date__isnull=False).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="certificate.approved")
+        self.assertEqual(event.metadata["late"], late)
+        dates = set(
+            CostEntry.objects.filter(certificate=approved).values_list(
+                "incurred_on", "document_date"
+            )
+        )
+        self.assertEqual(dates, {(date(2026, 4, 1), date(2026, 3, 31))})
+
+    def test_voiding_after_the_close_reverses_today(self) -> None:
+        approved = self.approve(self.prepared())
+        mark_closed(self.world, date(2026, 3, 1))
+        certificates.void_certificate(
+            self.world.ctx(), self.project, self.contract.pk, approved.pk, "Error de cantidades"
+        )
+        reversals = CostEntry.objects.filter(certificate=approved, reverses__isnull=False)
+        self.assertEqual(set(reversals.values_list("incurred_on", "document_date")),
+                         {(TODAY, None)})  # fmt: skip
+
+    def test_approval_locks_project_then_contract_then_certificate(self) -> None:
+        certificate = self.prepared()
+        with CaptureQueriesContext(connection) as queries:
+            self.approve(certificate)
+        locks = [q["sql"] for q in queries.captured_queries if " FOR " in q["sql"]]
+        self.assertIn('FROM "project"', locks[0])
+        self.assertIn('FROM "contract"', locks[1])
+        self.assertIn('FROM "contract_certificate"', locks[2])

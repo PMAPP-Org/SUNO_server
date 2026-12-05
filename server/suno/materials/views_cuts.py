@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from suno.closing.dates import late_notice
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.download import content_disposition
@@ -99,14 +100,17 @@ def cut_detail(request: HttpRequest, project_id: UUID, cut_id: UUID) -> HttpResp
         )
     mine = ctx.user_id in (cut.created_by_id, cut.updated_by_id)
     url = reverse("materials:cut", args=[project.pk, cut.pk])
+    can_decide = cut.status == "draft" and can_approve_costs(ctx, project) and not mine
     return page(
         request, ctx, project, "suno/materials/cut_detail.html", cut=cut, changed=changed,
         groups=(cut.summary or {}).get("groups", []),
+        # Pieza 7a (⚑D18): el corte escribe en el libro con el fin de su periodo.
+        late_notice=late_notice(ctx, project, cut.period_end) if can_decide else "",
         can_edit=is_open and can_update_cost(ctx, cut)
         and (cut.status == "draft" or cut.created_by_id == ctx.user_id),
         can_delete=is_open and can_delete_cost(ctx, cut),
         can_attach=cut.status == "draft" and can_update_cost(ctx, cut),
-        can_decide=cut.status == "draft" and can_approve_costs(ctx, project) and not mine,
+        can_decide=can_decide,
         can_void=cut.status == "approved" and can_reverse_costs(ctx, project),
         needs="" if cut.attachment_id else "Falta el reporte firmado",
         urls={"approve": url + "aprobar/", "reject": url + "rechazar/", "void": url + "anular/",

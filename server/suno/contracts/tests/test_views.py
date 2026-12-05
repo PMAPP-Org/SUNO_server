@@ -10,8 +10,10 @@ from unittest import mock
 from django.test import TestCase
 
 from suno.authn.tests.factories import make_user
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
     AmendmentStatus,
+    CertificateStatus,
     Contract,
     ContractAmendment,
     ContractStatus,
@@ -240,3 +242,19 @@ class ContractPagesTests(TestCase):
         contract.refresh_from_db()
         self.assertEqual(amendment.status, AmendmentStatus.APPROVED)
         self.assertEqual(str(contract.current_value), "9337340.00")
+
+    def test_the_certificate_warns_when_its_month_is_closed(self) -> None:
+        """Pieza 7a (spec 3.3): junto a "Aprobar", la fecha con que quedará el acta."""
+        contract = make_contract(self.cw)
+        certificate = make_certificate(
+            self.cw, contract, quantities={"2.1": "4"}, status=CertificateStatus.DRAFT
+        )
+        mark_closed(self.world, date(2026, 3, 1))
+        url = f"{self.base}{contract.pk}/actas/{certificate.pk}/"
+        self.client.force_login(self.world.supervisor)
+        self.assertContains(
+            self.client.get(url),
+            "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )
+        self.client.force_login(self.cw.viewer)  # lee pero no aprueba
+        self.assertNotContains(self.client.get(url), "está cerrado")

@@ -51,24 +51,26 @@ flowchart TB
         contracts["contracts<br/>pieza 6b"]
         materials["materials<br/>pieza 6c (PR #84)"]
         labor["labor<br/>pieza 6d (tareo)"]
+        closing["closing<br/>pieza 7a (cierre mensual, EAC)"]
     end
 
     ninja --> authn & sync & attachments & privacy & geo & equip & projects & jobs & serverinfo
-    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & equip & core
+    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & equip & core
     adm --> bo
     wk --> jobs
     sync --> forms & projects
     projects --> budgets & matrix
     matrix --> budgets
-    control --> budgets & matrix & projects & equip & contracts
-    costs --> budgets & matrix & attachments & contracts & materials & labor
-    contracts --> budgets & costs & control & matrix & attachments
-    materials --> costs & budgets & attachments
-    labor --> costs & budgets & attachments & materials
+    control --> budgets & matrix & projects & equip & contracts & closing
+    costs --> budgets & matrix & attachments & contracts & materials & labor & closing
+    contracts --> budgets & costs & control & matrix & attachments & closing
+    materials --> costs & budgets & attachments & closing
+    labor --> costs & budgets & attachments & materials & closing
+    closing --> control & costs & materials & matrix & projects & budgets & equip & bo
     campo & costos --> core
 ```
 
-Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`.
+Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`. `closing` usa los cargadores del control para la foto, `lock_project` de `materials` y el acceso a la obra de `costs`; los caminos que escriben en el libro (`costs`, `contracts`, `materials`, `labor`) lo llaman para la guardia de fechas, y `control` para el rango de EAC y el enlace a la foto oficial.
 
 ## Núcleo transversal
 
@@ -93,7 +95,7 @@ Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos 
 
 ## Módulo de costos
 
-Se construyó por piezas, cada una con su spec y plan en [`plans/`](../../plans/). El cálculo no se guarda: se hace al pedir la página ([ADR-0026](../adr/0026-calculo-de-control-al-momento.md)).
+Se construyó por piezas, cada una con su spec y plan en [`plans/`](../../plans/). El cálculo no se guarda: se hace al pedir la página ([ADR-0026](../adr/0026-calculo-de-control-al-momento.md)); la excepción es la foto de cada mes cerrado (7a, [ADR-0042](../adr/0042-cierre-mensual-por-obra.md)).
 
 | Pieza | Paquete | Responsabilidad | Spec |
 |---|---|---|---|
@@ -105,12 +107,14 @@ Se construyó por piezas, cada una con su spec y plan en [`plans/`](../../plans/
 | 6b | `contracts` | Subcontratos y destajos, otrosíes, actas con cantidad propuesta desde lo validado, anticipo, retención, descuentos, liquidación; el acta aprobada pasa al libro. PDF para firmar. | `2026-11-14-costos-pieza6b-contratos-design.md` |
 | 6c | `materials` (PR #84, v0.20.0) | Catálogo de materiales de la organización, bodegas por proyecto, compras, salidas, devoluciones, traslados, ajustes por conteo y cortes de consumos; kárdex al promedio ponderado móvil. | `2026-11-15-costos-pieza6c-materiales-design.md` (en la rama de #84) |
 | 6d | `labor` | Registro de trabajadores (datos mínimos), jornal y factor prestacional con vigencia, asignaciones, planillas de tareo con cuadrícula semanal y vista por día, tope de 1,5 jornales entre obras, aprobación con PDF firmado y costo estimado por destino en el libro; importaciones de trabajadores, tareo y nómina; conciliación con la nómina real (sin tocar el libro). | `2026-11-18-costos-pieza6d-tareo-design.md` |
+| 7a | `closing` | Cierre mensual por obra: validaciones (borradores que bloquean, actas que avisan), foto versionada e inmutable del control (obra, capítulos e ítems) con huella y versión del cálculo, reapertura con motivo, guardia de fechas que corre al primer día abierto lo aprobado con fecha de un mes cerrado (`CostEntry.document_date`), cuatro EAC por método como rango, informe de excepciones, gráficas de evolución, Excel de la foto y de la serie, y la vista de la organización con "Cerrar seleccionadas" ([ADR-0042](../adr/0042-cierre-mensual-por-obra.md)). | `2026-11-29-costos-pieza7a-cierre-design.md` |
 
-Todas las páginas del módulo usan la sección **Costos** o **Presupuestos** de la matriz de acceso ([ADR-0022](../adr/0022-matriz-de-permisos-por-seccion.md)); el tareo usa la sección **Mano de obra** ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)); el agente de campo recibe 404. Las decisiones que dan forma al módulo están en los ADR 0026–0036, 0039 y 0040. El modelo de datos está en [`modelo-datos-costos.md`](modelo-datos-costos.md).
+Todas las páginas del módulo usan la sección **Costos** o **Presupuestos** de la matriz de acceso ([ADR-0022](../adr/0022-matriz-de-permisos-por-seccion.md)); el tareo usa la sección **Mano de obra** ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)); el agente de campo recibe 404. Las decisiones que dan forma al módulo están en los ADR 0026–0036, 0039, 0040 y 0042. El modelo de datos está en [`modelo-datos-costos.md`](modelo-datos-costos.md).
 
 ## Pruebas y guardias de arquitectura
 
 - `core/tests/test_architecture.py`: falla si un servicio usa `Model.objects` sin `scoped_qs` (RD-11).
 - Presupuesto de consultas (`assertNumQueries`) en push, pull, control, contratos y materiales.
+- `closing/tests/test_writer_registry.py`: recorre el código con `ast` y falla si una función que escribe en el libro de costos no está en `closing.dates.LEDGER_WRITERS` (y llama a la guardia de fechas) ni en `DRAFT_WRITERS` (ADR-0042).
 - `infra/scripts/check_naming.py`: guardia contra los nombres anteriores del proyecto y del concepto (ver ADR-0024 y ADR-0025).
 - Mapa de hallazgos H-01…H-21 → prueba: [`../seguridad/hallazgos-tests.toml`](../seguridad/hallazgos-tests.toml).

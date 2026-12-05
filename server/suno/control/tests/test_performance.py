@@ -64,7 +64,9 @@ MEASUREMENTS = 3
 FIRST_START = date(2025, 1, 6)
 
 
-def build_large_project(world: FieldWorld) -> None:
+def build_large_project(
+    world: FieldWorld, *, chapters: int = CHAPTERS, items_per_chapter: int = ITEMS_PER_CHAPTER
+) -> None:
     org, project, admin = world.org, world.project, world.admin
     budget = Budget.objects.create(
         org=org, project=project, name="Carga", code="CG", created_by=admin
@@ -79,14 +81,14 @@ def build_large_project(world: FieldWorld) -> None:
         uploaded_by=admin,
         applied_at=timezone.now(),
     )
-    chapters = BudgetItem.objects.bulk_create(
-        [BudgetItem(org=org, budget=budget, code=str(c)) for c in range(1, CHAPTERS + 1)]
+    chapter_rows = BudgetItem.objects.bulk_create(
+        [BudgetItem(org=org, budget=budget, code=str(c)) for c in range(1, chapters + 1)]
     )
     items = BudgetItem.objects.bulk_create(
         [
             BudgetItem(org=org, budget=budget, code=f"{c}.{i}")
-            for c in range(1, CHAPTERS + 1)
-            for i in range(1, ITEMS_PER_CHAPTER + 1)
+            for c in range(1, chapters + 1)
+            for i in range(1, items_per_chapter + 1)
         ]
     )
     rows = [
@@ -99,7 +101,7 @@ def build_large_project(world: FieldWorld) -> None:
             description=f"Capítulo {chapter.code}",
             total=Decimal(0),
         )
-        for n, chapter in enumerate(chapters)
+        for n, chapter in enumerate(chapter_rows)
     ]
     rows += [
         BudgetItemVersion(
@@ -113,7 +115,7 @@ def build_large_project(world: FieldWorld) -> None:
             quantity=Decimal(1000),
             unit_price=Decimal(1000 + n),
             total=Decimal(1000 * (1000 + n)),
-            parent=chapters[n // ITEMS_PER_CHAPTER],
+            parent=chapter_rows[n // items_per_chapter],
         )
         for n, budget_item in enumerate(items)
     ]

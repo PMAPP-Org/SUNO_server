@@ -293,3 +293,60 @@ button.text-link:hover { color: var(--suno-red); }
   .ta-day { display: block; }
   .ta-table td.pj-name { min-width: 160px; max-width: 200px; }
 }
+
+/* Cierres (costos, pieza 7a) */
+.cl-panel { margin-block: 24px; }
+.cl-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.cl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cl-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.cl-table th, .cl-table td { padding: 8px 12px; border-bottom: 1px solid var(--suno-line); text-align: left; }
+.cl-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cl-status { font-size: 13px; padding: 2px 8px; border-radius: var(--suno-radius-xs); background: var(--suno-cream); white-space: nowrap; }
+.cl-closed { color: var(--suno-green); }
+.cl-reopened { color: var(--suno-amber); }
+.cl-tag { font-size: 12px; padding: 1px 6px; border-radius: var(--suno-radius-xs); background: var(--suno-cream); }
+.cl-over td, .cl-over th { color: var(--suno-red); }
+.cl-block { border-left: 4px solid var(--suno-red); padding: 12px; background: var(--suno-paper); }
+.cl-warn { border-left: 4px solid var(--suno-amber); padding: 12px; background: var(--suno-paper); }
+.cl-note, .cl-meta, .cl-empty { color: var(--suno-muted); }
+.cl-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.cl-metrics article { display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }
+.cl-chart { margin: 0 0 20px; }
+.cl-plot { position: relative; height: 192px; border-left: 1px solid var(--suno-line); border-bottom: 1px solid var(--suno-line); }
+.cl-plot svg { width: 100%; height: 100%; display: block; }
+.cl-top { position: absolute; top: 0; left: 4px; font-size: 12px; color: var(--suno-muted); }
+.cl-x { position: relative; list-style: none; margin: 0; padding: 0; height: 20px; font-size: 12px; color: var(--suno-muted); }
+.cl-x li { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cl-legend { display: flex; flex-wrap: wrap; gap: 16px; list-style: none; padding: 0; font-size: 13px; }
+.cl-legend span { display: inline-block; width: 16px; height: 2px; margin-right: 4px; vertical-align: middle; background: currentColor; }
+.cl-ref { stroke: var(--suno-muted); stroke-dasharray: 4 3; stroke-width: 1; }
+polyline.cl-cpi, polyline.cl-eac { stroke: var(--chart-petrol); stroke-width: 2; }
+polyline.cl-spi { stroke: var(--chart-amber); stroke-width: 2; }
+polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.5; stroke-dasharray: 2 2; }
+/* Un solo valor: trazo de largo cero con extremo redondo (chart.py repite el punto). */
+.cl-plot polyline.cl-dot { stroke-width: 8; stroke-linecap: round; stroke-dasharray: none; }
+.cl-legend .cl-cpi, .cl-legend .cl-eac { color: var(--chart-petrol); }
+.cl-legend .cl-spi { color: var(--chart-amber); }
+.cl-legend .cl-low, .cl-legend .cl-high { color: var(--chart-steel); }
+.cl-form { display: grid; gap: 12px; max-width: 576px; }
+.cl-matrix td { text-align: center; }
+/* Revisión visual a 1440 y 390 px. */
+.cl-x li:first-child { transform: none; }
+.cl-x li:last-child { transform: translateX(-100%); }
+.cl-block, .cl-warn { margin-block: 16px; }
+.cl-block h3, .cl-warn h3 { margin: 0 0 8px; font-size: 16px; }
+.cl-block ul, .cl-warn ul { margin: 0; padding-left: 20px; }
+.cl-meta { margin-top: 12px; }
+.cl-nowrap th, .cl-nowrap td { white-space: nowrap; }
+.cl-nowrap td.cl-reason { white-space: normal; min-width: 16rem; }
+.cl-nowrap td small { display: block; }
+.cl-matrix th, .cl-matrix td { white-space: nowrap; }
+.cl-matrix th[scope="row"] { position: sticky; left: 0; z-index: 1; min-width: 8rem; max-width: 14rem; white-space: normal; background: var(--suno-white); box-shadow: 1px 0 0 var(--suno-line); }
+.cl-matrix details .cl-block, .cl-matrix details .cl-warn { min-width: 16rem; text-align: left; white-space: normal; }
+.pj-panel > form.cl-head { justify-content: flex-start; }
+.cl-head select, .cl-form textarea { min-height: var(--suno-control-height); padding: 8px 10px; border: 1px solid var(--suno-line-strong); border-radius: var(--suno-radius-sm); background: var(--suno-white); font: inherit; }
+.pj-filters label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 6px; min-height: var(--suno-control-height); }
+@media (max-width: 640px) {
+  .cl-x li:nth-child(even) { display: none; }
+  .cl-plot { height: 144px; }
+}

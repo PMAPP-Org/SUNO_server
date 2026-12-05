@@ -14,6 +14,7 @@
   </form>
 </section>
 
+{% if official %}<p class="cl-note">Foto oficial de {{ official.0 }}: <a href="{{ official.1 }}">ver el cierre</a>. Lo de esta página es el cálculo vivo.</p>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
 {% if error %}
 <p class="pj-warning" role="alert">{{ error }}</p>
 {% elif not result.has_budget %}
@@ -36,6 +37,7 @@
 </section>
 {% endwith %}
 {% if result.cost %}{% include "suno/control/_cost_metrics.html" with c=result.cost %}{% endif %}
+{% if estimates and result.cost and not result.cost.empty %}{% with estimates=estimates.estimates indicative=estimates.indicative %}{% include "suno/closing/_range.html" %}{% endwith %}{% endif %}
 
 <figure class="pj-panel ctl-figure" aria-labelledby="ctl-curve-title">
   <figcaption id="ctl-curve-title"><strong>Curva S: valor planeado{% if result.cost %}, valor ganado y costo real{% else %} y valor ganado{% endif %} acumulados</strong></figcaption>

@@ -84,3 +84,64 @@ flowchart LR
 ```
 
 Nada de lo que la app envía llega al dinero sin una validación humana en la web: el EV usa solo registros validados y el libro solo cuenta movimientos aprobados.
+
+## Cierre mensual de costos (7a)
+
+Cada obra cierra sus meses en orden; un mes cerrado no recibe movimientos del libro ([ADR-0042](../adr/0042-cierre-mensual-por-obra.md)). Cerrar y aprobar toman el mismo bloqueo de la fila del proyecto (`lock_project`, [ADR-0035](../adr/0035-orden-de-bloqueos.md)), así que una aprobación queda antes del cierre (y entra en la foto) o después (y se corre al mes abierto).
+
+### Cerrar un mes
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Gestor o Revisor (web)
+    participant V as closing.views
+    participant S as closing.services.close_period
+    participant PG as PostgreSQL
+
+    U->>V: POST …/cierres/2026-03/cerrar/
+    V->>S: close_period(ctx, obra, mes)
+    Note over S: can_close_period (approve de Costos en la obra)
+    S->>PG: BEGIN + SELECT … FOR NO KEY UPDATE de la obra (lock_project)
+    Note over S: permiso otra vez, ya con el bloqueo
+    S->>PG: validaciones (checks.check_close): mes terminado, mes anterior cerrado,<br/>borradores del libro, compras, cortes, ajustes y tareo del mes; actas en curso (aviso)
+    alt hay bloqueantes
+        S-->>V: ClosingRejected(motivos) + ROLLBACK
+        V-->>U: la página de cerrar con la lista de pendientes
+    else sin bloqueantes
+        S->>PG: PeriodClose del mes (get_or_create + FOR UPDATE)
+        S->>PG: cargadores del control con corte al último día del mes
+        Note over S: foto = obra, capítulos e ítems; "del mes" = acumulado − foto vigente del mes anterior;<br/>cuatro EAC; calc_version y huella SHA-256
+        S->>PG: INSERT period_snapshot (versión n+1) + period_snapshot_budget_version
+        S->>PG: UPDATE period_close: closed, closed_at, closed_by, version
+        S->>PG: INSERT audit_event period.closed (mes, versión, huella) + COMMIT
+        V-->>U: redirige al detalle del mes
+    end
+```
+
+Reabrir (`reopen_period`) sigue el mismo camino: permiso `reverse` de Costos con alcance de organización y motivo, bloqueo de la obra, solo el último mes cerrado; la foto vigente se marca reemplazada (`superseded_at`, motivo; el disparador no deja cambiar nada más), el mes vuelve a `open` y se audita `period.reopened`. "Cerrar seleccionadas" (`close_many`) llama a `close_period` por obra, cada una en su transacción; una obra rechazada (pendientes, permiso retirado o una obra que ya no se encuentra) queda con su motivo y el lote sigue.
+
+### Aprobar con fecha de un mes cerrado
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Quien aprueba (web)
+    participant W as Camino que escribe en el libro<br/>(libro, acta, compra, corte, ajuste, tareo)
+    participant G as closing.dates (guardia)
+    participant PG as PostgreSQL
+
+    U->>W: Aprobar (el documento tiene fecha 20/03/2026)
+    W->>PG: BEGIN + bloqueo de la obra (lock_project) → documento (FOR UPDATE)
+    W->>G: effective_date / stamp_entries(ctx, obra, …)
+    G->>PG: meses cerrados de la obra desde marzo
+    alt marzo está cerrado (y abril abierto)
+        G-->>W: incurred_on = 01/04/2026, document_date = 20/03/2026
+    else marzo está abierto
+        G-->>W: incurred_on = 20/03/2026, document_date = NULL
+    end
+    W->>PG: INSERT/UPDATE cost_entry aprobado + auditoría + COMMIT
+    Note over U,PG: el libro marca el movimiento "tardío"; la foto de marzo no cambia<br/>y el informe de excepciones de marzo lo lista
+```
+
+La guardia exige estar dentro de `transaction.atomic` (si no, `RuntimeError`). Las fichas de cada documento muestran antes de "Aprobar" la fecha con que quedará (`late_notice`). Los costos automáticos (equipos propios y transporte) no pasan por aquí: se calculan al momento y el informe de excepciones los lista si cambian después del cierre.

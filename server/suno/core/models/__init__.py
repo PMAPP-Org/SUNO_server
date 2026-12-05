@@ -13,6 +13,7 @@ al del propio doc 08:
 - `budget`   — `Budget`, `BudgetVersion`, `BudgetItem` y sus tablas (costos, pieza 3).
 - `access`   — roles funcionales por sección y alcance de proyecto.
 - `cost`     — `CostEntry`, `CostEntryItem`, `CostImportToken` (costos, pieza 6a).
+- `closing`  — `PeriodClose`, `PeriodSnapshot` y sus versiones (cierre mensual, pieza 7a).
 - `contract` — `Contract`, sus líneas, otrosíes y actas (costos, pieza 6b).
 - `material` — catálogo, bodegas, compras, salidas, devoluciones, traslados, ajustes,
   cortes y kárdex (costos, pieza 6c).
@@ -52,6 +53,7 @@ from .budget import (
     BudgetVersionStatus,
 )
 from .catalog import Assignment, FormTemplate, FormTemplateVersion
+from .closing import PeriodClose, PeriodSnapshot, PeriodSnapshotBudgetVersion, PeriodStatus
 from .contract import (
     OPEN_STATES,
     AmendmentStatus,
@@ -341,6 +343,10 @@ __all__ = [
     "MimeType",
     "OrgScopedModel",
     "Organization",
+    "PeriodClose",
+    "PeriodSnapshot",
+    "PeriodSnapshotBudgetVersion",
+    "PeriodStatus",
     "PrivacyConsent",
     "PrivacyPurpose",
     "Project",

@@ -23,6 +23,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from suno.budgets.excel import MAX_BYTES, ExcelRejected, check_file_name
+from suno.closing.dates import closed_notice, last_closed_month, late_notice
+from suno.closing.months import shift
 from suno.contracts.queries import contracts_on_item, inbox_count, inbox_items
 from suno.core import audit
 from suno.core.audit import AuditAction
@@ -224,6 +226,8 @@ def _entry_form(
             "errors": errors,
             "entry": entry,
             "copy_id": copy_id,
+            # Pieza 7a (⚑D18): el aviso va en el formulario, sin un paso de confirmación.
+            "closed_notice": closed_notice(ctx, project),
         },
     )
 
@@ -260,6 +264,11 @@ def detail(request: HttpRequest, project_id: UUID, entry_id: UUID) -> HttpRespon
     entry = get_entry(ctx, project, entry_id)
     catalog = load_catalog(ctx, project)
     reversal = scoped_qs(ctx, CostEntry).filter(reverses=entry).first()
+    can_decide = (
+        entry.status == CostStatus.DRAFT
+        and can_approve_costs(ctx, project)
+        and ctx.user_id not in (entry.created_by_id, entry.updated_by_id)
+    )
     return _render(
         request,
         ctx,
@@ -269,9 +278,8 @@ def detail(request: HttpRequest, project_id: UUID, entry_id: UUID) -> HttpRespon
             "entry": entry,
             "assignment": assignment_text(entry, catalog),
             "reversal": reversal,
-            "can_decide": entry.status == CostStatus.DRAFT
-            and can_approve_costs(ctx, project)
-            and ctx.user_id not in (entry.created_by_id, entry.updated_by_id),
+            "can_decide": can_decide,
+            "late_notice": late_notice(ctx, project, entry.incurred_on) if can_decide else "",
             "can_reverse": entry.status == CostStatus.APPROVED
             and entry.reverses_id is None
             and reversal is None
@@ -465,11 +473,18 @@ def import_upload(request: HttpRequest, project_id: UUID) -> HttpResponse:
                 errors = [str(exc)]
             else:
                 result = importer.preview(ctx, project, upload.read())
+    late_lines: set[int] = set()
+    if result is not None and result.rows:
+        # Pieza 7a (⚑D18): una sola consulta del último mes cerrado para toda la vista previa.
+        last_closed = last_closed_month(ctx, project)
+        late_lines = {
+            row.line for row in result.rows if shift(row.data.incurred_on, last_closed)[1]
+        }
     return _render(
         request,
         ctx,
         "suno/costs/import.html",
-        {**_context(ctx, project), "errors": errors, "result": result},
+        {**_context(ctx, project), "errors": errors, "result": result, "late_lines": late_lines},
     )
 
 

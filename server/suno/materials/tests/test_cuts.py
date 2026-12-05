@@ -9,7 +9,9 @@ from unittest import mock, skipUnless
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
+    AuditEvent,
     BudgetItemVersion,
     ConsumptionCut,
     CostEntry,
@@ -228,3 +230,22 @@ class CutTests(TestCase):
         self.assertEqual(caught.exception.errors, [cuts.CHANGED])
         self.assertEqual(ConsumptionCut.objects.get(pk=cut.pk).summary, signed_summary)
         self.assertEqual(len(signed_summary["fingerprint"]["lines"]), 4)
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_a_cut_of_a_closed_month_posts_to_the_first_open_day(self) -> None:
+        signed = self.signed(MARCH_END)
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        cut = cuts.approve_cut(self.supervisor, self.project, signed.pk)
+        self.assertEqual(cut.period_end, MARCH_END)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(consumption_cut=cut, document_date__isnull=False).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="consumption_cut.approved")
+        self.assertEqual(event.metadata["late"], late)
+        self.assertEqual(
+            set(CostEntry.objects.filter(consumption_cut=cut).values_list(
+                "incurred_on", "document_date"
+            )),
+            {(date(2026, 4, 1), MARCH_END)},
+        )  # fmt: skip

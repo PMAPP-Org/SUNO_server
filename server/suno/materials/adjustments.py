@@ -28,6 +28,7 @@ from django.utils import timezone
 
 from suno.attachments.web import Upload
 from suno.budgets.totals import ZERO, item_total, quantity
+from suno.closing.dates import effective_date
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -83,6 +84,7 @@ from .common import (
 )
 from .destination import DestinationData, check_destination, destination_fields, link_items
 from .kardex import Stock
+from .stock import Balance, exit_at_average
 
 CHANGED_COUNT = "El inventario cambió desde el conteo; recalcula el ajuste."
 NOTHING_TO_ADJUST = "El conteo coincide con el inventario: no hay nada que ajustar."
@@ -130,6 +132,27 @@ def expected_quantities(
         .filter(warehouse_id=warehouse_id, material_id__in=list(material_ids))
         .values_list("material_id", "quantity")
     )
+
+
+def shortage_value(
+    ctx: RequestContext, adjustment: InventoryAdjustment, lines: Iterable[InventoryAdjustmentLine]
+) -> Decimal:
+    """El valor que tendrían hoy los faltantes (salida al promedio del saldo, como al aprobar),
+    sin bloquear nada: para la ficha. Solo con valor mayor que cero se escribe en el libro."""
+    missing = {line.material_id: -line.difference for line in lines if line.difference < 0}
+    if not missing:
+        return ZERO
+    total = ZERO
+    for material_id, amount, value in (
+        scoped_qs(ctx, StockBalance)
+        .filter(warehouse_id=adjustment.warehouse_id, material_id__in=list(missing))
+        .values_list("material_id", "quantity", "value")
+    ):
+        balance = Balance(amount, value)
+        taken = min(missing[material_id], balance.quantity)
+        if taken > 0:
+            total -= exit_at_average(balance, taken).value
+    return total
 
 
 def last_entry_costs(
@@ -422,12 +445,16 @@ def adjustment_lines(
 
 def _post_shortage(
     ctx: RequestContext, project: Project, adjustment: InventoryAdjustment, amount: Decimal
-) -> None:
-    """Un costo aprobado por el total de los faltantes, al destino del ajuste (spec 2.5)."""
+) -> int:
+    """Un costo aprobado por el total de los faltantes, al destino del ajuste (spec 2.5).
+    Devuelve 1 si la guardia lo corrió por un mes cerrado (tardío) y 0 si no."""
+    # Pieza 7a (⚑D7): el ajuste conserva su fecha de conteo; el movimiento pasa por la guardia.
+    incurred_on, document_date = effective_date(ctx, project, adjustment.counted_on)
     entry = scoped_qs(ctx, CostEntry).create(
         org_id=ctx.org_id,
         project=project,
-        incurred_on=adjustment.counted_on,
+        incurred_on=incurred_on,
+        document_date=document_date,
         kind=CostKind.MATERIALS,
         description=(
             f"Ajuste {adjustment.code} · faltantes de inventario en {adjustment.warehouse.name}"
@@ -456,6 +483,7 @@ def _post_shortage(
             .values_list("item_id", flat=True)
         ]
     )
+    return int(document_date is not None)
 
 
 def approve_adjustment(
@@ -512,8 +540,9 @@ def approve_adjustment(
             surplus += line.amount
         scoped_qs(ctx, InventoryAdjustmentLine).bulk_update(lines, ["unit_cost", "amount"])
         stock.save()
+        late = 0
         if shortage > 0:
-            _post_shortage(ctx, project, adjustment, shortage)
+            late = _post_shortage(ctx, project, adjustment, shortage)
         adjustment.shortage_total, adjustment.surplus_total = shortage, surplus
         adjustment.status = str(MaterialStatus.APPROVED)
         adjustment.decided_by_id = ctx.user_id
@@ -525,7 +554,7 @@ def approve_adjustment(
             ctx,
             action=AuditAction.INVENTORY_ADJUSTMENT_APPROVED,
             target=f"inventory_adjustment:{adjustment.pk}",
-            metadata=adjustment_metadata(adjustment),
+            metadata={**adjustment_metadata(adjustment), "late": late},
         )
     return adjustment
 

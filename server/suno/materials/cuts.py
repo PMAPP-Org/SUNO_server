@@ -33,6 +33,7 @@ from django.utils import timezone
 
 from suno.attachments.web import Upload
 from suno.budgets.totals import ZERO
+from suno.closing.dates import stamp_entries
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -478,10 +479,12 @@ def attach_signed_report(
     return cut
 
 
-def _post(ctx: RequestContext, project: Project, cut: ConsumptionCut, proposal: Proposal) -> int:
+def _post(
+    ctx: RequestContext, project: Project, cut: ConsumptionCut, proposal: Proposal
+) -> tuple[int, int]:
     """Un costo aprobado por destino con neto distinto de cero (decisión 17 del plan). El
     destino, como lo imprimió el reporte firmado (`summary`, #88); un corte guardado antes
-    no trae la clave y usa el nombre vigente."""
+    no trae la clave y usa el nombre vigente. Devuelve (movimientos, tardíos)."""
     now = timezone.now()
     printed = {
         group["key"]: group["label"] for group in cut.summary.get("groups", []) if "key" in group
@@ -517,9 +520,10 @@ def _post(ctx: RequestContext, project: Project, cut: ConsumptionCut, proposal: 
         )
         entries.append(entry)
         links += [CostEntryItem(org_id=ctx.org_id, entry=entry, item_id=i) for i in item_ids]
+    late = stamp_entries(ctx, project, entries)  # pieza 7a: el documento conserva su fecha
     scoped_qs(ctx, CostEntry).bulk_create(entries)
     scoped_qs(ctx, CostEntryItem).bulk_create(links)
-    return len(entries)
+    return len(entries), late
 
 
 def approve_cut(
@@ -541,7 +545,7 @@ def approve_cut(
             raise MaterialRejected([CHANGED])
         scoped_qs(ctx, MaterialIssue).filter(pk__in=proposal.issue_ids).update(cut=cut)
         scoped_qs(ctx, MaterialReturn).filter(pk__in=proposal.return_ids).update(cut=cut)
-        entries = _post(ctx, project, cut, proposal)
+        entries, late = _post(ctx, project, cut, proposal)
         # El resumen guardado es el que imprimió el PDF firmado: no se reescribe.
         cut.status = str(MaterialStatus.APPROVED)
         cut.decided_by_id = ctx.user_id
@@ -551,7 +555,7 @@ def approve_cut(
             ctx,
             action=AuditAction.CONSUMPTION_CUT_APPROVED,
             target=f"consumption_cut:{cut.pk}",
-            metadata={**cut_metadata(cut), "entries": entries},
+            metadata={**cut_metadata(cut), "entries": entries, "late": late},
         )
     return cut
 

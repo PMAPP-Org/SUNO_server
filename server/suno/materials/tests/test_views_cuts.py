@@ -8,6 +8,7 @@ from unittest import mock, skipUnless
 
 from django.test import TestCase, override_settings
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.models import AuditEvent, ConsumptionCut, CostScope, Material, Task
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -88,3 +89,14 @@ class CutPageTests(TestCase):
         document = self.client.get(f"{self.base}{cut.pk}/corte.pdf")
         self.assertEqual(document.status_code, 200)
         self.assertTrue(document.content.startswith(b"%PDF"))
+
+    def test_the_cut_warns_when_its_month_is_closed(self) -> None:
+        """Pieza 7a (spec 3.3): junto a "Aprobar", la fecha con que quedará el costo."""
+        self.client.post(self.base + "nuevo/", {"hasta": "2026-03-31"})
+        cut = ConsumptionCut.objects.get()
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        self.client.force_login(self.mw.world.supervisor)
+        self.assertContains(
+            self.client.get(f"{self.base}{cut.pk}/"),
+            "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )

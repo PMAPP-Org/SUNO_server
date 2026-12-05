@@ -17,6 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from suno.closing.dates import late_notice
 from suno.core.models import InventoryAdjustment, StockBalance, Warehouse
 from suno.core.models.contract import OPEN_STATES
 from suno.core.policies import (
@@ -174,9 +175,18 @@ def adjustment_detail(request: HttpRequest, project_id: UUID, adjustment_id: UUI
     is_open = adjustment.status in OPEN_STATES
     mine = ctx.user_id in (adjustment.created_by_id, adjustment.updated_by_id)
     url = reverse("materials:adjustment", args=[project.pk, adjustment.pk])
+    lines = adjustments.adjustment_lines(ctx, adjustment)
+    can_decide = adjustment.status == "draft" and can_approve_costs(ctx, project) and not mine
+    # Pieza 7a (⚑D7, ⚑D18): solo los faltantes con valor escriben en el libro, con la fecha del
+    # conteo (la misma condición con que lo hace la aprobación).
+    notice = (
+        late_notice(ctx, project, adjustment.counted_on)
+        if can_decide and adjustments.shortage_value(ctx, adjustment, lines) > 0
+        else ""
+    )
     return page(
         request, ctx, project, "suno/materials/adjustment_detail.html",
-        adjustment=adjustment, lines=adjustments.adjustment_lines(ctx, adjustment),
+        adjustment=adjustment, lines=lines, late_notice=notice,
         label=destination_label(
             catalog, adjustment.scope, adjustment.chapter_id,
             [link.item_id for link in adjustment.item_links.all()], task_label(adjustment.task),
@@ -185,7 +195,7 @@ def adjustment_detail(request: HttpRequest, project_id: UUID, adjustment_id: UUI
         and (adjustment.status == "draft" or adjustment.created_by_id == ctx.user_id),
         can_delete=is_open and can_delete_cost(ctx, adjustment),
         can_attach=adjustment.status == "draft" and can_update_cost(ctx, adjustment),
-        can_decide=adjustment.status == "draft" and can_approve_costs(ctx, project) and not mine,
+        can_decide=can_decide,
         can_void=adjustment.status == "approved" and can_reverse_costs(ctx, project),
         needs="" if adjustment.attachment_id else "Falta el acta de conteo firmada",
         urls={"approve": url + "aprobar/", "reject": url + "rechazar/", "void": url + "anular/",

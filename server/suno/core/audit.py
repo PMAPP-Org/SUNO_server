@@ -163,6 +163,10 @@ class AuditAction:
     COST_REVERSED = "cost.reversed"
     COST_IMPORTED = "cost.imported"
     COST_EXPORTED = "cost.exported"
+    # Costos, pieza 7a: cierre mensual.
+    PERIOD_CLOSED = "period.closed"
+    PERIOD_REOPENED = "period.reopened"
+    CLOSING_EXPORTED = "closing.exported"
     # Subcontratos y destajos (costos, pieza 6b). `metadata.contract` en todos: el historial
     # de la ficha del contrato los reúne.
     CONTRACT_CREATED = "contract.created"

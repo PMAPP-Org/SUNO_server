@@ -27,6 +27,7 @@
   </form>
   {% endif %}
   {% if can_decide %}
+  {% include "suno/closing/_late_notice.html" %}
   <div class="cst-decide">
     <form method="post" action="{% url 'contracts:approve_certificate' project.pk contract.pk certificate.pk %}">{% csrf_token %}<button class="button" type="submit"{% if not certificate.attachment_id %} disabled title="Falta el acta firmada"{% endif %}>Aprobar</button></form>
     <form method="post" action="{% url 'contracts:reject_certificate' project.pk contract.pk certificate.pk %}" class="cst-reject">{% csrf_token %}<label>Motivo del rechazo <input name="motivo" maxlength="500" required></label><button class="text-link" type="submit">Rechazar</button></form>

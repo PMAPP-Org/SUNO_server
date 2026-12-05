@@ -8,6 +8,7 @@ from unittest import mock
 
 from django.test import TestCase
 
+from suno.closing.tests.factories import mark_closed
 from suno.core.access import AccessScope, SectionRole
 from suno.core.models import Project, ProjectWorker, Timesheet
 from suno.core.tests.dbsupport import (
@@ -108,3 +109,26 @@ class TabTests(TestCase):
         )
         self.assertContains(again, "Se cruza con la planilla TA-001")
         self.assertContains(self.client.get(self.base), "TA-001")
+
+
+@skip_without_db
+class LateNoticeTests(TestCase):
+    """Pieza 7a (spec 3.3): junto a "Aprobar", la fecha con que quedará el costo del tareo."""
+
+    def setUp(self) -> None:
+        patcher = mock.patch("django.utils.timezone.localdate", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.lw = labor_world()
+        self.url = f"/plataforma/proyectos/{self.lw.project.pk}/tareo/"
+
+    def test_a_march_timesheet_warns_when_march_is_closed(self) -> None:
+        sheet = bare_timesheet(self.lw)  # 2 al 8 de marzo, por aprobar
+        mark_closed(self.lw.world, date(2026, 3, 1))
+        self.client.force_login(self.lw.world.supervisor)
+        self.assertContains(
+            self.client.get(f"{self.url}{sheet.pk}/"),
+            "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )
+        self.client.force_login(self.lw.viewer)  # lee pero no aprueba
+        self.assertNotContains(self.client.get(f"{self.url}{sheet.pk}/"), "está cerrado")

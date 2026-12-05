@@ -61,9 +61,11 @@ __all__ = [
     "can_update_labor",
     "can_assign_task_responsibles",
     "can_assign_work",
+    "can_close_period",
     "can_create_costs",
     "can_delete_cost",
     "can_export_budgets",
+    "can_export_closing",
     "can_export_costs",
     "can_export_schedule",
     "can_export_records",
@@ -77,6 +79,7 @@ __all__ = [
     "can_modify_record",
     "can_publish_form_template",
     "can_read_basemaps",
+    "can_read_closing",
     "can_read_costs",
     "can_read_material_catalog",
     "can_read_field_tasks",
@@ -85,6 +88,7 @@ __all__ = [
     "can_read_record",
     "can_record_consent",
     "can_reject_costs",
+    "can_reopen_period",
     "can_reverse_costs",
     "can_review_record",
     "can_update_cost",
@@ -105,9 +109,11 @@ __all__ = [
     "check_update_labor",
     "check_assign_task_responsibles",
     "check_assign_work",
+    "check_close_period",
     "check_create_costs",
     "check_delete_cost",
     "check_export_budgets",
+    "check_export_closing",
     "check_export_costs",
     "check_export_schedule",
     "check_export_records",
@@ -121,6 +127,7 @@ __all__ = [
     "check_modify_record",
     "check_publish_form_template",
     "check_read_basemaps",
+    "check_read_closing",
     "check_read_costs",
     "check_read_material_catalog",
     "check_read_field_tasks",
@@ -129,6 +136,7 @@ __all__ = [
     "check_read_record",
     "check_record_consent",
     "check_reject_costs",
+    "check_reopen_period",
     "check_reverse_costs",
     "check_review_record",
     "check_update_cost",
@@ -572,6 +580,31 @@ def can_reverse_costs(ctx: RequestContext, project: ProjectResource) -> bool:
     return _costs(ctx, project.org_id, project.id, Capability.REVERSE)
 
 
+# Costos, pieza 7a: cierre mensual de costos por obra (spec 3.4). Sin sección nueva: Costos.
+
+
+def can_read_closing(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Ver los cierres, las fotos y el informe de excepciones: todos los roles de Costos."""
+    return _costs(ctx, project.org_id, project.id, Capability.READ)
+
+
+def can_close_period(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Cerrar un mes de la obra: quien aprueba costos en ella (Gestor y Revisor)."""
+    return _costs(ctx, project.org_id, project.id, Capability.APPROVE)
+
+
+def can_reopen_period(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Reabrir el último mes cerrado: `reverse` de Costos con alcance de **toda la
+    organización** (sin `project_id`, `user_has_section_capability` solo lo concede a ese
+    alcance): el Gestor de toda la organización, la administración y el propietario."""
+    return user_has_section_capability(ctx, project.org_id, Section.COSTS, Capability.REVERSE)
+
+
+def can_export_closing(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Exportar la foto o la serie (queda en la auditoría): todos los roles de Costos."""
+    return _costs(ctx, project.org_id, project.id, Capability.EXPORT)
+
+
 def _own_or_any_cost(ctx: RequestContext, entry: CostEntryResource, capability: Capability) -> bool:
     if not _costs(ctx, entry.org_id, entry.project_id, capability):
         return False
@@ -849,6 +882,26 @@ def check_reject_costs(ctx: RequestContext, project: ProjectResource) -> None:
 
 def check_reverse_costs(ctx: RequestContext, project: ProjectResource) -> None:
     if not can_reverse_costs(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_read_closing(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_read_closing(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_close_period(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_close_period(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_reopen_period(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_reopen_period(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_export_closing(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_export_closing(ctx, project):
         raise _denial(ctx, project.org_id)
 
 

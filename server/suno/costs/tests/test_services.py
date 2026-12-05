@@ -12,11 +12,13 @@ from unittest import mock
 from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from suno.authn.tests.factories import make_user
 from suno.budgets.tests.factories import apply_rows
 from suno.budgets.tests.samples import AIU, V2_ROWS
+from suno.closing.tests.factories import mark_closed
 from suno.core.access import AccessScope, SectionRole
 from suno.core.audit import AuditAction
 from suno.core.models import (
@@ -308,3 +310,51 @@ class CostServiceTests(TestCase):
         CostEntry.objects.filter(pk=cost.pk).update(certificate=certificate)
         with self.assertRaises(CostRejected):
             services.reverse(cw.world.ctx(), cw.world.project, cost.pk, "No va")
+
+    # Costos, pieza 7a (spec 2.3): la guardia de fechas.
+
+    def test_approving_a_draft_of_a_closed_month_moves_it_to_the_first_open_day(self) -> None:
+        draft = self.create(self.contributor)  # 10/03/2026
+        mark_closed(self.world, date(2026, 3, 1))
+        services.approve(self.world.ctx(self.world.supervisor), self.project, draft.pk)
+        draft.refresh_from_db()
+        self.assertEqual(
+            (draft.incurred_on, draft.document_date), (date(2026, 4, 1), date(2026, 3, 10))
+        )
+        event = AuditEvent.objects.get(action=AuditAction.COST_APPROVED, target=f"cost:{draft.pk}")
+        self.assertEqual(
+            (event.metadata["incurred_on"], event.metadata["document_date"]),
+            ("2026-04-01", "2026-03-10"),
+        )
+
+    def test_approving_in_an_open_month_keeps_the_date(self) -> None:
+        draft = self.create(self.contributor)
+        mark_closed(self.world, date(2026, 2, 1))
+        services.approve(self.world.ctx(self.world.supervisor), self.project, draft.pk)
+        draft.refresh_from_db()
+        self.assertEqual((draft.incurred_on, draft.document_date), (date(2026, 3, 10), None))
+
+    def test_reversing_an_entry_of_a_closed_month_lands_today_in_the_open_month(self) -> None:
+        original = entry(self.world, status=CostStatus.APPROVED, day=date(2026, 3, 10))
+        mark_closed(self.world, date(2026, 3, 1))
+        reversal = services.reverse(self.world.ctx(), self.project, original.pk, "Duplicado")
+        self.assertEqual(
+            (reversal.incurred_on, reversal.document_date), (timezone.localdate(), None)
+        )
+        original.refresh_from_db()
+        self.assertEqual(original.incurred_on, date(2026, 3, 10))  # el original no se toca
+
+    def test_approval_locks_the_project_before_the_entry(self) -> None:
+        draft = self.create(self.contributor)
+        with CaptureQueriesContext(connection) as queries:
+            services.approve(self.world.ctx(self.world.supervisor), self.project, draft.pk)
+        locks = [q["sql"] for q in queries.captured_queries if " FOR " in q["sql"]]
+        self.assertIn('FROM "project"', locks[0])
+        self.assertIn('FROM "cost_entry"', locks[1])
+
+    def test_no_row_is_locked_for_someone_who_cannot_approve(self) -> None:
+        draft = self.create(self.contributor)
+        with CaptureQueriesContext(connection) as queries:
+            with self.assertRaises(PermissionDenied):
+                services.approve(self.world.ctx(self.viewer), self.project, draft.pk)
+        self.assertEqual([q for q in queries.captured_queries if " FOR " in q["sql"]], [])
