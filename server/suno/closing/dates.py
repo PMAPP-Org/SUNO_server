@@ -1,10 +1,15 @@
 """Guardia de fechas del libro de costos (costos, pieza 7a, spec 2.3).
 
 Todo camino que crea o aprueba un movimiento **aprobado** del libro llama a `effective_date` o
-a `stamp_entries` dentro de su `transaction.atomic`, con la fila del proyecto ya bloqueada
-(`materials.common.lock_project`): así un cierre y una aprobación se serializan y lo aprobado
-después de un cierre nunca cae en un mes cerrado. Cuenta como cerrado todo mes en o antes del
-último mes cerrado de la obra (spec 2.3). Un borrador conserva su fecha: se corre al aprobarse.
+a `stamp_entries` dentro de su `transaction.atomic`. La guardia misma bloquea la fila del proyecto
+(`materials.common.lock_project`) antes de leer los meses cerrados: así un cierre y una aprobación
+se serializan y lo aprobado después de un cierre nunca cae en un mes cerrado, sin depender de que
+cada camino lo haya hecho. El bloqueo es idempotente: un segundo `SELECT ... FOR NO KEY UPDATE` de
+la misma fila en la misma transacción no espera. Los caminos igual bloquean el proyecto al empezar,
+antes que sus documentos, para respetar el orden de ADR-0035 (proyecto -> documento).
+
+Cuenta como cerrado todo mes en o antes del último mes cerrado de la obra (spec 2.3). Un borrador
+conserva su fecha: se corre al aprobarse.
 
 `LEDGER_WRITERS` y `DRAFT_WRITERS` son el registro de caminos que escriben en el libro; la prueba
 `closing/tests/test_writer_registry.py` recorre el código y falla si aparece uno nuevo sin
@@ -55,6 +60,13 @@ def _require_transaction() -> None:
         )
 
 
+def _lock(ctx: RequestContext, project: Project) -> None:
+    # Import local: `materials.common` importa este módulo (ciclo de importación).
+    from suno.materials.common import lock_project
+
+    lock_project(ctx, project)
+
+
 def last_closed_month(ctx: RequestContext, project: Project) -> date | None:
     """El último mes cerrado de la obra; `None` si no hay. La guardia solo necesita este: todo
     mes en o antes de él cuenta como cerrado."""
@@ -70,16 +82,18 @@ def last_closed_month(ctx: RequestContext, project: Project) -> date | None:
 def effective_date(ctx: RequestContext, project: Project, day: date) -> tuple[date, date | None]:
     """`(incurred_on, document_date)` para un movimiento con fecha `day` (⚑D4)."""
     _require_transaction()
+    _lock(ctx, project)
     return shift(day, last_closed_month(ctx, project))
 
 
 def stamp_entries(ctx: RequestContext, project: Project, entries: Sequence[CostEntry]) -> int:
     """Corre en su sitio `incurred_on` y llena `document_date` de movimientos sin guardar o por
-    aprobar, con una sola consulta. Idempotente: parte de la fecha original si ya la tiene.
-    Devuelve cuántos quedaron tardíos."""
+    aprobar, con una sola consulta (más la del bloqueo). Idempotente: parte de la fecha original
+    si ya la tiene. Devuelve cuántos quedaron tardíos."""
     _require_transaction()
     if not entries:
         return 0
+    _lock(ctx, project)
     last_closed = last_closed_month(ctx, project)
     late = 0
     for entry in entries:

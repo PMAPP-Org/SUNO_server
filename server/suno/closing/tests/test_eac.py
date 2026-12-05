@@ -33,8 +33,13 @@ class EstimateTests(SimpleTestCase):
         self.assertEqual(found.trend_cpi, D("0.86"))
 
     def test_the_trend_is_a_ratio_of_sums_not_an_average_of_indices(self) -> None:
-        found = eac.estimate_range(**BASE, trend=FLOWS)
-        self.assertNotEqual(found.get(TREND).eac, D("2914285.71"))
+        # CPI de cada mes: 0,5; 3; 1. Promedio 1,5 -> EAC 600.000 + 2.700.000 / 1,5 = 2.400.000.
+        # Cociente de sumas: 600 / 500 = 1,2 -> EAC 600.000 + 2.700.000 / 1,2 = 2.850.000.
+        flows = (MonthFlow(JAN, D("100"), D("200")), MonthFlow(FEB, D("300"), D("100")),
+                 MonthFlow(MAR, D("200"), D("200")))  # fmt: skip
+        found = eac.estimate_range(**BASE, trend=flows)
+        self.assertEqual(found.get(TREND).eac, D("2850000.00"))
+        self.assertEqual(found.trend_cpi, D("1.20"))
 
     def test_lowest_highest_and_over_budget(self) -> None:
         found = eac.estimate_range(**BASE, trend=FLOWS)

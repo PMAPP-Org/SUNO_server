@@ -27,6 +27,7 @@ from suno.core.tests.dbsupport import (
     setup_test_database,
     teardown_test_database,
 )
+from suno.materials import common
 
 from .factories import APRIL, FEBRUARY, MARCH, TODAY, closing_world, mark_closed
 
@@ -139,6 +140,19 @@ class GuardTests(TestCase):
             dates.stamp_entries(self.ctx, self.cw.project, [row])
             dates.stamp_entries(self.ctx, self.cw.project, [row])
         self.assertEqual((row.incurred_on, row.document_date), (APRIL, date(2026, 3, 31)))
+
+    def test_the_guard_locks_the_project_itself(self) -> None:
+        """La guardia toma ella misma el bloqueo del proyecto (idempotente si el camino ya lo
+        tomó): el registro de caminos no depende de revisar a mano que cada uno bloquee."""
+        with mock.patch.object(common, "lock_project", wraps=common.lock_project) as lock:
+            with transaction.atomic():
+                common.lock_project(self.ctx, self.cw.project)  # el camino ya lo tenía
+                dates.effective_date(self.ctx, self.cw.project, date(2026, 3, 20))
+                dates.stamp_entries(self.ctx, self.cw.project, [self.unsaved(date(2026, 3, 1))])
+                dates.stamp_entries(self.ctx, self.cw.project, [])  # nada que escribir
+        self.assertEqual(lock.call_count, 3)
+        for call in lock.call_args_list:
+            self.assertEqual(call.args, (self.ctx, self.cw.project))
 
     def test_outside_a_transaction_is_a_programming_error(self) -> None:
         # `TestCase` envuelve cada prueba en una transacción: se simula que no la hay.
