@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.21.3](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.2...v0.21.3) (2026-12-04)
+
+
+### Corregido
+
+* **docker:** aplicar el parche de zlib en la imagen ([#128](https://github.com/PMAPP-Org/SUNO_server/issues/128)) ([7db6788](https://github.com/PMAPP-Org/SUNO_server/commit/7db678814b07fbd22ba064e9121ed86e1b4a0c83))
+
+
+### Dependencias y build
+
+* **deps:** bump prom/node-exporter from v1.12.1 to v1.13.1 in /infra ([#123](https://github.com/PMAPP-Org/SUNO_server/issues/123)) ([8ca5915](https://github.com/PMAPP-Org/SUNO_server/commit/8ca5915ded3ce53158f98d1403d1fb4d3efd567b))
+* **deps:** bump prometheuscommunity/postgres-exporter from v0.20.1 to v0.21.1 in /infra ([#124](https://github.com/PMAPP-Org/SUNO_server/issues/124)) ([75e572c](https://github.com/PMAPP-Org/SUNO_server/commit/75e572c14b40523826be5c3ee6323ca5c52877a7))
+* **deps:** bump the actions group with 6 updates ([#125](https://github.com/PMAPP-Org/SUNO_server/issues/125)) ([f4b8d80](https://github.com/PMAPP-Org/SUNO_server/commit/f4b8d809c643d35343e508822f3f7796ff607327))
+* **deps:** bump the python group in /server with 7 updates ([#126](https://github.com/PMAPP-Org/SUNO_server/issues/126)) ([12a5b03](https://github.com/PMAPP-Org/SUNO_server/commit/12a5b03412b2fb9d4df7e26ef4a160273fa9f991))
+
+## [0.21.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.1...v0.21.2) (2026-11-29)
+
+
+### Corregido
+
+* **infra:** Caddy suelta las conexiones ociosas hacia la API antes que uvicorn ([#121](https://github.com/PMAPP-Org/SUNO_server/issues/121)) ([6d939d0](https://github.com/PMAPP-Org/SUNO_server/commit/6d939d0895c7bbcc701288028d5dd8e8ae228698))
+
 ## [0.21.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.0...v0.21.1) (2026-11-29)
 
 
