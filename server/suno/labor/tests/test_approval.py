@@ -112,7 +112,7 @@ class ApprovalTests(TestCase):
         self.assertEqual(entries[0].scope, "item")
         self.assertEqual(sum(e.amount for e in entries), sheet.total)  # cuadra al peso
         event = AuditEvent.objects.get(action="timesheet.approved")
-        self.assertEqual(event.metadata["entries"], 2)
+        self.assertEqual((event.metadata["entries"], event.metadata["late"]), (2, 0))
 
     def test_a_rename_after_printing_keeps_the_printed_destination(self) -> None:
         """#88: la descripción del libro es la de la planilla impresa y firmada."""
@@ -230,6 +230,11 @@ class ApprovalTests(TestCase):
         mark_closed(self.lw.world, date(2026, 3, 1))
         sheet = approval.approve_timesheet(self.approver, self.lw.project, self.sheet.pk)
         self.assertEqual((sheet.starts_on, sheet.ends_on), WEEK)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(timesheet=sheet, document_date__isnull=False).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="timesheet.approved")
+        self.assertEqual(event.metadata["late"], late)
         self.assertEqual(
             set(CostEntry.objects.filter(timesheet=sheet).values_list(
                 "incurred_on", "document_date"

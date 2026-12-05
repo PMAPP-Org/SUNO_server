@@ -445,10 +445,11 @@ def _post_direct(
     project: Project,
     purchase: MaterialPurchase,
     lines: Sequence[MaterialPurchaseLine],
-) -> int:
+) -> tuple[int, int]:
     """Un costo aprobado por línea (spec 2.3): tipo Materiales, fecha de la compra, el
     proveedor, el documento y la factura; registró y modificó, los de la compra. El material,
-    como quedó registrado en la compra (#88); una compra anterior usa el nombre vigente."""
+    como quedó registrado en la compra (#88); una compra anterior usa el nombre vigente.
+    Devuelve (movimientos, tardíos)."""
     now = timezone.now()
     entries: list[CostEntry] = []
     links: list[CostEntryItem] = []
@@ -482,10 +483,10 @@ def _post_direct(
             CostEntryItem(org_id=ctx.org_id, entry=entry, item_id=link.item_id)
             for link in line.item_links.all()
         ]
-    stamp_entries(ctx, project, entries)  # pieza 7a: el documento conserva su fecha
+    late = stamp_entries(ctx, project, entries)  # pieza 7a: el documento conserva su fecha
     scoped_qs(ctx, CostEntry).bulk_create(entries)
     scoped_qs(ctx, CostEntryItem).bulk_create(links)
-    return len(entries)
+    return len(entries), late
 
 
 def approve_purchase(ctx: RequestContext, project: Project, purchase_id: UUID) -> MaterialPurchase:
@@ -498,7 +499,7 @@ def approve_purchase(ctx: RequestContext, project: Project, purchase_id: UUID) -
         if purchase.attachment_id is None:
             raise MaterialRejected(["Adjunta la factura antes de aprobar."])
         lines = purchase_lines(ctx, purchase)
-        entries = 0
+        entries = late = 0
         if purchase.kind == PurchaseKind.WAREHOUSE:
             warehouse_id = purchase.warehouse_id
             if not scoped_qs(ctx, Warehouse).filter(pk=warehouse_id, active=True).exists():
@@ -518,7 +519,7 @@ def approve_purchase(ctx: RequestContext, project: Project, purchase_id: UUID) -
                 )
             stock.save()
         else:
-            entries = _post_direct(ctx, project, purchase, lines)
+            entries, late = _post_direct(ctx, project, purchase, lines)
         purchase.status = str(MaterialStatus.APPROVED)
         purchase.decided_by_id = ctx.user_id
         purchase.decided_at = timezone.now()
@@ -528,7 +529,7 @@ def approve_purchase(ctx: RequestContext, project: Project, purchase_id: UUID) -
             ctx,
             action=AuditAction.MATERIAL_PURCHASE_APPROVED,
             target=f"material_purchase:{purchase.pk}",
-            metadata={**purchase_metadata(purchase), "entries": entries},
+            metadata={**purchase_metadata(purchase), "entries": entries, "late": late},
         )
     return purchase
 

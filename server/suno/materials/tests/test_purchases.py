@@ -14,6 +14,7 @@ from django.test import TestCase, override_settings
 
 from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
+    AuditEvent,
     CostEntry,
     CostEntryItem,
     CostKind,
@@ -311,6 +312,13 @@ class PurchaseTests(TestCase):
         mark_closed(self.mw.world, date(2026, 3, 1))
         approved = purchases.approve_purchase(self.supervisor, self.project, purchase.pk)
         self.assertEqual(approved.purchased_on, date(2026, 3, 5))
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(
+            material_purchase=approved, document_date__isnull=False
+        ).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="material_purchase.approved")
+        self.assertEqual(event.metadata["late"], late)
         self.assertEqual(
             set(CostEntry.objects.filter(material_purchase=approved).values_list(
                 "incurred_on", "document_date"

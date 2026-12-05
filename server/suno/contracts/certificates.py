@@ -707,7 +707,12 @@ def approve_certificate(
             ctx,
             action=AuditAction.CERTIFICATE_APPROVED,
             target=f"certificate:{certificate.pk}",
-            metadata={**certificate_metadata(certificate), "entries": len(entries)},
+            metadata={
+                **certificate_metadata(certificate),
+                "entries": len(entries),
+                # Pieza 7a: los movimientos que la guardia corrió por un mes cerrado.
+                "late": sum(entry.document_date is not None for entry in entries),
+            },
         )
     return certificate
 

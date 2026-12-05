@@ -12,6 +12,7 @@ from django.test import TestCase
 
 from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
+    AuditEvent,
     CostEntry,
     InventoryAdjustment,
     InventoryAdjustmentLine,
@@ -202,6 +203,13 @@ class AdjustmentTests(TestCase):
         mark_closed(self.mw.world, date(2026, 3, 1))
         approved = adjustments.approve_adjustment(self.supervisor, self.project, draft.pk)
         entry = CostEntry.objects.get(inventory_adjustment=approved)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(
+            inventory_adjustment=approved, document_date__isnull=False
+        ).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="inventory_adjustment.approved")
+        self.assertEqual(event.metadata["late"], late)
         self.assertEqual(
             (approved.counted_on, entry.incurred_on, entry.document_date),
             (date(2026, 3, 31), date(2026, 4, 1), date(2026, 3, 31)),

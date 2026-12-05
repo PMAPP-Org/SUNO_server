@@ -372,6 +372,11 @@ class CertificateApprovalTests(TestCase):
         mark_closed(self.world, date(2026, 3, 1))
         approved = self.approve(certificate)
         self.assertEqual((approved.period_start, approved.period_end), MARCH)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(certificate=approved, document_date__isnull=False).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="certificate.approved")
+        self.assertEqual(event.metadata["late"], late)
         dates = set(
             CostEntry.objects.filter(certificate=approved).values_list(
                 "incurred_on", "document_date"

@@ -11,6 +11,7 @@ from django.test import TestCase
 
 from suno.closing.tests.factories import mark_closed
 from suno.core.models import (
+    AuditEvent,
     BudgetItemVersion,
     ConsumptionCut,
     CostEntry,
@@ -237,6 +238,11 @@ class CutTests(TestCase):
         mark_closed(self.mw.world, date(2026, 3, 1))
         cut = cuts.approve_cut(self.supervisor, self.project, signed.pk)
         self.assertEqual(cut.period_end, MARCH_END)
+        # M4: la auditoría de la aprobación cuenta los movimientos corridos.
+        late = CostEntry.objects.filter(consumption_cut=cut, document_date__isnull=False).count()
+        self.assertGreater(late, 0)
+        event = AuditEvent.objects.get(action="consumption_cut.approved")
+        self.assertEqual(event.metadata["late"], late)
         self.assertEqual(
             set(CostEntry.objects.filter(consumption_cut=cut).values_list(
                 "incurred_on", "document_date"
