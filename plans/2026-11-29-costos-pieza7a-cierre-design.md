@@ -261,7 +261,7 @@ pero no se puede hacer.
 - **Revisión visual** a 1440 y 390 px.
 - **Documentación:** ADR-0042 (cierre por obra, corrimiento de fechas, fotos versionadas, EAC por
   método) con las fuentes de la investigación; `docs/arquitectura`; issues `known-issue` para lo que
-  queda fuera.
+  queda fuera (#130–#136, creados).
 
 ## 5. Fuera de alcance
 

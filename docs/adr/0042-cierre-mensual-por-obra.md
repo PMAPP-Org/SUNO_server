@@ -52,14 +52,15 @@ Cocientes sin redondear. Se marcan el mínimo y el máximo (solo con dos o más 
 
 ## Consecuencias
 
-- **Los costos automáticos no se corren.** Equipos propios y transporte de terceros no son movimientos del libro: el control los calcula al momento a partir de usos y viajes. La foto los congela y el informe los lista como "tardíos automáticos", pero el control vivo del mes cerrado puede diferir de la foto. Los viajes solo se detectan por `created_at` (`Trip` no tiene `updated_at`): un viaje sin tarifa al cerrar que se valora después no sale en el informe.
-- **Las cantidades de campo no se bloquean.** Un registro validado tarde cambia el EV vivo de un mes cerrado; la foto no cambia y la diferencia sale en "EV validado tarde".
+- **Los costos automáticos no se corren** ([#130](https://github.com/PMAPP-Org/SUNO_server/issues/130)). Equipos propios y transporte de terceros no son movimientos del libro: el control los calcula al momento a partir de usos y viajes. La foto los congela y el informe los lista como "tardíos automáticos", pero el control vivo del mes cerrado puede diferir de la foto. Los viajes solo se detectan por `created_at` (`Trip` no tiene `updated_at`): un viaje sin tarifa al cerrar que se valora después no sale en el informe.
+- **Las cantidades de campo no se bloquean** ([#131](https://github.com/PMAPP-Org/SUNO_server/issues/131)). Un registro validado tarde cambia el EV vivo de un mes cerrado; la foto no cambia y la diferencia sale en "EV validado tarde".
 - **Reabrir es excepcional:** pide alcance de organización y motivo, solo el último mes, y deja la versión anterior como historial consultable.
 - **Toda aprobación que escribe en el libro toma el bloqueo de la obra** y consulta los meses cerrados. Un camino nuevo que escriba en el libro tiene que registrarse en `LEDGER_WRITERS` (y llamar a la guardia) o la prueba de registro falla.
 - **Una tabla más por mes y obra, y una foto por cierre.** Medido (Task 18): la foto de una obra de 5000 ítems toma 0,73 s (umbral 3 s) y la página "Cierres" con 24 meses 0,03 s (umbral 1 s); la tabla de meses lee solo `data.project` de cada foto.
-- **"Del mes" por capítulo se empareja por rótulo:** si entre dos cierres se aplica un presupuesto nuevo y cambian los rótulos, ese mes el capítulo muestra todo el acumulado como "del mes" (la obra y los ítems no se afectan).
+- **"Del mes" por capítulo se empareja por rótulo** ([#136](https://github.com/PMAPP-Org/SUNO_server/issues/136)): si entre dos cierres se aplica un presupuesto nuevo y cambian los rótulos, ese mes el capítulo muestra todo el acumulado como "del mes" (la obra y los ítems no se afectan).
 - Las fotos de otra `calc_version` se muestran con lo que tengan (las plantillas leen con valores por defecto); no se migran.
 - Si un día se integra un ERP, su cierre manda (spec, "Fuera de alcance").
+- **Pendientes registrados como `known-issue`:** [#133](https://github.com/PMAPP-Org/SUNO_server/issues/133) (flujo de caja, pieza 7b), [#134](https://github.com/PMAPP-Org/SUNO_server/issues/134) (la vista de la organización calcula bloqueantes solo del mes elegido) y [#135](https://github.com/PMAPP-Org/SUNO_server/issues/135) (sin ETC manual ni EAC ponderado).
 
 ## Alternativas descartadas
 
@@ -67,7 +68,7 @@ Cocientes sin redondear. Se marcan el mínimo y el máximo (solo con dos o más 
 - **Recalcular las fotos al leer.** No da una cifra oficial: un movimiento tardío o una cantidad validada tarde cambiaría el mes informado, que es justo el problema.
 - **Un solo EAC.** Esconde la incertidumbre; la GAO y el DOE piden comparar métodos.
 - **Cierre por organización.** Las obras avanzan a ritmos distintos y una obra con pendientes frenaría a las demás; la vista de la organización da el cierre en lote sin atarlas.
-- **Estado "en revisión" o cierre definitivo irreversible.** Fuera de alcance de 7a; el modelo de estados admite agregar el primero.
+- **Estado "en revisión" o cierre definitivo irreversible** ([#132](https://github.com/PMAPP-Org/SUNO_server/issues/132)). Fuera de alcance de 7a; el modelo de estados admite agregar el primero.
 - **Inmutabilidad solo en la aplicación.** Un `UPDATE` desde el Admin o una migración de datos podría cambiar la foto sin rastro; el disparador lo impide en la base de datos.
 
 ## Referencias
