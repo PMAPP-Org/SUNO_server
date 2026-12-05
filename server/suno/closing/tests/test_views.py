@@ -114,6 +114,16 @@ class ClosingPageTests(TestCase):
         self.assertContains(response, "Versión 2")
         self.assertContains(response, "Factura")  # historial de versiones con el motivo
 
+    def test_a_reason_that_ends_in_a_period_is_not_followed_by_another(self) -> None:
+        self.close_march()
+        self.client.force_login(self.cw.world.admin)
+        reason = "Faltó un acta dentro del mes."
+        self.client.post(f"{self.base}2026-03/reabrir/", {"reason": reason})
+        response = self.client.get(f"{self.base}2026-03/cerrar/")
+        self.assertContains(response, reason)
+        self.assertNotContains(response, "mes..")
+        self.assertNotContains(response, "mes.).")
+
     def test_only_the_last_closed_month_offers_reopen(self) -> None:
         self.close_march()
         self.client.post(f"{self.base}2026-04/cerrar/")

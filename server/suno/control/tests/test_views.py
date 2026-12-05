@@ -293,6 +293,10 @@ class ControlCostTests(TestCase):
         self.assertContains(empty, "Sin costos aprobados al corte")
         self.assertContains(empty, f"/plataforma/proyectos/{self.world.project.pk}/costos/")
         self.assertContains(empty, "Borradores por aprobar hasta el corte (1")
+        # Pieza 7a: sin costo no hay rango de EAC (ni la tarjeta lo anuncia ni hay tabla).
+        self.assertIsNone(empty.context["estimates"])
+        self.assertNotContains(empty, "4 métodos, abajo")
+        self.assertNotContains(empty, 'id="cl-range"')
         usage(self.world, equipment(self.world), date(2026, 3, 10), "500.00")
         warned = self.client.get(self.base + AT_CUT)
         self.assertContains(warned, "Costo directo sin asignar")

@@ -138,8 +138,13 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "can_export_control": can_export_budgets(ctx, ctx.org_id),
             "error": error,
             # Pieza 7a: los cuatro EAC con su rango y, si el corte cae en un mes cerrado, la foto
-            # oficial (lo de esta página es el cálculo vivo; ⚑D11).
-            "estimates": live_range(ctx, project, result) if costs and result else None,
+            # oficial (lo de esta página es el cálculo vivo; ⚑D11). Sin costo al corte no hay
+            # rango: la tarjeta no lo anuncia y la tabla no se pinta.
+            "estimates": (
+                live_range(ctx, project, result)
+                if costs and result and result.cost and not result.cost.empty
+                else None
+            ),
             "official": official_link(ctx, project, options.cut) if costs else None,
         },
     )

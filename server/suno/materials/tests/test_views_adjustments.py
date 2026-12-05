@@ -11,7 +11,12 @@ from unittest import mock, skipUnless
 from django.test import TestCase, override_settings
 
 from suno.closing.tests.factories import mark_closed
-from suno.core.models import CostEntry, InventoryAdjustment, InventoryAdjustmentLine
+from suno.core.models import (
+    CostEntry,
+    InventoryAdjustment,
+    InventoryAdjustmentLine,
+    StockBalance,
+)
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -96,4 +101,14 @@ class AdjustmentPageTests(TestCase):
         InventoryAdjustmentLine.objects.filter(adjustment=adjustment).update(
             counted=Decimal("155"), difference=Decimal("5")
         )
+        self.assertNotContains(self.client.get(f"{self.base}{adjustment.pk}/"), "está cerrado")
+
+    def test_a_shortage_without_value_does_not_warn(self) -> None:
+        """Un faltante de valor 0 no escribe en el libro (la aprobación solo lo hace con valor
+        mayor que cero): tampoco avisa de la fecha corrida."""
+        mark_closed(self.mw.world, date(2026, 3, 1))
+        self.post("guardar")
+        adjustment = InventoryAdjustment.objects.get()
+        StockBalance.objects.filter(warehouse=adjustment.warehouse).update(value=Decimal("0"))
+        self.client.force_login(self.mw.world.supervisor)
         self.assertNotContains(self.client.get(f"{self.base}{adjustment.pk}/"), "está cerrado")

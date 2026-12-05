@@ -177,10 +177,11 @@ def adjustment_detail(request: HttpRequest, project_id: UUID, adjustment_id: UUI
     url = reverse("materials:adjustment", args=[project.pk, adjustment.pk])
     lines = adjustments.adjustment_lines(ctx, adjustment)
     can_decide = adjustment.status == "draft" and can_approve_costs(ctx, project) and not mine
-    # Pieza 7a (⚑D7, ⚑D18): solo los faltantes escriben en el libro, con la fecha del conteo.
+    # Pieza 7a (⚑D7, ⚑D18): solo los faltantes con valor escriben en el libro, con la fecha del
+    # conteo (la misma condición con que lo hace la aprobación).
     notice = (
         late_notice(ctx, project, adjustment.counted_on)
-        if can_decide and any(line.difference < 0 for line in lines)
+        if can_decide and adjustments.shortage_value(ctx, adjustment, lines) > 0
         else ""
     )
     return page(
