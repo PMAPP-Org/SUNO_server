@@ -261,3 +261,43 @@ pero no se puede hacer.
 - Bloqueo de cantidades de campo.
 - ETC manual y EAC ponderado.
 - Integración con un ERP (si llega, su cierre manda).
+
+## Decisiones del plan
+
+Las decisiones ⚑ del plan (`plans/2026-11-29-costos-pieza7a-cierre-plan.md`), tal como quedaron en el código. Donde el código se apartó del plan, se dice. El porqué está en el ADR-0042.
+
+| # | Tema | Cómo quedó |
+|---|---|---|
+| D1 | Dónde vive el código | Paquete `server/suno/closing/` sin `apps.py`; modelos en `core/models/closing.py`; plantillas en `core/templates/suno/closing/`. |
+| D2 | Migración | Una sola `0033_closing` más dos disparadores: `period_snapshot_immutable` (rechaza `DELETE` y todo `UPDATE` salvo llenar una vez `superseded_at` y `reopen_reason`) y `period_snapshot_budget_version_immutable` (agregado: la tabla intermedia de D3 no admite `UPDATE` ni `DELETE`). |
+| D3 | Versión de presupuesto de la foto | M2M `PeriodSnapshot.budget_versions` con **tabla intermedia propia** `PeriodSnapshotBudgetVersion` (con `org_id`, ADR-0011; FK `PROTECT`; única por foto y versión), escrita con `bulk_create` al cerrar. Desvío del plan, que usaba el M2M autogenerado (sin organización). Los ids también van en `data.meta.budget_versions`. Reemplaza la FK única de 1.2. |
+| D4 | Firma de la guardia | `closing.dates.effective_date(ctx, project, day)` y `stamp_entries(ctx, project, entries)`; las dos exigen `transaction.atomic` (`RuntimeError` si no). Reemplaza la firma de 2.3. |
+| D5 | Bloqueo del proyecto | `materials.common.lock_project` (`FOR NO KEY UPDATE`), agregado a `costs.services.approve` y `reverse` y a `contracts.certificates.approve_certificate` y `void_certificate`. Orden: proyecto → contrato → acta. |
+| D6 | Costos automáticos | No se corren; la foto los congela y el informe los lista como "tardíos automáticos": usos por `created_at` o `updated_at` y viajes solo por `created_at` (`Trip` no tiene `updated_at`). Un viaje valorado después del cierre por `recalculate_trip_prices` no sale en el informe (known-issue). Reemplaza la línea "costos automáticos" de 2.3. |
+| D7 | Ajustes de inventario | Pasan por la guardia (solo los faltantes escriben en el libro) y sus borradores bloquean el cierre por la fecha del conteo. |
+| D8 | Qué es "sin aprobar" | Estado `draft` en todos los documentos; un rechazado no bloquea; compras directas y a bodega. |
+| D9 | Primer mes de la obra | El más antiguo entre movimientos del libro (cualquier estado, también por `document_date`), usos de equipos propios contados, viajes de terceros y registros validados con cantidades. Un mes anterior se puede cerrar (foto en cero). Agregado: piso de entrada `FIRST_YEAR = 2000` en el mes de la URL y en la vista de la organización (un año anterior es 404, o 400 en "Cerrar seleccionadas"). Pendiente de decidir con el usuario si se limita el cierre previo a la actividad. |
+| D10 | Valores "del mes" | Acumulado de la foto − acumulado de la foto vigente del mes anterior (sin foto anterior: todo el acumulado); un solo cálculo por cierre. Los capítulos se emparejan por rótulo: con un presupuesto nuevo entre dos cierres, ese mes el capítulo muestra todo el acumulado (known-issue). |
+| D11 | Ventana de la tendencia | Foto del mes M: M, M−1 y M−2. Control vivo: el último mes cerrado que termina en o antes del corte y sus dos anteriores. Vacía si falta un mes, o si Σ EV o Σ AC ≤ 0. |
+| D12 | Aritmética de los EAC | Cocientes sin redondear; por CPI × SPI = `AC + (BAC−EV)·AC·PV/EV²`; mínimo y máximo solo con dos o más valores distintos; "indicativo" si BAC ≤ 0 o EV/BAC < 0,20. |
+| D13 | EAC por ítem | Solo por CPI, vacío en los ítems que comparten índice de grupo. |
+| D14 | EV validado tarde | EV acumulado al corte de la foto vigente frente al recalculado hoy con el mismo corte (sin costos); total y por ítem con diferencia; página aparte `…/excepciones/`. |
+| D15 | Cambios durante una reapertura | Movimientos con `incurred_on` en el mes y `decided_at` entre `superseded_at` de la versión n y `taken_at` de la n+1, más la diferencia por indicador entre ambas versiones. |
+| D16 | URLs | Como el plan (`closing:*` bajo `plataforma/proyectos/<id>/cierres/`, `closing_org:*` bajo `plataforma/cierres/`, mes `AAAA-MM`). El Excel de la foto se sirve en `<mes>/cierre-<mes>.xlsx`. Un mes inválido, anterior a `FIRST_YEAR` o sin terminar es 404. |
+| D17 | Navegación | Pestaña "Cierres" después de "Control" para quien lee Costos en la obra; "Cierres" en la barra lateral para quien tiene la sección Costos. |
+| D18 | Aviso de fecha corrida | Sin confirmación extra: el formulario del libro lista los meses cerrados, las fichas muestran la fecha con que quedará junto a "Aprobar" y la vista previa de la importación marca las filas. Además, el aviso de compra sale solo en compras directas (las de bodega no escriben en el libro) y el de ajuste solo con faltantes. |
+| D19 | Lista de pendientes | Hasta 50 por tipo, con "y N más". |
+| D20 | Gráfica de evolución | Dos gráficas SVG apiladas (CPI y SPI; EAC frente al BAC). Agregado: una serie de un solo mes se dibuja como punto. |
+| D21 | Detalle de la foto | Capítulos en la ficha (con la tabla de versiones y sus motivos); ítems en página aparte de 200 en 200. "Reabrir…" solo en el último mes cerrado. Un mes sin foto vigente redirige a "Cerrar" solo a quien puede cerrar; a los demás, a la lista. |
+| D22 | Meses de la tabla de la obra | Del primer mes de la obra (o del primer cierre, si es anterior) al último mes terminado, el más reciente arriba; columnas leídas de `data__project`. No hay estado "reabierto": la tabla lo marca por `reopened_at`. |
+| D23 | Matriz de la organización | 12 últimos meses terminados (`?hasta=`); bloqueantes solo del mes elegido (`?mes=`). Agregado: "Cerrar seleccionadas" con un mes inválido responde 400 sin cerrar nada, y el selector conserva `hasta`. |
+| D24 | Auditoría | `period.closed`, `period.reopened`, `closing.exported` (este último lo registra la vista, dentro de `transaction.atomic`). |
+| D25 | Invariante de `document_date` | Check `cost_entry_document_date_before` e índice parcial `cost_entry_late_idx`. |
+| D26 | Datos de ejemplo | `seed_control_demo` no cambia. |
+| D27 | Orden de tareas | Como el plan: modelos y guardia, cálculo puro, validaciones, servicios, consultas, web, carga, documentación. |
+| D28 | Excel | Foto: hojas "Obra", "EAC", "Capítulos", "Ítems", descarga `cierre-<obra>-AAAA-MM-vN.xlsx`. Serie: hoja "Serie", `cierres-<obra>.xlsx`. Textos de usuario por `safe_cell`. |
+| D29 | Versión del cálculo | `CALC_VERSION = "7a.1"`; las plantillas leen la foto con valores por defecto. |
+| D30 | Reversas | Fecha de hoy, por la guardia. |
+| D31 | "Cerrar seleccionadas" | Solo obras que el usuario puede aprobar; cada una en su `transaction.atomic`; resultado en la misma página. Agregado: `close_many` también atrapa `PermissionDenied` (permiso retirado, revisado bajo el bloqueo) y `Http404` (obra que ya no se encuentra) y los devuelve como rechazo de esa obra, sin cortar el lote. |
+| D32 | Prueba del registro de caminos | Recorrido `ast` de `server/suno/**/*.py`; cada escritor del libro está en `LEDGER_WRITERS` (y llama a la guardia) o en `DRAFT_WRITERS`. |
+| D33 | Umbrales de carga | Foto de 5000 ítems < 3 s (6 s en CI): medido 0,73 s. Página "Cierres" con 24 meses < 1 s (2 s en CI): medido 0,03 s. Mejor de 3. La prueba marca cerrados los meses anteriores y planea todos los ítems de la obra de carga. |
