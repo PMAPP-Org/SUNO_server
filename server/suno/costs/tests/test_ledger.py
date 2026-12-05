@@ -173,6 +173,21 @@ class LedgerTests(TestCase):
         with mock.patch.object(ledger, "MAX_EXPORT_LINES", 2), self.assertRaises(LedgerTooLarge):
             export_lines(self.ctx, self.world.project, LedgerFilters(), catalog=self.catalog)
 
+    def test_export_has_the_document_date_of_late_entries(self) -> None:
+        # Pieza 7a (M3): la fecha original de un movimiento corrido por un mes cerrado.
+        late = entry(self.world, day=date(2026, 4, 21), document_date=date(2026, 3, 27),
+                     status=CostStatus.APPROVED, description="Tardío")  # fmt: skip
+        lines = export_lines(self.ctx, self.world.project, LedgerFilters(), catalog=self.catalog)
+        with zipfile.ZipFile(io.BytesIO(ledger_workbook(lines))) as book:
+            sheet = book.read("xl/worksheets/sheet1.xml").decode()
+        self.assertLess(sheet.index(">fecha<"), sheet.index(">fecha_documento<"))
+        self.assertLess(sheet.index(">fecha_documento<"), sheet.index(">origen<"))
+        row = sheet[sheet.index(">2026-04-21<") :]
+        self.assertLess(row.index(">2026-03-27<"), row.index(">Tardío<"))
+        on_time = [line for line in lines if line.entry_id and line.entry_id != late.pk]
+        self.assertTrue(on_time)
+        self.assertTrue(all(line.document_date is None for line in on_time))
+
 
 @skip_without_db
 class CertificateOriginTests(TestCase):
