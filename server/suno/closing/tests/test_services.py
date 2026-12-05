@@ -55,6 +55,27 @@ class CloseTests(TestCase):
     def close(self, month: date = MARCH, ctx: Any = None) -> PeriodSnapshot:
         return services.close_period(ctx or self.reviewer, self.project, month)
 
+    def test_budget_versions_are_read_before_the_control_is_loaded(self) -> None:
+        # M2: la foto se calcula con las versiones que guarda en budget_versions; leerlas antes
+        # del cargador evita que una versión aplicada entre las dos lecturas las descuadre.
+        calls: list[str] = []
+        real_versions, real_load = services.current_versions, services.load_control_input
+
+        def versions(*args: Any, **kwargs: Any) -> Any:
+            calls.append("versions")
+            return real_versions(*args, **kwargs)
+
+        def load(*args: Any, **kwargs: Any) -> Any:
+            calls.append("load")
+            return real_load(*args, **kwargs)
+
+        with (
+            mock.patch.object(services, "current_versions", side_effect=versions),
+            mock.patch.object(services, "load_control_input", side_effect=load),
+        ):
+            self.close()
+        self.assertEqual(calls, ["versions", "load"])
+
     def test_closing_takes_version_one_and_records_it(self) -> None:
         taken = self.close()
         period = PeriodClose.objects.get(project=self.project, month=MARCH)

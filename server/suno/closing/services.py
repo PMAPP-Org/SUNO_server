@@ -76,13 +76,15 @@ def close_period(
             .select_for_update()
             .get_or_create(project=project, month=month, defaults={"org_id": ctx.org_id})
         )
+        # Las versiones vigentes antes que el control (M2): la foto guarda en `budget_versions`
+        # las versiones con que se calculó, no unas aplicadas después de cargarlo.
+        versions = list(current_versions(ctx, project))
         try:
             result = compute(
                 load_control_input(ctx, project, cut=month_end(month), kind=MONTH, costs=True)
             )
         except PeriodRangeError as exc:
             raise ClosingRejected([range_message(exc)]) from exc
-        versions = list(current_versions(ctx, project))
         data = snapshot_data(
             result,
             month=month,
