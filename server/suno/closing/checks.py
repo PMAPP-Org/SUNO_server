@@ -1,7 +1,8 @@
 """Validaciones antes de cerrar un mes (costos, pieza 7a, spec 2.6).
 
-Bloquean: el mes ya cerrado, el mes que no ha terminado, el mes anterior abierto (si no es
-anterior al primer mes de la obra, ⚑D9) y los borradores con fecha del mes: del libro, compras,
+Bloquean: el mes ya cerrado, un mes anterior al último cerrado (la guardia lo trata como cerrado,
+spec 2.3), el mes que no ha terminado, el mes anterior abierto (si no es anterior al primer mes de
+la obra, ⚑D9) y los borradores con fecha del mes: del libro, compras,
 cortes, ajustes (⚑D7) y planillas de tareo que lo tocan. Avisan: las actas en curso. "Sin aprobar"
 es `draft` (⚑D8). La planilla se muestra como "Tareo TA-00x" y solo lleva enlace para quien lee
 Mano de obra (ADR-0040).
@@ -41,6 +42,7 @@ from suno.core.policies import can_read_labor
 from suno.core.scoping import scoped_qs
 from suno.projects.field_progress import approved
 
+from .dates import last_closed_month
 from .months import add_months, label, month_end, month_start
 
 BLOCK = "block"
@@ -139,8 +141,18 @@ def check_close(
         .filter(project=project, month__in=[month, previous])
         .values_list("month", "status")
     )
+    last_closed = last_closed_month(ctx, project)
     if statuses.get(month) == PeriodStatus.CLOSED:
         items.append(Pending(BLOCK, "closed", f"{label(month)} ya está cerrado."))
+    elif last_closed is not None and month < last_closed:
+        items.append(
+            Pending(
+                BLOCK,
+                "before_last_closed",
+                f"No se puede cerrar {label(month)}: {label(last_closed)} ya está cerrado y los "
+                "meses se cierran en orden.",
+            )
+        )
     if end >= today:
         items.append(
             Pending(

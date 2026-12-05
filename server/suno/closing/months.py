@@ -1,14 +1,13 @@
 """Meses naturales del cierre (costos, pieza 7a). Puro: sin BD.
 
 Un mes se representa por su primer día. `shift` es el corrimiento de la spec 2.3: lo que llega
-con fecha de un mes cerrado entra el primer día del primer mes abierto posterior y conserva su
-fecha original como fecha del documento.
+con fecha del último mes cerrado o de uno anterior entra el primer día del mes siguiente al último
+cerrado y conserva su fecha original como fecha del documento.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
 from datetime import date, timedelta
 
 from suno.equipment.charts import month_label
@@ -62,13 +61,11 @@ def label(month: date) -> str:
     return month_label(month)
 
 
-def shift(day: date, closed: Collection[date]) -> tuple[date, date | None]:
-    """`(fecha aplicada, fecha del documento)`. Si el mes de `day` está en `closed`, el primer
-    día del primer mes abierto posterior y `day`; si no, `(day, None)`."""
-    month = month_start(day)
-    if month not in closed:
+def shift(day: date, last_closed: date | None) -> tuple[date, date | None]:
+    """`(fecha aplicada, fecha del documento)`. Todo mes en o antes del último mes cerrado
+    cuenta como cerrado (también los anteriores al primer cierre y los huecos): cualquier
+    movimiento ahí cambiaría el acumulado de una foto. Entonces, el primer día del mes siguiente
+    a `last_closed` y `day`; si no, `(day, None)`."""
+    if last_closed is None or month_start(day) > last_closed:
         return day, None
-    following = add_months(month, 1)
-    while following in closed:
-        following = add_months(following, 1)
-    return following, day
+    return add_months(last_closed, 1), day

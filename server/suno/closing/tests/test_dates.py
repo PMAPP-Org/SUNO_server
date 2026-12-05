@@ -28,7 +28,7 @@ from suno.core.tests.dbsupport import (
     teardown_test_database,
 )
 
-from .factories import APRIL, MARCH, TODAY, closing_world, mark_closed
+from .factories import APRIL, FEBRUARY, MARCH, TODAY, closing_world, mark_closed
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -69,7 +69,24 @@ class GuardTests(TestCase):
         mark_closed(self.cw.world, APRIL)
         self.assertEqual(self.effective(date(2026, 3, 20)), (date(2026, 5, 1), date(2026, 3, 20)))
 
+    def test_a_date_before_the_first_close_moves_after_the_last_closed_month(self) -> None:
+        """Movimiento fechado antes del primer cierre que se aprueba después de cerrar: el mes no
+        tiene fila, pero cambiaría el acumulado de la foto de marzo."""
+        mark_closed(self.cw.world, MARCH)
+        self.assertEqual(self.effective(date(2026, 2, 10)), (APRIL, date(2026, 2, 10)))
+        self.assertEqual(self.effective(date(2025, 7, 1)), (APRIL, date(2025, 7, 1)))
+
+    def test_a_gap_between_closed_months_counts_as_closed(self) -> None:
+        """Hueco (febrero y abril cerrados, marzo sin cerrar): marzo va después de abril, no a
+        un mes detrás de uno cerrado."""
+        mark_closed(self.cw.world, FEBRUARY)
+        mark_closed(self.cw.world, APRIL)
+        self.assertEqual(self.effective(date(2026, 3, 20)), (date(2026, 5, 1), date(2026, 3, 20)))
+        self.assertEqual(self.effective(date(2026, 2, 5)), (date(2026, 5, 1), date(2026, 2, 5)))
+        self.assertEqual(self.effective(date(2026, 5, 2)), (date(2026, 5, 2), None))
+
     def test_a_reopened_month_is_open(self) -> None:
+        mark_closed(self.cw.world, FEBRUARY)
         mark_closed(self.cw.world, MARCH)
         PeriodClose.objects.filter(month=MARCH).update(
             status=PeriodStatus.OPEN,
@@ -78,6 +95,7 @@ class GuardTests(TestCase):
             reopen_reason="Faltaba una factura",
         )
         self.assertEqual(self.effective(date(2026, 3, 20)), (date(2026, 3, 20), None))
+        self.assertEqual(self.effective(date(2026, 2, 20)), (MARCH, date(2026, 2, 20)))
 
     def test_another_project_closing_does_not_count(self) -> None:
         mark_closed(closing_world("Otra").world, MARCH)
@@ -103,11 +121,16 @@ class GuardTests(TestCase):
 
     def test_stamp_entries_moves_in_place_and_counts_the_late_ones(self) -> None:
         mark_closed(self.cw.world, MARCH)
-        rows = [self.unsaved(date(2026, 3, 31)), self.unsaved(date(2026, 4, 2))]
+        rows = [
+            self.unsaved(date(2026, 3, 31)),
+            self.unsaved(date(2026, 4, 2)),
+            self.unsaved(date(2026, 1, 15)),  # antes del primer cierre: también tardío
+        ]
         with transaction.atomic():
-            self.assertEqual(dates.stamp_entries(self.ctx, self.cw.project, rows), 1)
+            self.assertEqual(dates.stamp_entries(self.ctx, self.cw.project, rows), 2)
         self.assertEqual((rows[0].incurred_on, rows[0].document_date), (APRIL, date(2026, 3, 31)))
         self.assertEqual((rows[1].incurred_on, rows[1].document_date), (date(2026, 4, 2), None))
+        self.assertEqual((rows[2].incurred_on, rows[2].document_date), (APRIL, date(2026, 1, 15)))
 
     def test_stamping_twice_keeps_the_original_date(self) -> None:
         mark_closed(self.cw.world, MARCH)
@@ -128,11 +151,21 @@ class GuardTests(TestCase):
             with self.assertRaises(RuntimeError):
                 dates.stamp_entries(self.ctx, self.cw.project, [])
 
-    def test_notice_and_closed_labels(self) -> None:
+    def test_notice_and_closed_notice(self) -> None:
         self.assertEqual(dates.late_notice(self.ctx, self.cw.project, date(2026, 3, 20)), "")
+        self.assertEqual(dates.closed_notice(self.ctx, self.cw.project), "")
         mark_closed(self.cw.world, MARCH)
         self.assertEqual(
             dates.late_notice(self.ctx, self.cw.project, date(2026, 3, 20)),
             "El mes Mar-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
         )
-        self.assertEqual(dates.closed_labels(self.ctx, self.cw.project), ["Mar-2026"])
+        # Antes del primer cierre también cuenta como cerrado.
+        self.assertEqual(
+            dates.late_notice(self.ctx, self.cw.project, date(2026, 2, 20)),
+            "El mes Feb-2026 está cerrado; este movimiento quedará con fecha 01/04/2026.",
+        )
+        self.assertEqual(
+            dates.closed_notice(self.ctx, self.cw.project),
+            "Meses cerrados hasta Mar-2026. Al aprobar, un gasto con fecha de Mar-2026 o "
+            "anterior queda con fecha 01/04/2026.",
+        )

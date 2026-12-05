@@ -49,13 +49,22 @@ class MonthTests(SimpleTestCase):
 
 
 class ShiftTests(SimpleTestCase):
-    def test_an_open_month_keeps_the_date(self) -> None:
-        self.assertEqual(months.shift(date(2026, 3, 20), {FEB}), (date(2026, 3, 20), None))
+    """La guardia mira solo el último mes cerrado: todo mes en o antes de él cuenta como cerrado
+    (también los anteriores al primer cierre y los huecos)."""
 
-    def test_a_closed_month_moves_to_the_first_day_of_the_first_open_month_after(self) -> None:
+    def test_without_closed_months_the_date_stays(self) -> None:
+        self.assertEqual(months.shift(date(2026, 3, 20), None), (date(2026, 3, 20), None))
+
+    def test_a_month_after_the_last_closed_keeps_the_date(self) -> None:
+        self.assertEqual(months.shift(date(2026, 3, 20), FEB), (date(2026, 3, 20), None))
+
+    def test_the_last_closed_month_moves_to_the_first_day_of_the_next(self) -> None:
+        day = date(2026, 2, 3)
+        self.assertEqual(months.shift(day, FEB), (MAR, day))
+        self.assertEqual(months.shift(date(2026, 3, 31), MAR), (APR, date(2026, 3, 31)))
+
+    def test_a_month_before_the_first_close_also_moves(self) -> None:
+        """Movimiento fechado antes del primer cierre que llega después de cerrar."""
         day = date(2026, 1, 20)
-        self.assertEqual(months.shift(day, {JAN}), (FEB, day))
-        self.assertEqual(months.shift(day, {JAN, FEB, MAR}), (APR, day))
-
-    def test_only_later_months_are_searched(self) -> None:
-        self.assertEqual(months.shift(date(2026, 2, 3), {FEB}), (MAR, date(2026, 2, 3)))
+        self.assertEqual(months.shift(day, MAR), (APR, day))
+        self.assertEqual(months.shift(date(2025, 6, 1), FEB), (MAR, date(2025, 6, 1)))

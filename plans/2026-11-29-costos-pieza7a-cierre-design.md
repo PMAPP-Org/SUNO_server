@@ -126,9 +126,14 @@ AIU).
 
 Una sola función, `closing.effective_date(project, day) -> (incurred_on, document_date)`:
 
-- si el mes de `day` está cerrado, devuelve el primer día del primer mes abierto posterior y
-  `document_date = day`;
-- si está abierto, devuelve `(day, None)`.
+- si el mes de `day` es el último mes cerrado de la obra o uno anterior, devuelve el primer día del
+  mes siguiente al último cerrado y `document_date = day`;
+- si es posterior al último cerrado (o la obra no ha cerrado ninguno), devuelve `(day, None)`.
+
+Todo mes en o antes del último cerrado cuenta como cerrado, tenga o no fila: también los anteriores
+al primer cierre (y un hueco entre meses cerrados, si existiera). Un movimiento ahí cambiaría el
+acumulado de una foto cerrada sin quedar marcado como tardío. El informe de excepciones del primer
+mes cerrado lista los tardíos con fecha anterior a él (2.7).
 
 Se llama dentro del bloqueo de la fila del proyecto, en todos los caminos que crean o aprueban un
 movimiento del libro:
@@ -151,7 +156,8 @@ Dentro de `transaction.atomic`, con `select_for_update` de la fila del proyecto 
 de las piezas 6b a 6d se mantiene: proyecto, documento):
 
 1. Comprueba el permiso (antes y después del bloqueo).
-2. Comprueba el orden: el mes anterior está cerrado (o es anterior al primer mes con movimientos o
+2. Comprueba el orden: el mes no es anterior al último mes cerrado (la guardia ya lo trata como
+   cerrado, 2.3), el mes anterior está cerrado (o es anterior al primer mes con movimientos o
    cantidades de la obra) y el mes ya terminó.
 3. Recalcula las validaciones (2.6). Si hay bloqueantes, rechaza.
 4. Calcula la foto, crea `PeriodSnapshot` con la versión siguiente y deja `PeriodClose` en `closed`.
@@ -174,6 +180,7 @@ marca la foto vigente con `superseded_at` y el motivo, deja `PeriodClose` en `op
 | Avisa | Actas de contratos en curso | fecha de corte del acta |
 | Bloquea | El mes no ha terminado | — |
 | Bloquea | El mes anterior está abierto | — |
+| Bloquea | El mes es anterior al último mes cerrado | — |
 
 La pantalla lista cada pendiente con su enlace. Quien no tiene permiso de Mano de obra ve la planilla
 como "Tareo TA-00x" sin enlace ni datos de trabajadores (6d, ADR-0040).
@@ -183,7 +190,8 @@ como "Tareo TA-00x" sin enlace ni datos de trabajadores (6d, ADR-0040).
 Por mes cerrado:
 
 1. **Tardíos:** movimientos con `document_date` dentro del mes y `incurred_on` posterior; valor, tipo,
-   fecha original, fecha aplicada, quién aprobó.
+   fecha original, fecha aplicada, quién aprobó. En el primer mes cerrado, también los de
+   `document_date` anterior a él.
 2. **Cambios durante una reapertura:** movimientos aprobados o reversados mientras el mes estuvo
    reabierto, y la diferencia por indicador entre la versión anterior y la nueva de la foto.
 3. **EV validado tarde:** EV del mes según la foto vigente frente al EV recalculado hoy con la misma
@@ -271,7 +279,7 @@ Las decisiones ⚑ del plan (`plans/2026-11-29-costos-pieza7a-cierre-plan.md`), 
 | D1 | Dónde vive el código | Paquete `server/suno/closing/` sin `apps.py`; modelos en `core/models/closing.py`; plantillas en `core/templates/suno/closing/`. |
 | D2 | Migración | Una sola `0033_closing` más dos disparadores: `period_snapshot_immutable` (rechaza `DELETE` y todo `UPDATE` salvo llenar una vez `superseded_at` y `reopen_reason`) y `period_snapshot_budget_version_immutable` (agregado: la tabla intermedia de D3 no admite `UPDATE` ni `DELETE`). |
 | D3 | Versión de presupuesto de la foto | M2M `PeriodSnapshot.budget_versions` con **tabla intermedia propia** `PeriodSnapshotBudgetVersion` (con `org_id`, ADR-0011; FK `PROTECT`; única por foto y versión), escrita con `bulk_create` al cerrar. Desvío del plan, que usaba el M2M autogenerado (sin organización). Los ids también van en `data.meta.budget_versions`. Reemplaza la FK única de 1.2. |
-| D4 | Firma de la guardia | `closing.dates.effective_date(ctx, project, day)` y `stamp_entries(ctx, project, entries)`; las dos exigen `transaction.atomic` (`RuntimeError` si no). Reemplaza la firma de 2.3. |
+| D4 | Firma de la guardia | `closing.dates.effective_date(ctx, project, day)` y `stamp_entries(ctx, project, entries)`; las dos exigen `transaction.atomic` (`RuntimeError` si no). Reemplaza la firma de 2.3. Corregido en la revisión de código (C1): la guardia mira solo el último mes cerrado (`last_closed_month`) y trata como cerrado todo mes en o antes de él, también los anteriores al primer cierre; `check_close` rechaza cerrar un mes anterior al último cerrado; el informe de tardíos del primer mes cerrado incluye los de fecha anterior; el formulario del libro dice "Meses cerrados hasta …". |
 | D5 | Bloqueo del proyecto | `materials.common.lock_project` (`FOR NO KEY UPDATE`), agregado a `costs.services.approve` y `reverse` y a `contracts.certificates.approve_certificate` y `void_certificate`. Orden: proyecto → contrato → acta. |
 | D6 | Costos automáticos | No se corren; la foto los congela y el informe los lista como "tardíos automáticos": usos por `created_at` o `updated_at` y viajes solo por `created_at` (`Trip` no tiene `updated_at`). Un viaje valorado después del cierre por `recalculate_trip_prices` no sale en el informe (known-issue). Reemplaza la línea "costos automáticos" de 2.3. |
 | D7 | Ajustes de inventario | Pasan por la guardia (solo los faltantes escriben en el libro) y sus borradores bloquean el cierre por la fecha del conteo. |

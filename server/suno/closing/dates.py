@@ -3,8 +3,8 @@
 Todo camino que crea o aprueba un movimiento **aprobado** del libro llama a `effective_date` o
 a `stamp_entries` dentro de su `transaction.atomic`, con la fila del proyecto ya bloqueada
 (`materials.common.lock_project`): así un cierre y una aprobación se serializan y lo aprobado
-después de un cierre nunca cae en el mes cerrado. Un borrador conserva su fecha: se corre al
-aprobarse.
+después de un cierre nunca cae en un mes cerrado. Cuenta como cerrado todo mes en o antes del
+último mes cerrado de la obra (spec 2.3). Un borrador conserva su fecha: se corre al aprobarse.
 
 `LEDGER_WRITERS` y `DRAFT_WRITERS` son el registro de caminos que escriben en el libro; la prueba
 `closing/tests/test_writer_registry.py` recorre el código y falla si aparece uno nuevo sin
@@ -22,7 +22,7 @@ from suno.core.context import RequestContext
 from suno.core.models import CostEntry, PeriodClose, PeriodStatus, Project
 from suno.core.scoping import scoped_qs
 
-from .months import label, month_start, shift
+from .months import add_months, label, month_start, shift
 
 #: Funciones que escriben movimientos aprobados: todas llaman a la guardia.
 LEDGER_WRITERS = frozenset(
@@ -55,19 +55,22 @@ def _require_transaction() -> None:
         )
 
 
-def closed_months(ctx: RequestContext, project: Project, *, since: date) -> frozenset[date]:
-    """Los meses cerrados de la obra desde el mes de `since` (los anteriores no importan)."""
-    return frozenset(
+def last_closed_month(ctx: RequestContext, project: Project) -> date | None:
+    """El último mes cerrado de la obra; `None` si no hay. La guardia solo necesita este: todo
+    mes en o antes de él cuenta como cerrado."""
+    return (
         scoped_qs(ctx, PeriodClose)
-        .filter(project=project, status=PeriodStatus.CLOSED, month__gte=month_start(since))
+        .filter(project=project, status=PeriodStatus.CLOSED)
+        .order_by("-month")
         .values_list("month", flat=True)
+        .first()
     )
 
 
 def effective_date(ctx: RequestContext, project: Project, day: date) -> tuple[date, date | None]:
     """`(incurred_on, document_date)` para un movimiento con fecha `day` (⚑D4)."""
     _require_transaction()
-    return shift(day, closed_months(ctx, project, since=day))
+    return shift(day, last_closed_month(ctx, project))
 
 
 def stamp_entries(ctx: RequestContext, project: Project, entries: Sequence[CostEntry]) -> int:
@@ -77,11 +80,11 @@ def stamp_entries(ctx: RequestContext, project: Project, entries: Sequence[CostE
     _require_transaction()
     if not entries:
         return 0
-    originals = [entry.document_date or entry.incurred_on for entry in entries]
-    closed = closed_months(ctx, project, since=min(originals))
+    last_closed = last_closed_month(ctx, project)
     late = 0
-    for entry, day in zip(entries, originals, strict=True):
-        entry.incurred_on, entry.document_date = shift(day, closed)
+    for entry in entries:
+        day = entry.document_date or entry.incurred_on
+        entry.incurred_on, entry.document_date = shift(day, last_closed)
         late += entry.document_date is not None
     return late
 
@@ -91,7 +94,7 @@ def late_notice(ctx: RequestContext, project: Project, day: date | None) -> str:
     Solo lectura: no exige transacción (lo que vale es la guardia al aprobar)."""
     if day is None:
         return ""
-    applied, original = shift(day, closed_months(ctx, project, since=day))
+    applied, original = shift(day, last_closed_month(ctx, project))
     if original is None:
         return ""
     return (
@@ -100,12 +103,12 @@ def late_notice(ctx: RequestContext, project: Project, day: date | None) -> str:
     )
 
 
-def closed_labels(ctx: RequestContext, project: Project) -> list[str]:
-    """Los meses cerrados de la obra (`Mar-2026`), para el formulario del libro (⚑D18)."""
-    return [
-        label(month)
-        for month in scoped_qs(ctx, PeriodClose)
-        .filter(project=project, status=PeriodStatus.CLOSED)
-        .order_by("month")
-        .values_list("month", flat=True)
-    ]
+def closed_notice(ctx: RequestContext, project: Project) -> str:
+    """La nota del formulario del libro (⚑D18); vacía si la obra no ha cerrado meses."""
+    last = last_closed_month(ctx, project)
+    if last is None:
+        return ""
+    return (
+        f"Meses cerrados hasta {label(last)}. Al aprobar, un gasto con fecha de {label(last)} o "
+        f"anterior queda con fecha {add_months(last, 1):%d/%m/%Y}."
+    )

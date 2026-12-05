@@ -1,6 +1,8 @@
 """Informe de excepciones de un mes cerrado (costos, pieza 7a, spec 2.7).
 
-1. Tardíos: movimientos del libro con fecha del documento en el mes y aplicados después; y los
+1. Tardíos: movimientos del libro con fecha del documento en el mes y aplicados después (en el
+   primer mes cerrado, también los de meses anteriores: la guardia los trata como cerrados y los
+   corre igual, spec 2.3); y los
    costos automáticos del mes (equipos propios, transporte) registrados o cambiados después del
    primer cierre, que no se corren (⚑D6). Los usos se detectan por `updated_at` (creados o
    modificados) y los viajes solo por `created_at`, porque `Trip` no tiene `updated_at`. Límite
@@ -22,7 +24,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Min, Q
+from django.db.models import Max, Min, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -36,14 +38,16 @@ from suno.core.models import (
     CostStatus,
     EquipmentOwnership,
     EquipmentUsage,
+    PeriodClose,
     PeriodSnapshot,
+    PeriodStatus,
     Project,
     Trip,
 )
 from suno.core.scoping import scoped_qs
 
 from .checks import COUNTED_USAGE
-from .months import month_end
+from .months import add_months, month_end
 from .snapshot import dec
 
 ZERO = Decimal(0)
@@ -134,10 +138,19 @@ def _row(entry: CostEntry) -> LateEntry:
 
 def late_entries(ctx: RequestContext, project: Project, month: date) -> list[LateEntry]:
     end = month_end(month)
+    # Los meses sin cierre antes de este (anteriores al primer cierre) también le tocan a él.
+    previous = (
+        scoped_qs(ctx, PeriodClose)
+        .filter(project=project, status=PeriodStatus.CLOSED, month__lt=month)
+        .aggregate(last=Max("month"))["last"]
+    )
+    dated = Q(document_date__lte=end)
+    if previous is not None:
+        dated &= Q(document_date__gte=add_months(previous, 1))
     found = [
         _row(entry)
         for entry in scoped_qs(ctx, CostEntry)
-        .filter(project=project, document_date__range=(month, end), incurred_on__gt=end)
+        .filter(dated, project=project, incurred_on__gt=end)
         .select_related("decided_by")
         .order_by("document_date", "created_at")
     ]

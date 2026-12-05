@@ -41,9 +41,11 @@ class ExceptionsReportTests(TestCase):
         self.reviewer = self.cw.ctx(self.cw.world.supervisor)
         services.close_period(self.reviewer, self.project, MARCH)
 
-    def approve_march_draft(self, amount: str = "80000.00") -> object:
+    def approve_march_draft(
+        self, amount: str = "80000.00", day: date = date(2026, 3, 20)
+    ) -> object:
         # Directo en 2.1 (como `ClosingWorld.cost`): mueve el "AC directo" de la obra.
-        draft = entry(self.cw.world, amount=amount, day=date(2026, 3, 20),
+        draft = entry(self.cw.world, amount=amount, day=day,
                       scope=CostScope.ITEM, items=(self.cw.concrete,),
                       chapter=item(self.cw.budget, "2"),
                       attachment=support_blob(), created_by=self.cw.contributor,
@@ -59,6 +61,16 @@ class ExceptionsReportTests(TestCase):
             [("Factura tardía", D("80000.00"), date(2026, 3, 20), date(2026, 4, 1),
               self.cw.world.supervisor.username, False)],
         )  # fmt: skip
+
+    def test_a_late_entry_dated_before_the_first_close_is_in_that_close(self) -> None:
+        """Febrero no tiene cierre: lo tardío con fecha de febrero sale en el informe de marzo,
+        el primer mes cerrado (la guardia lo trata como cerrado, spec 2.3)."""
+        self.approve_march_draft(day=date(2026, 2, 10))
+        found = report.late_entries(self.cw.ctx(), self.project, MARCH)
+        self.assertEqual(
+            [(row.document_date, row.incurred_on) for row in found],
+            [(date(2026, 2, 10), date(2026, 4, 1))],
+        )
 
     def test_automatic_costs_registered_after_the_close_are_listed(self) -> None:
         """⚑D6: no se corren; se informan."""

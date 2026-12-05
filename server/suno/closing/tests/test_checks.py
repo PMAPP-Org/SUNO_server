@@ -111,6 +111,21 @@ class CloseCheckTests(TestCase):
         mark_closed(self.world, MARCH)
         self.assertNotIn("previous_open", self.kinds(self.check(APRIL), BLOCK))
 
+    def test_a_month_before_the_last_closed_one_does_not_close(self) -> None:
+        """Abril cerrado (sin marzo): cerrar marzo después cambiaría el acumulado de la foto de
+        abril, y la guardia ya corre a mayo todo lo de marzo."""
+        mark_closed(self.world, APRIL)
+        found = self.check(MARCH)
+        self.assertFalse(found.can_close)
+        self.assertEqual(self.kinds(found, BLOCK), ["before_last_closed"])
+        self.assertEqual(
+            found.blocking[0].label,
+            "No se puede cerrar Mar-2026: Abr-2026 ya está cerrado y los meses se cierran en "
+            "orden.",
+        )
+        # El mismo mes cerrado solo dice que ya está cerrado.
+        self.assertNotIn("before_last_closed", self.kinds(self.check(APRIL), BLOCK))
+
     def test_first_activity_month(self) -> None:
         self.assertEqual(checks.first_activity_month(self.lw.ctx(), self.project), MARCH)
         entry(self.world, day=date(2026, 4, 1), document_date=date(2026, 2, 10),

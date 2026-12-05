@@ -23,7 +23,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from suno.budgets.excel import MAX_BYTES, ExcelRejected, check_file_name
-from suno.closing.dates import closed_labels, closed_months, late_notice
+from suno.closing.dates import closed_notice, last_closed_month, late_notice
 from suno.closing.months import shift
 from suno.contracts.queries import contracts_on_item, inbox_count, inbox_items
 from suno.core import audit
@@ -227,7 +227,7 @@ def _entry_form(
             "entry": entry,
             "copy_id": copy_id,
             # Pieza 7a (⚑D18): el aviso va en el formulario, sin un paso de confirmación.
-            "closed_months": closed_labels(ctx, project),
+            "closed_notice": closed_notice(ctx, project),
         },
     )
 
@@ -475,11 +475,10 @@ def import_upload(request: HttpRequest, project_id: UUID) -> HttpResponse:
                 result = importer.preview(ctx, project, upload.read())
     late_lines: set[int] = set()
     if result is not None and result.rows:
-        # Pieza 7a (⚑D18): una sola consulta de meses cerrados para toda la vista previa.
-        days = [row.data.incurred_on for row in result.rows]
-        closed = closed_months(ctx, project, since=min(days))
+        # Pieza 7a (⚑D18): una sola consulta del último mes cerrado para toda la vista previa.
+        last_closed = last_closed_month(ctx, project)
         late_lines = {
-            row.line for row, day in zip(result.rows, days, strict=True) if shift(day, closed)[1]
+            row.line for row in result.rows if shift(row.data.incurred_on, last_closed)[1]
         }
     return _render(
         request,

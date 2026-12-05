@@ -75,7 +75,7 @@ class ExistingScreensTests(TestCase):
 
     def test_the_form_lists_the_closed_months(self) -> None:
         response = self.client.get(self.costs + "nuevo/")
-        self.assertContains(response, "Meses cerrados: Mar-2026")
+        self.assertContains(response, "Meses cerrados hasta Mar-2026")
 
     def test_the_form_says_nothing_without_closed_months(self) -> None:
         other = closing_world("Otra constructora")
@@ -86,11 +86,17 @@ class ExistingScreensTests(TestCase):
     def test_the_import_preview_marks_rows_in_a_closed_month(self) -> None:
         self.client.force_login(self.cw.world.admin)
         result = importer.ImportPreview(
-            rows=(_row(2, date(2026, 3, 20)), _row(3, date(2026, 4, 20))), token="t"
+            # La fila de febrero (antes del primer cierre) también queda corrida.
+            rows=(
+                _row(2, date(2026, 3, 20)),
+                _row(3, date(2026, 4, 20)),
+                _row(4, date(2026, 2, 3)),
+            ),
+            token="t",
         )
         with mock.patch.object(importer, "preview", return_value=result):
             response = self.client.post(self.costs + "importar/", {"file": _xlsx_upload()})
-        self.assertContains(response, '<span class="cl-tag">mes cerrado</span>', count=1)
+        self.assertContains(response, '<span class="cl-tag">mes cerrado</span>', count=2)
 
     def test_control_shows_the_range_and_the_official_link(self) -> None:
         stored_snapshot(self.cw, MARCH, project_flow("900000.00", "600000.00"))
