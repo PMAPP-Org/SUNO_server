@@ -1,0 +1,147 @@
+# Costos, pieza 7b: flujo de caja proyectado por obra
+
+Fecha: 2026-12-05. Repo: `SUNO_server` (una PR). La app no cambia.
+
+Antecedentes:
+
+- pieza 5: control con valor ganado (PV, EV, SPI) y el cronograma con fechas por tarea;
+- pieza 6a–6d: libro de costos con movimientos aprobados (`incurred_on`, `kind`), actas de
+  subcontratos y destajos con anticipo, amortización, retención y neto, compras, cortes y tareo;
+- pieza 7a (v0.22.0): cierre mensual por obra con foto versionada e inmutable y EAC por método.
+
+## Contexto
+
+SUNO sabe lo causado, pero no cuándo se paga ni cuánto falta por pagar. El usuario quiere ver la caja
+que va a necesitar la obra con **pocos indicadores válidos** y **sin configuración ni conceptos
+nuevos que aprender**. SUNO no registra pagos: el flujo es de pagos **esperados**, derivados de lo
+causado y de lo que falta por ejecutar.
+
+## Decisiones tomadas
+
+Aprobadas por el usuario el 2026-12-05.
+
+| # | Tema | Decisión |
+|---|---|---|
+| 1 | Alcance | Solo egresos, por obra. Sin ingresos ni cobros al cliente. |
+| 2 | Pago real | No se registra ni se importa. El flujo es de pagos esperados. |
+| 3 | Condiciones de pago | Un solo número por organización, "Días de pago" (30 por defecto). Nómina y tareo se pagan el mismo día. Sin tablas por tipo, tercero ni contrato. |
+| 4 | Contratos | Se modelan solos con lo que ya existe: anticipo al aprobar el contrato, neto de cada acta y retención por devolver. |
+| 5 | Costo futuro | ETC = EAC − AC, repartido con la forma del cronograma restante, más los días de pago. |
+| 6 | Comparación | Contra la proyección guardada en la foto del último cierre (7a). |
+| 7 | Salida | Cinco indicadores, una gráfica y una tabla mensual, en una pestaña de la obra. Excel. Sin vista de la organización. |
+
+## 1. Modelo de datos
+
+Un solo cambio de esquema, en la migración siguiente libre de `core`:
+
+| Modelo | Campo | Tipo | Nota |
+|---|---|---|---|
+| `Organization` | `payment_days` | `PositiveSmallIntegerField`, default 30 | `CHECK (payment_days <= 180)`. "Días de pago". |
+
+No hay tablas nuevas. El flujo se calcula al momento (como el Control) y la foto del cierre lo
+guarda dentro de su JSON (sección 2.6).
+
+## 2. Cálculo
+
+Módulo nuevo `suno/cashflow/`, puro y sin estado: recibe la obra, el día de hoy y "Días de pago", y
+devuelve una serie mensual y los indicadores. `D` = "Días de pago".
+
+### 2.1 Pagos de lo causado
+
+Cada movimiento **aprobado** del libro (`CostEntry`, incluidas las reversas con su signo) genera un
+pago esperado:
+
+- `kind` en `payroll` o `labor`: en `incurred_on`;
+- movimiento de un acta (`certificate` no nulo): el **neto** del acta (no el bruto) en `incurred_on + D`.
+  El acta se cuenta una sola vez aunque tenga varios movimientos; su reversa (anulación del acta) resta
+  el mismo neto en la fecha de la reversa `+ D`;
+- todo lo demás: `incurred_on + D`.
+
+Los costos automáticos que el Control suma al AC (uso de equipos propios y transporte) se cuentan como
+pagados en la fecha del uso o del viaje, sin días. Así el total pagado al terminar la obra cuadra con
+el EAC (limitación conocida: un equipo propio no es una salida de caja).
+
+### 2.2 Contratos
+
+Solo contratos aprobados o liquidados:
+
+- **Anticipo**: `advance_amount` en la fecha de aprobación del contrato (`approved_at`), sin días.
+- **Anticipo por amortizar** = Σ anticipos − Σ `amortization` de las actas aprobadas.
+- **Retención por devolver** = Σ `retention` − Σ `retention_returned` de las actas aprobadas. Se
+  proyecta su pago en `ends_on + D` del contrato (si `ends_on` ya pasó, en `hoy + D`). Cuando se
+  aprueba la liquidación, su neto ya incluye la devolución y deja de estar pendiente.
+
+### 2.3 Costo futuro
+
+- EAC: el **EAC por CPI** de la 7a (`AC + (BAC − EV) / CPI`); si no hay CPI, el de presupuesto
+  restante (`AC + BAC − EV`). Corte: hoy.
+- ETC = max(0, EAC − AC).
+- Pagos futuros = ETC − anticipo por amortizar (no se vuelve a pagar lo que ya se anticipó), con piso 0.
+- Se reparten por mes desde el mes en curso hasta el fin del cronograma con la forma del **valor
+  planeado restante** de las tareas según sus fechas **actuales** (`start`/`finish`, no la línea
+  base), porque el trabajo pendiente sigue el cronograma vigente. A cada mes se le suman `D` días
+  (el valor de un mes se mueve entero al mes donde cae `fin de mes + D`).
+- Sin cronograma con fechas, o con el cronograma ya terminado: todo el ETC cae en el mes siguiente
+  al actual, con el aviso "El cronograma no tiene trabajo pendiente: el costo por ejecutar se
+  muestra en un solo mes".
+- Sin presupuesto o sin EV: no hay ETC; el flujo muestra solo lo causado y los contratos, con el aviso
+  "Sin avance medido no se proyecta el costo por ejecutar".
+
+### 2.4 Serie mensual
+
+Desde el primer mes con un pago esperado hasta el último. Por mes: pagos de lo causado, anticipos,
+devoluciones de retención, pagos futuros, total y acumulado. Un mes es "pasado" si terminó antes de
+hoy. Los pagos con fecha anterior o igual a hoy se dan por hechos.
+
+### 2.5 Indicadores
+
+| # | Indicador | Definición |
+|---|---|---|
+| 1 | Pagos de los próximos 3 meses | Σ del total de los meses M+1, M+2 y M+3 (M = mes en curso; los pagos que faltan del mes en curso van aparte como "resto de este mes"). Con el detalle por mes. |
+| 2 | Por pagar estimado | Pagos de lo causado y de actas con fecha posterior a hoy: deuda corriente de la obra. |
+| 3 | Mes pico | Mes futuro con el mayor total y su valor. |
+| 4 | Retenciones por devolver / anticipos por amortizar | Los dos saldos de 2.2, con el número de contratos. |
+| 5 | Desviación frente al último cierre | Para los 3 meses siguientes al último mes cerrado: lo que proyectaba la foto vigente de ese cierre contra lo que da hoy para esos mismos meses, en valor y en %. Vacío si no hay cierre o la foto no trae flujo. |
+
+### 2.6 Foto del cierre
+
+Al cerrar un mes (7a), la foto guarda en su JSON la clave `cashflow`: la serie mensual y los
+indicadores 1 a 4 calculados al último día del mes cerrado (en vez de hoy), y `payment_days`. Sube
+`CALC_VERSION`. Las fotos anteriores no tienen la clave: la desviación queda vacía hasta el siguiente
+cierre. La foto sigue siendo inmutable.
+
+## 3. Pantallas y permisos
+
+- Pestaña **"Flujo de caja"** de la obra, después de "Cierres":
+  - fila de tarjetas con los indicadores 1 a 5;
+  - una gráfica de barras mensuales (pagos) con la línea del acumulado y una marca en el mes en curso;
+  - tabla mensual con las columnas de 2.4;
+  - los avisos de 2.3 cuando apliquen y una nota fija: "Pagos esperados según Días de pago (N días).
+    SUNO no registra pagos."
+- Exportar a Excel (`flujo-<obra>-AAAA-MM-DD`): una hoja con la tabla y otra con los indicadores.
+- "Días de pago" se edita en la configuración de la organización.
+- Permisos: ver, quien lee Costos en la obra; exportar, quien exporta Costos; editar "Días de pago",
+  quien administra la organización. Auditoría `org.payment_days_changed` y `cashflow.exported`.
+
+## 4. Pruebas
+
+- Cálculo puro (`cashflow`) con casos fijos: nómina el mismo día; factura a `+D`; acta por su neto y
+  una sola vez; anulación de acta; reversa de un costo; anticipo; retención por devolver y su
+  desaparición al liquidar; ETC con cronograma, sin cronograma, terminado y sin EV; ETC negativo → 0;
+  anticipo mayor que el ETC → piso 0; costos automáticos.
+- Cuadre: en una obra terminada (EV = BAC), Σ de todos los pagos = EAC (salvo retenciones por
+  devolver).
+- Indicadores: bordes del mes en curso y del día de hoy; mes pico con empates (el primero).
+- Foto: la clave `cashflow` se guarda al cerrar, la desviación compara los mismos meses, y una foto
+  sin clave deja el indicador vacío.
+- Permisos y aislamiento entre organizaciones en la pestaña, el Excel y la configuración.
+- Carga: el flujo de una obra de 5000 ítems y 24 meses en menos de 1 s (2 s en CI).
+
+## 5. Fuera de alcance
+
+- Ingresos, cobros al cliente y flujo neto.
+- Registro o importación de pagos reales.
+- Días de pago por tipo de costo, tercero o contrato.
+- Retención y amortización sobre lo que falta ejecutar de cada contrato (el ETC se reparte sin
+  descontarlas).
+- Vista de la organización.
