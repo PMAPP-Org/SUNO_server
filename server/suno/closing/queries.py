@@ -20,7 +20,7 @@ from suno.core.policies import can_close_period, can_read_closing
 from suno.core.scoping import scoped_qs
 from suno.projects.access import visible_projects
 
-from .checks import CloseCheck, check_close, first_activity_month
+from .checks import CloseCheck, check_close_many, first_activity_month
 from .eac import EacRange, MonthFlow, estimate_range, trend_window
 from .months import add_months, label, month_end, month_start, months_between, slug
 from .snapshot import dec
@@ -235,12 +235,14 @@ def org_matrix(ctx: RequestContext, *, until: date, month: date) -> OrgMatrix:
         .filter(project__in=projects, month__in=months)
         .values_list("project_id", "month", "status")
     }
+    # Las validaciones de todas las obras de una vez: consultas fijas, no por obra (M1).
+    checks = check_close_many(ctx, projects, month)
     rows = tuple(
         MatrixRow(
             project=project,
             cells=tuple((m, statuses.get((project.pk, m), str(PeriodStatus.OPEN))) for m in months),
             can_close=can_close_period(ctx, project),
-            check=check_close(ctx, project, month),
+            check=checks[project.pk],
         )
         for project in projects
     )

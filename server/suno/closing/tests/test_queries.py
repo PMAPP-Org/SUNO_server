@@ -7,7 +7,9 @@ from datetime import date
 from decimal import Decimal
 from unittest import mock
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from suno.closing import queries
 from suno.closing.eac import TREND
@@ -147,3 +149,20 @@ class OrgMatrixTests(TestCase):
         matrix = queries.org_matrix(self.cw.ctx(self.cw.viewer), until=APRIL, month=APRIL)
         self.assertEqual([row.project for row in matrix.rows], [self.second])
         self.assertFalse(matrix.rows[0].can_close)
+
+    def test_the_number_of_queries_does_not_grow_with_the_projects(self) -> None:
+        # M1: las validaciones se agrupan por obra (antes ~13 consultas por obra visible).
+        def count() -> int:
+            with CaptureQueriesContext(connection) as queries_run:
+                queries.org_matrix(self.cw.ctx(), until=APRIL, month=APRIL)
+            return len(queries_run)
+
+        before = count()
+        for number in range(3):
+            extra = Project.objects.create(org=self.cw.world.org, name=f"Extra {number}",
+                                           created_by=self.cw.world.admin)  # fmt: skip
+            for status, day in ((CostStatus.APPROVED, date(2026, 3, 9)),
+                                (CostStatus.DRAFT, date(2026, 4, 9))):  # fmt: skip
+                row = entry(self.cw.world, day=day, status=status, description="Extra")
+                CostEntry.objects.filter(pk=row.pk).update(project=extra)
+        self.assertEqual(count(), before)
