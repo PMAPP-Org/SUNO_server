@@ -130,6 +130,8 @@ def load_control_input(
             from_baseline=from_baseline,
             milestone=milestone,
             order=order,
+            current_start=start,
+            current_finish=finish,
         )
         if not summary and not milestone:
             leaves.append((pk, label))

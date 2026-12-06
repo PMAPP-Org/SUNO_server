@@ -71,6 +71,10 @@ class TaskWindow:
     milestone: bool
     #: Orden de la fila en el Project, para listar.
     order: int = 0
+    #: Fechas actuales del cronograma (no la línea base), para el trabajo pendiente del flujo de
+    #: caja (costos, pieza 7b, ⚑D6). El control mide con `start`/`finish`.
+    current_start: date | None = None
+    current_finish: date | None = None
 
     @property
     def dated(self) -> bool:
