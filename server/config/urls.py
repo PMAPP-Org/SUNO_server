@@ -18,6 +18,7 @@ urlpatterns = [
     path("plataforma/ingresar/", platform_login, name="platform_login"),
     path("plataforma/salir/", platform_logout, name="platform_logout"),
     path("plataforma/accesos/", include("suno.core.access_urls")),
+    path("plataforma/organizacion/", include("suno.core.organization_urls")),
     path("plataforma/equipos/", include("suno.equipment.urls")),
     path("plataforma/materiales/", include("suno.materials.catalog_urls")),
     path("plataforma/cierres/", include("suno.closing.org_urls")),

@@ -167,6 +167,9 @@ class AuditAction:
     PERIOD_CLOSED = "period.closed"
     PERIOD_REOPENED = "period.reopened"
     CLOSING_EXPORTED = "closing.exported"
+    # Costos, pieza 7b: flujo de caja proyectado.
+    ORG_PAYMENT_DAYS_CHANGED = "org.payment_days_changed"
+    CASHFLOW_EXPORTED = "cashflow.exported"
     # Subcontratos y destajos (costos, pieza 6b). `metadata.contract` en todos: el historial
     # de la ficha del contrato los reúne.
     CONTRACT_CREATED = "contract.created"

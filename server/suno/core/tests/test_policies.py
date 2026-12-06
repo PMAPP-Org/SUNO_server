@@ -438,6 +438,8 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_close_period": project(),
             "can_reopen_period": project(),
             "can_export_closing": project(),
+            # Costos, pieza 7b: configuración de la organización ("Días de pago").
+            "can_manage_organization": ORG,
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -761,3 +763,39 @@ class ClosingPolicyTests(SimpleTestCase):
             policies.check_close_period(ctx, project())
         with self.assertRaises(policies.PolicyDenied):
             policies.check_reopen_period(ctx, project())
+
+
+class OrganizationSettingsPolicyTests(SimpleTestCase):
+    """Costos, pieza 7b (⚑D3): "Días de pago" lo edita quien administra los accesos."""
+
+    def test_by_organization_role(self) -> None:
+        for role in (Role.OWNER, Role.ADMIN):
+            with self.subTest(role=role):
+                self.assertTrue(policies.can_manage_organization(ctx(role), ORG))
+        for role in (Role.SUPERVISOR, Role.FIELD_AGENT, Role.VIEWER):
+            with self.subTest(role=role):
+                self.assertFalse(policies.can_manage_organization(ctx(role), ORG))
+
+    def test_the_access_admin_section_role_is_what_counts(self) -> None:
+        def only(section: Any, role: Any) -> RequestContext:
+            return RequestContext(
+                user_id=USER,
+                org_id=ORG,
+                roles=frozenset({Role.SUPERVISOR}),
+                section_access=(
+                    SectionAccess(section=section, role=role, scope=AccessScope.ORGANIZATION),
+                ),
+            )
+
+        self.assertTrue(
+            policies.can_manage_organization(
+                only(Section.USERS_ACCESS, SectionRole.ACCESS_ADMIN), ORG
+            )
+        )
+        self.assertFalse(
+            policies.can_manage_organization(only(Section.COSTS, SectionRole.MANAGER), ORG)
+        )
+
+    def test_check_raises(self) -> None:
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_manage_organization(ctx(Role.SUPERVISOR), ORG)

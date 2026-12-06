@@ -18,6 +18,7 @@
         {% if navigation.FORMS %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#form"></use></svg> Formularios</span>{% endif %}
         {% if navigation.GIS %}<a href="{% url 'platform_home' %}#mapa"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#layers"></use></svg> Capas GIS</a>{% endif %}
         {% if navigation.USERS_ACCESS %}<a {% if active == "access" %}class="active" {% endif %}href="{% url 'access_control:matrix' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#team"></use></svg> Usuarios y accesos</a>{% endif %}
+        {% if navigation.ORGANIZATION %}<a {% if active == "organization" %}class="active" {% endif %}href="{% url 'organization:settings' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#settings"></use></svg> Organización</a>{% endif %}
         {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#settings"></use></svg> Administración</a>{% endif %}
       </nav>
       <div class="sidebar-user">
