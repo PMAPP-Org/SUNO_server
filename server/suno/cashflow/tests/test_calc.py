@@ -1,0 +1,246 @@
+"""Flujo de caja proyectado (costos, pieza 7b, spec 2 y 4). Puro: sin BD. Hoy es 15/05/2026 y
+"Días de pago" 30."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+from typing import Any
+
+from django.test import SimpleTestCase
+
+from suno.cashflow.calc import (
+    NO_PROGRESS,
+    NO_SCHEDULE,
+    Cashflow,
+    CashflowInput,
+    Caused,
+    ContractTerms,
+    MonthRow,
+    compute_cashflow,
+    deviation,
+    estimate_to_complete,
+    to_snapshot,
+)
+
+TODAY = date(2026, 5, 15)
+MARCH, APRIL, MAY = date(2026, 3, 1), date(2026, 4, 1), date(2026, 5, 1)
+JUNE, JULY, AUGUST, SEPTEMBER = (date(2026, 6, 1), date(2026, 7, 1), date(2026, 8, 1),
+                                 date(2026, 9, 1))  # fmt: skip
+#: Valor planeado restante por mes (fechas actuales).
+SHAPE = [(MAY, D("100")), (JUNE, D("200")), (JULY, D("100"))]
+#: CPI 1,25: EAC 800,00, ETC 600,00.
+PROGRESS: dict[str, Any] = {"bac": D("1000.00"), "ev": D("250.00"), "ac": D("200.00")}
+TERMS = ContractTerms(
+    approved_on=date(2026, 3, 2),
+    advance=D("300.00"),
+    amortized=D("100.00"),
+    retained=D("50.00"),
+    returned=D("0.00"),
+    ends_on=date(2026, 8, 31),
+)
+
+
+def flow(payment_days: int = 30, **fields: Any) -> Cashflow:
+    return compute_cashflow(CashflowInput(today=TODAY, payment_days=payment_days, **fields))
+
+
+def row(result: Cashflow, month: date) -> MonthRow:
+    return next(found for found in result.rows if found.month == month)
+
+
+class CausedTests(SimpleTestCase):
+    def test_payroll_and_labor_are_paid_the_same_day(self) -> None:
+        result = flow(caused=[Caused(date(2026, 5, 10), D("100.00"), same_day=True)])
+        self.assertEqual([(r.month, r.caused) for r in result.rows], [(MAY, D("100.00"))])
+        self.assertEqual(result.indicators.payable, D("0.00"))
+
+    def test_an_invoice_is_paid_payment_days_later(self) -> None:
+        result = flow(caused=[Caused(date(2026, 5, 10), D("200.00"))])  # 09/06
+        self.assertEqual([(r.month, r.caused) for r in result.rows], [(JUNE, D("200.00"))])
+        self.assertEqual(result.indicators.payable, D("200.00"))
+
+    def test_zero_payment_days(self) -> None:
+        result = flow(payment_days=0, caused=[Caused(date(2026, 5, 10), D("200.00"))])
+        self.assertEqual([r.month for r in result.rows], [MAY])
+
+    def test_a_reversal_subtracts_on_its_own_date(self) -> None:
+        result = flow(
+            caused=[Caused(date(2026, 4, 10), D("200.00")), Caused(date(2026, 5, 12), D("-200.00"))]
+        )
+        self.assertEqual(
+            [(r.month, r.caused) for r in result.rows], [(MAY, D("200.00")), (JUNE, D("-200.00"))]
+        )
+
+    def test_a_payment_dated_today_is_already_made(self) -> None:
+        result = flow(
+            caused=[Caused(date(2026, 4, 15), D("100.00")), Caused(date(2026, 4, 16), D("40.00"))]
+        )  # 15/05 (hoy: hecho) y 16/05
+        self.assertEqual(result.indicators.payable, D("40.00"))
+        self.assertEqual(result.indicators.rest_of_month, D("40.00"))
+
+
+class ContractTests(SimpleTestCase):
+    def test_advance_on_approval_and_retention_after_the_end(self) -> None:
+        result = flow(contracts=[TERMS])
+        self.assertEqual(row(result, MARCH).advances, D("300.00"))
+        self.assertEqual(row(result, SEPTEMBER).retentions, D("50.00"))  # 31/08 + 30 = 30/09
+        found = result.indicators
+        self.assertEqual(
+            (found.advance_pending, found.advance_contracts,
+             found.retention_pending, found.retention_contracts),
+            (D("200.00"), 1, D("50.00"), 1),
+        )  # fmt: skip
+
+    def test_the_retention_of_an_ended_contract_is_due_from_today(self) -> None:
+        result = flow(contracts=[replace(TERMS, ends_on=date(2026, 4, 30))])
+        self.assertEqual(row(result, JUNE).retentions, D("50.00"))  # 15/05 + 30 = 14/06
+
+    def test_a_settled_contract_has_nothing_pending(self) -> None:
+        result = flow(contracts=[replace(TERMS, amortized=D("300.00"), returned=D("50.00"))])
+        self.assertEqual(sum((r.retentions for r in result.rows), D(0)), D("0.00"))
+        self.assertEqual(
+            (result.indicators.retention_contracts, result.indicators.advance_contracts), (0, 0)
+        )
+
+
+class EstimateTests(SimpleTestCase):
+    def test_estimate_to_complete(self) -> None:
+        self.assertEqual(estimate_to_complete(D("1000"), D("250"), D("200")), D("600.00"))
+        # Sin CPI (sin AC): presupuesto restante.
+        self.assertEqual(estimate_to_complete(D("1000"), D("250"), D("0")), D("750.00"))
+        # EAC por debajo del AC (EV > BAC): 0.
+        self.assertEqual(estimate_to_complete(D("1000"), D("1100"), D("500")), D("0.00"))
+        self.assertIsNone(estimate_to_complete(D("1000"), D("0"), D("200")))  # sin EV
+        self.assertIsNone(estimate_to_complete(D("0"), D("250"), D("200")))  # sin presupuesto
+
+    def test_spread_with_the_remaining_schedule_plus_payment_days(self) -> None:
+        result = flow(remaining_pv=SHAPE, **PROGRESS)
+        # 150 / 300 / 150; fin de mayo + 30 = 30/06, fin de junio + 30 = 30/07, julio → 30/08.
+        self.assertEqual(
+            [(r.month, r.future) for r in result.rows],
+            [(JUNE, D("150.00")), (JULY, D("300.00")), (AUGUST, D("150.00"))],
+        )
+        self.assertEqual((result.etc, result.notices), (D("600.00"), ()))
+
+    def test_rounding_leaves_the_remainder_in_the_last_month(self) -> None:
+        result = flow(
+            remaining_pv=[(MAY, D("1")), (JUNE, D("1")), (JULY, D("1"))],
+            bac=D("1000.00"), ev=D("300.00"), ac=D("0.00"),
+        )  # fmt: skip
+        self.assertEqual([r.future for r in result.rows], [D("233.33"), D("233.33"), D("233.34")])
+
+    def test_without_pending_work_everything_falls_next_month(self) -> None:
+        result = flow(**PROGRESS)
+        self.assertEqual([(r.month, r.future) for r in result.rows], [(JUNE, D("600.00"))])
+        self.assertEqual(result.notices, (NO_SCHEDULE,))
+
+    def test_without_progress_there_is_no_estimate(self) -> None:
+        result = flow(
+            remaining_pv=SHAPE,
+            bac=D("1000.00"), ev=D("0.00"), ac=D("200.00"),
+            caused=[Caused(date(2026, 5, 10), D("200.00"))],
+        )  # fmt: skip
+        self.assertIsNone(result.etc)
+        self.assertEqual(sum((r.future for r in result.rows), D(0)), D("0.00"))
+        self.assertEqual(result.notices, (NO_PROGRESS,))
+
+    def test_the_unamortized_advance_is_not_paid_again(self) -> None:
+        result = flow(remaining_pv=SHAPE, contracts=[TERMS], **PROGRESS)  # 600 − 200
+        self.assertEqual(sum((r.future for r in result.rows), D(0)), D("400.00"))
+
+    def test_an_advance_larger_than_the_estimate_floors_at_zero(self) -> None:
+        big = replace(TERMS, advance=D("1000.00"), amortized=D("0.00"))
+        result = flow(remaining_pv=SHAPE, contracts=[big], **PROGRESS)
+        self.assertEqual(sum((r.future for r in result.rows), D(0)), D("0.00"))
+        self.assertEqual(result.notices, ())
+
+
+class SeriesTests(SimpleTestCase):
+    def test_months_from_first_to_last_with_gaps_and_cumulative(self) -> None:
+        result = flow(
+            caused=[Caused(date(2026, 2, 10), D("100.00")), Caused(date(2026, 5, 20), D("50.00"))]
+        )  # 12/03 y 19/06
+        self.assertEqual(
+            [(r.month, r.total, r.cumulative) for r in result.rows],
+            [(MARCH, D("100.00"), D("100.00")), (APRIL, D("0.00"), D("100.00")),
+             (MAY, D("0.00"), D("100.00")), (JUNE, D("50.00"), D("150.00"))],
+        )  # fmt: skip
+        self.assertEqual(
+            [(r.past, r.current) for r in result.rows],
+            [(True, False), (True, False), (False, True), (False, False)],
+        )
+
+    def test_empty(self) -> None:
+        result = flow()
+        self.assertEqual(result.rows, ())
+        self.assertIsNone(result.indicators.peak_month)
+        self.assertEqual(result.indicators.next_total, D("0.00"))
+
+
+class IndicatorTests(SimpleTestCase):
+    def test_next_three_months_and_the_rest_of_this_month(self) -> None:
+        result = flow(
+            caused=[
+                Caused(date(2026, 4, 20), D("10.00")),  # 20/05: resto de este mes
+                Caused(date(2026, 5, 10), D("20.00")),  # junio
+                Caused(date(2026, 6, 10), D("30.00")),  # julio
+                Caused(date(2026, 7, 10), D("40.00")),  # agosto
+                Caused(date(2026, 8, 10), D("50.00")),  # septiembre: fuera de los 3 meses
+            ]
+        )
+        found = result.indicators
+        self.assertEqual(
+            found.next_months, ((JUNE, D("20.00")), (JULY, D("30.00")), (AUGUST, D("40.00")))
+        )
+        self.assertEqual(
+            (found.next_total, found.rest_of_month, found.payable),
+            (D("90.00"), D("10.00"), D("150.00")),
+        )
+
+    def test_the_peak_is_the_first_of_a_tie_and_only_in_the_future(self) -> None:
+        result = flow(
+            caused=[
+                Caused(date(2026, 4, 20), D("900.00")),  # mayo, el mes en curso: no cuenta
+                Caused(date(2026, 5, 10), D("300.00")),  # junio
+                Caused(date(2026, 6, 10), D("300.00")),  # julio
+            ]
+        )
+        self.assertEqual(
+            (result.indicators.peak_month, result.indicators.peak_total), (JUNE, D("300.00"))
+        )
+
+
+class DeviationTests(SimpleTestCase):
+    def test_compares_the_three_months_after_the_last_close(self) -> None:
+        stored = {
+            "months": [
+                {"month": "2026-05-01", "total": "100.00"},
+                {"month": "2026-06-01", "total": "200.00"},
+                {"month": "2026-07-01", "total": "100.00"},
+                {"month": "2026-08-01", "total": "999.00"},  # fuera de la ventana
+            ]
+        }
+        result = flow(
+            caused=[Caused(date(2026, 4, 10), D("150.00")), Caused(date(2026, 5, 10), D("300.00"))]
+        )  # mayo 150, junio 300
+        found: Any = deviation(result, APRIL, stored)
+        self.assertEqual(found.months, (MAY, JUNE, JULY))
+        self.assertEqual(
+            (found.projected, found.now, found.diff, found.pct),
+            (D("400.00"), D("450.00"), D("50.00"), D("12.5")),
+        )
+
+    def test_empty_without_a_close_or_without_the_key(self) -> None:
+        result = flow()
+        self.assertIsNone(deviation(result, None, None))
+        self.assertIsNone(deviation(result, APRIL, None))  # foto anterior a la 7b
+
+    def test_round_trip_through_the_snapshot(self) -> None:
+        result = flow(remaining_pv=SHAPE, contracts=[TERMS], **PROGRESS)
+        stored = to_snapshot(result)
+        self.assertEqual((stored["payment_days"], stored["cut"]), (30, "2026-05-15"))
+        self.assertEqual(stored["indicators"]["advance_pending"], "200.00")
+        found: Any = deviation(result, APRIL, stored)
+        self.assertEqual(found.diff, D("0.00"))
