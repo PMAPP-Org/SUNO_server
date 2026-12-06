@@ -149,9 +149,19 @@ class SnapshotDataTests(TestCase):
         self.assertFalse(project["indicative"])
         self.assertEqual(
             data["meta"],
-            {"month": "2026-03-01", "cut": "2026-03-31", "calc_version": "7a.1",
+            {"month": "2026-03-01", "cut": "2026-03-31", "calc_version": "7b.1",
              "budget_versions": ["v1"]},
         )  # fmt: skip
+
+    def test_the_cash_flow_goes_inside_when_given(self) -> None:
+        """Spec 2.6, ⚑D16: dentro de `data`, así entra en la huella."""
+        self.assertNotIn("cashflow", self.data(MARCH))
+        stored = {"payment_days": 30, "cut": "2026-03-31", "months": []}
+        result = compute(load_control_input(self.cw.ctx(), self.cw.project, cut=date(2026, 3, 31),
+                                            kind=MONTH, costs=True))  # fmt: skip
+        data = snapshot.snapshot_data(result, month=MARCH, previous=None, flows=[],
+                                      budget_versions=["v1"], cashflow=stored)  # fmt: skip
+        self.assertEqual(data["cashflow"], stored)
 
     def test_chapters_and_items(self) -> None:
         data = self.data(MARCH)

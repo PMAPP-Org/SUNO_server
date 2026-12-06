@@ -11,8 +11,15 @@ from unittest import mock
 from django.test import TestCase
 
 from suno.cashflow.calc import NO_PROGRESS, NO_SCHEDULE, Cashflow, MonthRow
-from suno.cashflow.loader import load_cashflow
-from suno.closing.tests.factories import TODAY, ClosingWorld, closing_world
+from suno.cashflow.loader import last_closed_cashflow, load_cashflow
+from suno.closing import services
+from suno.closing.tests.factories import (
+    TODAY,
+    ClosingWorld,
+    closing_world,
+    project_flow,
+    stored_snapshot,
+)
 from suno.contracts.tests.factories import make_certificate, make_contract
 from suno.core.models import (
     CertificateStatus,
@@ -286,3 +293,26 @@ class CashflowLoaderTests(TestCase):
         self.assertEqual(result.etc, D("0.00"))
         # EAC = 600.000 + 100.000 + 4.000.000 + 300.000 = 5.000.000; − 300.000 + 500.000.
         self.assertEqual(sum((row.total for row in result.rows), D(0)), D("5200000.00"))
+
+
+@skip_without_db
+class LastClosedCashflowTests(TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch("django.utils.timezone.localdate", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.cw = closing_world()
+        self.cw.cost("600000.00", date(2026, 3, 12))
+
+    def test_the_last_closed_month_with_its_cash_flow_and_none_after_reopening(self) -> None:
+        reviewer = self.cw.ctx(self.cw.world.supervisor)
+        self.assertIsNone(last_closed_cashflow(reviewer, self.cw.project))
+        services.close_period(reviewer, self.cw.project, MARCH)
+        month, stored = last_closed_cashflow(reviewer, self.cw.project)  # type: ignore[misc]
+        self.assertEqual((month, stored["cut"]), (MARCH, "2026-03-31"))  # type: ignore[index]
+        services.reopen_period(self.cw.ctx(), self.cw.project, MARCH, "Faltaba una factura")
+        self.assertIsNone(last_closed_cashflow(reviewer, self.cw.project))
+
+    def test_a_snapshot_before_7b_has_no_cash_flow(self) -> None:
+        stored_snapshot(self.cw, APRIL, project_flow("0", "0"))
+        self.assertEqual(last_closed_cashflow(self.cw.ctx(), self.cw.project), (APRIL, None))
