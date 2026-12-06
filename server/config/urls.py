@@ -41,6 +41,10 @@ urlpatterns = [
         include("suno.closing.urls"),
     ),
     path(
+        "plataforma/proyectos/<uuid:project_id>/flujo/",
+        include("suno.cashflow.urls"),
+    ),
+    path(
         "plataforma/proyectos/<uuid:project_id>/costos/",
         include("suno.costs.urls"),
     ),

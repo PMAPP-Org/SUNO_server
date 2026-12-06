@@ -1,0 +1,60 @@
+{% extends "suno/projects/base.html" %}
+{% load money_tags %}
+{% block title %}Flujo de caja · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% if range_error %}<div class="cl-block" role="alert">{{ range_error }}</div>{% else %}
+<section class="cl-panel" aria-labelledby="cf-title">
+  <div class="cl-head">
+    <h2 id="cf-title">Flujo de caja proyectado</h2>
+    {% if can_export %}<a class="button secondary" href="{% url 'cashflow:xlsx' project.pk %}">Exportar (Excel)</a>{% endif %}
+  </div>
+  <p class="cl-note">Pagos esperados según Días de pago ({{ flow.payment_days }} día{{ flow.payment_days|pluralize }}). SUNO no registra pagos.</p>
+  {% for notice in flow.notices %}<p class="cl-warn">{{ notice }}</p>{% endfor %}
+  <div class="cl-metrics">
+    <article>
+      <span>Pagos de los próximos 3 meses</span>
+      <strong>{{ flow.indicators.next_total|money }}</strong>
+      <ul class="cf-detail">{% for text, total in next_months %}<li>{{ text }}: {{ total|money }}</li>{% endfor %}<li>Resto de este mes: {{ flow.indicators.rest_of_month|money }}</li></ul>
+    </article>
+    <article><span>Por pagar estimado</span><strong>{{ flow.indicators.payable|money }}</strong><small class="cl-note">Lo causado y las actas con pago después de hoy.</small></article>
+    <article><span>Mes pico</span>{% if peak_label %}<strong>{{ flow.indicators.peak_total|money }}</strong><small>{{ peak_label }}</small>{% else %}<strong>—</strong>{% endif %}</article>
+    <article>
+      <span>Retenciones por devolver</span><strong>{{ flow.indicators.retention_pending|money }}</strong><small>{{ flow.indicators.retention_contracts }} contrato{{ flow.indicators.retention_contracts|pluralize }}</small>
+      <span>Anticipos por amortizar</span><strong>{{ flow.indicators.advance_pending|money }}</strong><small>{{ flow.indicators.advance_contracts }} contrato{{ flow.indicators.advance_contracts|pluralize }}</small>
+    </article>
+    <article>
+      <span>Desviación frente al último cierre</span>
+      {% if deviation %}<strong>{{ deviation.diff|money }}{% if deviation.pct is not None %} ({{ deviation.pct|floatformat:1 }} %){% endif %}</strong><small>{{ deviation_months }}: proyectado en el cierre de {{ closed_label }} {{ deviation.projected|money }}, hoy {{ deviation.now|money }}</small>{% else %}<strong>—</strong><small>Sin un cierre con flujo de caja.</small>{% endif %}
+    </article>
+  </div>
+</section>
+<section class="cl-panel" aria-labelledby="cf-chart-title">
+  <h2 id="cf-chart-title">Pagos por mes</h2>
+  {% if chart %}{% include "suno/cashflow/_chart.html" %}{% else %}<p class="cl-empty">La obra todavía no tiene pagos esperados.</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="cf-months">
+  <h2 id="cf-months">Meses</h2>
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="cl-table cl-nowrap">
+      <thead><tr><th scope="col">Mes</th><th scope="col" class="num">Pagos de lo causado</th><th scope="col" class="num">Anticipos</th><th scope="col" class="num">Devolución de retenciones</th><th scope="col" class="num">Pagos futuros</th><th scope="col" class="num">Total</th><th scope="col" class="num">Acumulado</th></tr></thead>
+      <tbody>
+      {% for text, row in rows %}
+        <tr{% if row.current %} class="cf-current"{% endif %}>
+          <th scope="row">{{ text }}{% if row.current %} <small>(en curso)</small>{% elif row.past %} <small>(pasado)</small>{% endif %}</th>
+          <td class="num">{{ row.caused|money }}</td>
+          <td class="num">{{ row.advances|money }}</td>
+          <td class="num">{{ row.retentions|money }}</td>
+          <td class="num">{{ row.future|money }}</td>
+          <td class="num">{{ row.total|money }}</td>
+          <td class="num">{{ row.cumulative|money }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="cl-empty">La obra todavía no tiene pagos esperados.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

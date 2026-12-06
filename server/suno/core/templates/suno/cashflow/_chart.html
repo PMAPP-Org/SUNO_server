@@ -1,0 +1,15 @@
+{% load money_tags %}
+<figure class="cf-chart">
+  <figcaption>Pagos esperados por mes y acumulado</figcaption>
+  <div class="cf-plot">
+    <span class="cf-top">{{ chart.bars_top }}</span>
+    <span class="cf-top cf-top-right">Acumulado: {{ chart.line_top }}</span>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Pagos esperados por mes y acumulado; los valores están en la tabla Meses">
+      {% for bar in chart.bars %}<rect class="cf-bar{% if bar.past %} cf-past{% endif %}" x="{{ bar.x|stringformat:'s' }}" y="{{ bar.y|stringformat:'s' }}" width="{{ bar.width|stringformat:'s' }}" height="{{ bar.height|stringformat:'s' }}"><title>{{ bar.label }}: {{ bar.total|money }}</title></rect>{% endfor %}
+      {% if chart.current_x is not None %}<line class="cf-now" x1="{{ chart.current_x|stringformat:'s' }}" x2="{{ chart.current_x|stringformat:'s' }}" y1="0" y2="100" vector-effect="non-scaling-stroke"/>{% endif %}
+      <polyline class="cf-cum{% if chart.dot %} cf-dot{% endif %}" points="{{ chart.line }}" fill="none" vector-effect="non-scaling-stroke"/>
+    </svg>
+  </div>
+  <ol class="cf-x{% if chart.x_labels|length > 12 %} cf-dense{% endif %}">{% for x, text in chart.x_labels %}<li style="left: {{ x|stringformat:'s' }}%">{{ text }}</li>{% endfor %}</ol>
+  <ul class="cf-legend"><li><span class="cf-key-bar"></span>Pagos del mes</li><li><span class="cf-key-cum"></span>Acumulado</li><li><span class="cf-key-now"></span>Mes en curso</li></ul>
+</figure>

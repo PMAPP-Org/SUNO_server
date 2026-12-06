@@ -346,7 +346,31 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .pj-panel > form.cl-head { justify-content: flex-start; }
 .cl-head select, .cl-form textarea { min-height: var(--suno-control-height); padding: 8px 10px; border: 1px solid var(--suno-line-strong); border-radius: var(--suno-radius-sm); background: var(--suno-white); font: inherit; }
 .pj-filters label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 6px; min-height: var(--suno-control-height); }
+/* Costos, pieza 7b: flujo de caja (⚑D19). */
+.cf-detail { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--suno-muted); }
+.cf-chart { margin: 0 0 20px; }
+.cf-plot { position: relative; height: 224px; border-left: 1px solid var(--suno-line); border-right: 1px solid var(--suno-line); border-bottom: 1px solid var(--suno-line); }
+.cf-plot svg { width: 100%; height: 100%; display: block; }
+.cf-top { position: absolute; top: 0; left: 4px; font-size: 12px; color: var(--suno-muted); }
+.cf-top-right { left: auto; right: 4px; }
+.cf-bar { fill: var(--chart-petrol); }
+.cf-bar.cf-past { fill: var(--chart-steel); }
+.cf-cum { stroke: var(--chart-amber); stroke-width: 2; }
+.cf-cum.cf-dot { stroke-width: 8; stroke-linecap: round; }
+.cf-now { stroke: var(--suno-muted); stroke-dasharray: 4 3; stroke-width: 1; }
+.cf-x { position: relative; list-style: none; margin: 0; padding: 0; height: 20px; font-size: 12px; color: var(--suno-muted); }
+.cf-x li { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cf-dense li:nth-child(even) { display: none; }
+.cf-legend { display: flex; flex-wrap: wrap; gap: 16px; list-style: none; padding: 0; font-size: 13px; }
+.cf-legend span { display: inline-block; width: 16px; margin-right: 4px; vertical-align: middle; }
+.cf-key-bar { height: 8px; background: var(--chart-petrol); }
+.cf-key-cum { height: 2px; background: var(--chart-amber); }
+.cf-key-now { height: 0; border-top: 1px dashed var(--suno-muted); }
+.cl-table tr.cf-current th, .cl-table tr.cf-current td { background: var(--suno-cream); }
 @media (max-width: 640px) {
   .cl-x li:nth-child(even) { display: none; }
   .cl-plot { height: 144px; }
+  .cf-x li:nth-child(even) { display: none; }
+  .cf-dense li:not(:nth-child(4n+1)) { display: none; }
+  .cf-plot { height: 160px; }
 }
