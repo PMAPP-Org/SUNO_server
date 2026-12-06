@@ -373,4 +373,5 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
   .cf-x li:nth-child(even) { display: none; }
   .cf-dense li:not(:nth-child(4n+1)) { display: none; }
   .cf-plot { height: 160px; }
+  .cf-metrics { grid-template-columns: 1fr; }
 }

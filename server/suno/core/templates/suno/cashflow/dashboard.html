@@ -11,13 +11,13 @@
   </div>
   <p class="cl-note">Pagos esperados según Días de pago ({{ flow.payment_days }} día{{ flow.payment_days|pluralize }}). SUNO no registra pagos.</p>
   {% for notice in flow.notices %}<p class="cl-warn">{{ notice }}</p>{% endfor %}
-  <div class="cl-metrics">
+  <div class="cl-metrics cf-metrics">
     <article>
       <span>Pagos de los próximos 3 meses</span>
       <strong>{{ flow.indicators.next_total|money }}</strong>
       <ul class="cf-detail">{% for text, total in next_months %}<li>{{ text }}: {{ total|money }}</li>{% endfor %}<li>Resto de este mes: {{ flow.indicators.rest_of_month|money }}</li></ul>
     </article>
-    <article><span>Por pagar estimado</span><strong>{{ flow.indicators.payable|money }}</strong><small class="cl-note">Lo causado y las actas con pago después de hoy.</small></article>
+    <article><span>Por pagar estimado</span><strong>{{ flow.indicators.payable|money }}</strong><small class="cl-note">Lo causado, las actas y las compras a bodega con pago después de hoy.</small></article>
     <article><span>Mes pico</span>{% if peak_label %}<strong>{{ flow.indicators.peak_total|money }}</strong><small>{{ peak_label }}</small>{% else %}<strong>—</strong>{% endif %}</article>
     <article>
       <span>Retenciones por devolver</span><strong>{{ flow.indicators.retention_pending|money }}</strong><small>{{ flow.indicators.retention_contracts }} contrato{{ flow.indicators.retention_contracts|pluralize }}</small>
