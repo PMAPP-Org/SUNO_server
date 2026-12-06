@@ -14,7 +14,6 @@ from django.db import models
 
 from .base import OrgScopedModel, Platform, Role
 
-
 #: Costos, pieza 7b (⚑D5): tope de "Días de pago".
 MAX_PAYMENT_DAYS = 180
 

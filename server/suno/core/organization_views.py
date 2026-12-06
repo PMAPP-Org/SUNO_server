@@ -23,9 +23,7 @@ from suno.core.scoping import get_organization
 
 
 class PaymentDaysForm(forms.Form):
-    payment_days = forms.IntegerField(
-        label="Días de pago", min_value=0, max_value=MAX_PAYMENT_DAYS
-    )
+    payment_days = forms.IntegerField(label="Días de pago", min_value=0, max_value=MAX_PAYMENT_DAYS)
 
 
 def _ctx(request: HttpRequest) -> RequestContext:

@@ -783,7 +783,7 @@ class OrganizationSettingsPolicyTests(SimpleTestCase):
                 org_id=ORG,
                 roles=frozenset({Role.SUPERVISOR}),
                 section_access=(
-                    SectionAccess(section=section, role=role, scope=AccessScope.ORGANIZATION),
+                    SectionAccess(section=section, role=role, scope=str(AccessScope.ORGANIZATION)),
                 ),
             )
 
