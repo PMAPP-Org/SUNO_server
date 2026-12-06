@@ -15,6 +15,10 @@ from django.db import models
 from .base import OrgScopedModel, Platform, Role
 
 
+#: Costos, pieza 7b (⚑D5): tope de "Días de pago".
+MAX_PAYMENT_DAYS = 180
+
+
 class Organization(models.Model):
     """Tenant. En el MVP existe **una** sola fila (ADR-011, S-09).
 
@@ -27,11 +31,20 @@ class Organization(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=256, verbose_name="nombre")
     created_at = models.DateTimeField(auto_now_add=True)
+    #: Costos, pieza 7b (spec 1): días entre un costo causado y su pago esperado en el flujo de
+    #: caja de cada obra. Uno solo por organización; nómina y tareo se pagan el mismo día.
+    payment_days = models.PositiveSmallIntegerField(default=30, verbose_name="días de pago")
 
     class Meta:
         db_table = "organization"
         verbose_name = "organización"
         verbose_name_plural = "organizaciones"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(payment_days__lte=MAX_PAYMENT_DAYS),
+                name="organization_payment_days_max",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name

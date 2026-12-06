@@ -39,6 +39,7 @@ __all__ = [
     "blob_registry",
     "get_app_user",
     "get_organization",
+    "lock_organization",
     "scoped_qs",
 ]
 
@@ -99,6 +100,14 @@ def get_organization(ctx: RequestContext) -> Organization:
     `BootstrapResponse.organization`).
     """
     return Organization._default_manager.get(pk=ctx.org_id)
+
+
+def lock_organization(ctx: RequestContext) -> Organization:
+    """La fila `Organization` del contexto, bloqueada (`SELECT … FOR UPDATE`) hasta el fin de la
+    transacción. Misma excepción documentada que `get_organization` (lee la única fila que el
+    contexto nombra por su clave primaria). Costos, pieza 7b (⚑D4): cambiar "Días de pago" con
+    el valor anterior exacto en la auditoría. Fuera de `transaction.atomic`, Django la rechaza."""
+    return Organization._default_manager.select_for_update().get(pk=ctx.org_id)
 
 
 def blob_registry() -> QuerySet[Blob]:
