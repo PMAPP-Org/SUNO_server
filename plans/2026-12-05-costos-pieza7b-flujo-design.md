@@ -161,3 +161,30 @@ cierre. La foto sigue siendo inmutable.
 - Descontar del costo por ejecutar el inventario que ya está en bodega: el ETC incluye el consumo
   futuro de materiales ya comprados (y pagados), que el flujo cuenta otra vez.
 - Vista de la organización.
+
+## Decisiones del plan
+
+Tal como quedaron al implementar (plan `2026-12-05-costos-pieza7b-flujo-plan.md`; aprobadas por el
+usuario el 2026-12-06, con el cambio de ⚑D12).
+
+- **D1** Paquete `suno/cashflow/` sin `apps.py`: `calc.py` y `chart.py` puros, `loader.py`, `export.py`, `views.py`, `urls.py`; plantillas en `core/templates/suno/cashflow/`.
+- **D2** Página nueva "Organización" (`plataforma/organizacion/`, `organization:settings`) con enlace en la barra lateral; un solo campo.
+- **D3** `can_manage_organization` = Usuarios y accesos con `manage_access` (propietario y administración por `LEGACY_GRANTS`); la matriz no cambia.
+- **D4** `lock_organization` en `core/scoping.py`; sin cambio no se escribe ni se audita; en el Admin el campo es de solo lectura.
+- **D5** Migración `0034_organization_payment_days`, default 30, `CHECK payment_days <= 180`; se permite 0.
+- **D6** `TaskWindow.current_start/current_finish`; el valor planeado restante sale de un segundo `compute` con las fechas actuales y sin costos (periodos no medidos, incluido "tras el corte").
+- **D7** Un `PeriodRangeError` del segundo `compute` cuenta como sin cronograma; el del primero muestra el mensaje del Control.
+- **D8** Un acta de destajo se paga por su neto a `+D`; "mismo día" es solo nómina y tareo sin acta.
+- **D9** Actas desde `ContractCertificate` (aprobadas y anuladas) con su fecha en el libro (o `period_end`) y su reversa (o `voided_at` local); cuenta la liquidación sin cantidades.
+- **D10** Con corte en el pasado todo se filtra al corte (libro, actas, compras a bodega, contratos); las fechas actuales del cronograma son las de hoy.
+- **D11** ETC = EAC − AC directo; la administración futura no se proyecta (known-issue).
+- **D12** (cambiada por el usuario el 2026-12-06) La bodega se paga al comprar: compras a bodega aprobadas a `purchased_on + D`, la anulada resta en su fecha de anulación `+ D`; cortes de consumo y ajustes de inventario sin pago; las compras directas por el libro. Known-issue: el ETC no descuenta el inventario en bodega.
+- **D13** Reparto proporcional al valor planeado restante desde el mes en curso, a centavos, residuo en el último mes; sin cronograma, el monto (> 0) al mes siguiente sin `D`.
+- **D14** "Resto de este mes" = pagos del mes en curso con fecha > hoy + ETC del mes en curso; "Por pagar" = causados, actas y compras a bodega con fecha > hoy; mes pico solo meses futuros con total > 0, empate → el primero.
+- **D15** Desviación = Σ de los tres meses siguientes al último cerrado: hoy − foto; % con `share_of`.
+- **D16** Clave `cashflow` dentro de `data` (en la huella), `CALC_VERSION = "7b.1"`, con el mismo `ControlInput` del cierre.
+- **D17** URLs `…/proyectos/<id>/flujo/` y `…/flujo/flujo.xlsx`; CSS `cf-*` en `projects.css` (`?v=20261205-cashflow-v1`).
+- **D18** Ver con `can_read_costs`, exportar con `can_export_costs`; pestaña después de "Cierres".
+- **D19** Gráfica SVG sin JS: barras del total, línea del acumulado con su eje, marca del mes en curso; negativo en el piso.
+- **D20** Excel "Flujo" e "Indicadores", `flujo-<código u obra>-AAAA-MM-DD.xlsx`; auditoría `cashflow.exported` y `org.payment_days_changed`.
+- **D21** Página de 5000 ítems y 24 meses < 1 s (2 s en CI): medido 0,80 s; la foto del cierre con la clave nueva 0,54 s.
