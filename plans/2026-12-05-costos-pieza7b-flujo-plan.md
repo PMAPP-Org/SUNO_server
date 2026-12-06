@@ -31,7 +31,7 @@ La spec fija qué se hace; estas decisiones fijan cómo, donde la spec no lo dic
 | D9 | Fuente de las actas | Tabla `ContractCertificate` (aprobadas y anuladas) con dos anotaciones sobre `cost_entries`: fecha = la de sus movimientos originales (`Min(incurred_on)`; respeta la fecha corrida por la guardia de la 7a) o, sin movimientos, `period_end`; reversa = la fecha de sus movimientos de reverso o, sin ellos, `voided_at` local. Así una liquidación sin cantidades (neto = devolución de retención) también cuenta. Los saldos de 2.2 suman las actas vigentes al corte. | Derivar todo de los movimientos del libro (pierde la liquidación sin cantidades). |
 | D10 | Corte en el pasado (foto del cierre) | Todo se filtra al corte: libro por `incurred_on`, actas por su fecha de libro y de anulación, contratos por `approved_at` local. Las fechas "actuales" del cronograma son las de hoy (no hay historia de fechas). | — |
 | D11 | AC del ETC | ETC = EAC − **AC directo**, como el EAC de la 7a. Los indirectos (administración) aprobados se pagan como causados, pero su futuro no se proyecta. Issue `known-issue`. | Proyectar la administración con su razón del AIU. |
-| D12 | "Todo lo demás" de 2.1, literal | Cortes de consumo y ajustes de inventario se pagan en su fecha `+D`, aunque el dinero salió con la compra a bodega (que no está en el libro). Issue `known-issue`. | Excluir cortes y ajustes y pagar las compras a bodega (lee `MaterialPurchase`). |
+| D12 | Materiales de bodega (**cambiada por el usuario el 2026-12-06**) | Se pagan al comprar: `cashflow.loader` lee `MaterialPurchase` de la obra con `kind=warehouse` en estado aprobado o anulado; cada una paga su `total` en `purchased_on + D` y, si se anuló, resta el total en la fecha local de `voided_at` `+ D` (como una reversa). Los movimientos del libro con `consumption_cut` o `inventory_adjustment` (y sus reversas) no generan pago. Las compras directas siguen como cualquier movimiento del libro (una sola vez). Cuadre: Σ pagos = EAC − consumos de bodega + compras a bodega. Issue `known-issue`: el ETC no descuenta el inventario en bodega. | (La recomendación original: pagar cortes y ajustes en su fecha `+D`, sin leer las compras a bodega.) |
 | D13 | Reparto del ETC | Proporcional al PV restante de cada mes desde el mes en curso, a centavos; el último mes lleva el residuo. El aviso "sin cronograma" sale solo si hay algo por repartir (> 0); ese monto va al mes siguiente al actual sin sumar `D` (texto literal de la spec). | Sumar `D` también en ese caso. |
 | D14 | Bordes de los indicadores | (1) "Resto de este mes" = pagos del mes en curso con fecha > hoy más la parte del ETC que cae en el mes en curso. (2) "Por pagar" = causados y actas con fecha > hoy (sin anticipos, retenciones ni ETC). (3) Mes pico: meses posteriores al mes en curso con total > 0; empate → el primero; sin ninguno → "—". (4) Contratos: los que tienen saldo distinto de cero en cada concepto. | Contar el mes en curso en el mes pico. |
 | D15 | Desviación (indicador 5) | Suma de los totales de los tres meses L+1..L+3 (L = último mes cerrado) en la foto vigente de L contra los mismos meses de hoy; valor = hoy − foto; % = valor ÷ foto con `control.indices.share_of` (un decimal; vacío si la foto da ≤ 0). | Desviación mes a mes. |
@@ -1421,9 +1421,79 @@ class CashflowLoaderTests(TestCase):
         result = self.load(today=date(2026, 3, 31))
         self.assertEqual(sum((row.caused for row in result.rows), D(0)), D("600000.00"))
 
+    def purchase(self, total: str, day: date, *, kind: str = "warehouse", number: int = 1,
+                 status: str = "approved", voided_on: date | None = None) -> MaterialPurchase:
+        """Una compra de materiales escrita en la BD (sin líneas): solo cuentan su tipo, estado,
+        fecha, total y anulación (⚑D12)."""
+        world = self.cw.world
+        voided = datetime(voided_on.year, voided_on.month, voided_on.day, 15, tzinfo=UTC) \
+            if voided_on else None
+        return MaterialPurchase.objects.create(
+            org=world.org, project=self.cw.project, number=number, kind=kind,
+            warehouse=self.warehouse() if kind == "warehouse" else None,
+            supplier="Ferretería", document_type="invoice", purchased_on=day,
+            total=D(total), status=status, created_by=world.admin, updated_by=world.admin,
+            decided_by=world.supervisor, decided_at=datetime(2026, 3, 2, 15, tzinfo=UTC),
+            voided_by=world.admin if voided else None, voided_at=voided,
+            void_note="Anulada en la prueba" if voided else "",
+        )  # fmt: skip
+
+    def warehouse(self) -> Warehouse:
+        found = Warehouse.objects.filter(project=self.cw.project).first()
+        return found or make_warehouse(self.cw.world, "Almacén")
+
+    def test_warehouse_purchases_are_paid_when_bought(self) -> None:
+        """⚑D12 (decisión del usuario del 2026-12-06): la compra a bodega en su fecha + D; la
+        anulada resta en su fecha de anulación + D; borradores y rechazadas no cuentan."""
+        self.purchase("300000.00", date(2026, 4, 20))  # 20/05
+        self.purchase("80000.00", date(2026, 4, 2), number=2,
+                      status="voided", voided_on=date(2026, 5, 4))  # +02/05, −03/06  # fmt: skip
+        self.purchase("999.00", date(2026, 4, 2), number=3, status="draft")
+        self.purchase("999.00", date(2026, 4, 2), number=4, status="rejected")
+        result = self.load()
+        self.assertEqual(month_of(result, MAY).caused, D("380000.00"))
+        self.assertEqual(month_of(result, JUNE).caused, D("-80000.00"))
+        self.assertEqual(result.indicators.payable, D("220000.00"))  # 300.000 − 80.000
+
+    def test_consumption_cuts_and_inventory_adjustments_are_not_paid(self) -> None:
+        """⚑D12: el material sale de la bodega, ya pagada; tampoco sus reversas."""
+        world = self.cw.world
+        cut = ConsumptionCut.objects.create(
+            org=world.org, project=self.cw.project, number=1, period_start=date(2026, 4, 1),
+            period_end=date(2026, 4, 30), created_by=world.admin, updated_by=world.admin,
+        )  # fmt: skip
+        adjustment = InventoryAdjustment.objects.create(
+            org=world.org, project=self.cw.project, number=1, warehouse=self.warehouse(),
+            counted_on=date(2026, 4, 30), created_by=world.admin, updated_by=world.admin,
+        )  # fmt: skip
+        consumed = self.cw.cost("250000.00", date(2026, 4, 30), kind=CostKind.MATERIALS)
+        CostEntry.objects.filter(pk=consumed.pk).update(consumption_cut=cut)
+        undone = self.cw.cost("-250000.00", date(2026, 5, 5), kind=CostKind.MATERIALS,
+                              reverses=consumed)  # fmt: skip
+        CostEntry.objects.filter(pk=undone.pk).update(consumption_cut=cut)
+        shortage = self.cw.cost("40000.00", date(2026, 4, 30), kind=CostKind.MATERIALS)
+        CostEntry.objects.filter(pk=shortage.pk).update(inventory_adjustment=adjustment)
+        result = self.load()
+        self.assertEqual(sum((row.caused for row in result.rows), D(0)), D("600000.00"))
+
+    def test_a_direct_purchase_is_paid_once_through_the_ledger(self) -> None:
+        found = self.purchase("120000.00", date(2026, 4, 20), kind="direct")
+        posted = self.cw.cost("120000.00", date(2026, 4, 20), kind=CostKind.MATERIALS)
+        CostEntry.objects.filter(pk=posted.pk).update(material_purchase=found)
+        self.assertEqual(month_of(self.load(), MAY).caused, D("120000.00"))
+
+    def test_a_cut_in_the_past_ignores_later_purchases_and_voidings(self) -> None:
+        """⚑D10 con ⚑D12: al 31/03, la compra de marzo cuenta y su anulación de abril no."""
+        self.purchase("80000.00", date(2026, 3, 20), status="voided", voided_on=date(2026, 4, 4))
+        self.purchase("50000.00", date(2026, 4, 2), number=2)
+        result = self.load(today=date(2026, 3, 31))
+        self.assertEqual(month_of(result, APRIL).caused, D("680000.00"))  # 600.000 + 80.000
+        self.assertNotIn(MAY, {row.month for row in result.rows})
+
     def test_a_finished_project_pays_its_estimate(self) -> None:
         """Spec 4, cuadre: EV = BAC, sin retenciones de impuestos y con el anticipo amortizado,
-        Σ de todos los pagos (también la retención por devolver) = EAC = AC directo."""
+        Σ de todos los pagos (también la retención por devolver) = EAC − consumos de bodega +
+        compras a bodega, con EAC = AC directo; la diferencia es el inventario (⚑D12)."""
         world = self.cw.world
         world.approve(quantity_record(world, 5, quantity_row(self.cw.concrete, "6"), hours=24))
         self.cw.cost("100000.00", date(2026, 3, 20), kind=CostKind.PAYROLL)
@@ -1432,10 +1502,20 @@ class CashflowLoaderTests(TestCase):
         net = D("4000000.00") - advance - D("200000.00")
         self.certificate(contract, "4000000.00", str(net),
                          amortization=str(advance), retention="200000.00")  # fmt: skip
+        self.purchase("500000.00", date(2026, 3, 5))  # a bodega: 500.000
+        cut = ConsumptionCut.objects.create(
+            org=world.org, project=self.cw.project, number=1, period_start=date(2026, 3, 1),
+            period_end=date(2026, 3, 31), created_by=world.admin, updated_by=world.admin,
+        )  # fmt: skip
+        consumed = self.cw.cost("300000.00", date(2026, 3, 31), kind=CostKind.MATERIALS)
+        CostEntry.objects.filter(pk=consumed.pk).update(consumption_cut=cut)  # consumo: 300.000
         result = self.load()
         self.assertEqual(result.etc, D("0.00"))
-        self.assertEqual(sum((row.total for row in result.rows), D(0)), D("4700000.00"))
+        # EAC = 600.000 + 100.000 + 4.000.000 + 300.000 = 5.000.000; − 300.000 + 500.000.
+        self.assertEqual(sum((row.total for row in result.rows), D(0)), D("5200000.00"))
 ```
+
+(Imports adicionales de esta prueba por ⚑D12: `ConsumptionCut`, `InventoryAdjustment`, `MaterialPurchase` y `Warehouse` de `suno.core.models`; `make_warehouse` de `suno.materials.tests.factories`. Los campos obligatorios de `InventoryAdjustment` se ajustan a su modelo.)
 
 `make_contract` y `make_certificate` reciben un `ContractWorld`; `ClosingWorld` tiene los mismos atributos que usan (`world`, `budget`), por eso los `# type: ignore[arg-type]`. `approved_at` se fija a mano porque la fábrica pone `timezone.now()` (la fecha real, posterior al `TODAY` de las pruebas).
 
@@ -1469,8 +1549,9 @@ En `server/suno/control/loader.py`, al construir `TaskWindow` (después de `orde
 
 Reutiliza el control: `load_control_input` con costos (BAC, EV, AC directo y los costos
 automáticos) y un segundo `compute` con las fechas actuales para el valor planeado restante
-(⚑D6). Del libro, una consulta agregada por día y tipo (sin las actas); de las actas, una con
-sus fechas en el libro (⚑D9); de los contratos, una. Todo hasta `today`, que en la foto del
+(⚑D6). Del libro, una consulta agregada por día y tipo (sin las actas, los cortes de consumo
+ni los ajustes de inventario); de las actas, una con sus fechas en el libro (⚑D9); de las
+compras a bodega, una (⚑D12); de los contratos, una. Todo hasta `today`, que en la foto del
 cierre es el último día del mes (⚑D10).
 """
 
@@ -1500,9 +1581,12 @@ from suno.core.models import (
     CostEntry,
     CostKind,
     CostStatus,
+    MaterialPurchase,
+    MaterialStatus,
     PeriodSnapshot,
     PeriodStatus,
     Project,
+    PurchaseKind,
 )
 from suno.core.scoping import get_organization, scoped_qs
 
@@ -1540,7 +1624,8 @@ def remaining_pv(data: ControlInput) -> list[tuple[date, Decimal]]:
 
 
 def _ledger(ctx: RequestContext, project: Project, today: date) -> list[Caused]:
-    """Movimientos aprobados sin acta (incluidas las reversas, con su signo)."""
+    """Movimientos aprobados sin acta (incluidas las reversas, con su signo). Sin los de cortes
+    de consumo ni ajustes de inventario: la bodega se paga al comprar (⚑D12)."""
     return [
         Caused(day, total, same_day=kind in SAME_DAY_KINDS)
         for day, kind, total in scoped_qs(ctx, CostEntry)
@@ -1548,6 +1633,8 @@ def _ledger(ctx: RequestContext, project: Project, today: date) -> list[Caused]:
             project=project,
             status=CostStatus.APPROVED,
             certificate__isnull=True,
+            consumption_cut__isnull=True,
+            inventory_adjustment__isnull=True,
             incurred_on__lte=today,
         )
         .order_by()
@@ -1605,6 +1692,32 @@ def _certificates(
     return caused, balances
 
 
+def _warehouse_purchases(ctx: RequestContext, project: Project, today: date) -> list[Caused]:
+    """Compras a bodega aprobadas o anuladas (⚑D12, decisión del usuario del 2026-12-06): el
+    total en la fecha de la compra y, si se anuló, el mismo total con signo menos en la fecha
+    de anulación. Ambas a `+D` (`Caused` sin `same_day`)."""
+    caused: list[Caused] = []
+    for purchased_on, total, status, voided_at in (
+        scoped_qs(ctx, MaterialPurchase)
+        .filter(
+            project=project,
+            kind=str(PurchaseKind.WAREHOUSE),
+            status__in=[str(MaterialStatus.APPROVED), str(MaterialStatus.VOIDED)],
+            purchased_on__lte=today,
+        )
+        .order_by()
+        .values_list("purchased_on", "total", "status", "voided_at")
+    ):
+        if not total:
+            continue
+        caused.append(Caused(purchased_on, total))
+        if status == str(MaterialStatus.VOIDED) and voided_at is not None:
+            undone = timezone.localtime(voided_at).date()
+            if undone <= today:
+                caused.append(Caused(undone, -total))
+    return caused
+
+
 def _contracts(
     ctx: RequestContext, project: Project, today: date, balances: dict[UUID, list[Decimal]]
 ) -> list[ContractTerms]:
@@ -1653,7 +1766,12 @@ def load_cashflow(
         CashflowInput(
             today=today,
             payment_days=get_organization(ctx).payment_days,
-            caused=[*_ledger(ctx, project, today), *certificates, *automatic],
+            caused=[
+                *_ledger(ctx, project, today),
+                *certificates,
+                *_warehouse_purchases(ctx, project, today),
+                *automatic,
+            ],
             contracts=_contracts(ctx, project, today, balances),
             bac=cost.bac if cost is not None else ZERO,
             ev=cost.ev if cost is not None else ZERO,
@@ -2634,7 +2752,8 @@ Criterios: nada se sale del ancho a 390 px (la tabla se desplaza dentro de `pj-s
 `docs/adr/0043-flujo-de-caja-proyectado.md`, con el formato de los ADR vecinos (Estado, Contexto, Decisión, Consecuencias, Alternativas, Fuentes):
 
 - **Decisión:** flujo de pagos **esperados** por obra (SUNO no registra pagos), solo egresos; un solo "Días de pago" por organización; lo causado `+D` (nómina y tareo el mismo día, actas por su neto), anticipo al aprobar el contrato, retención por devolver al fin del contrato `+D`; costo futuro = ETC (EAC por CPI − AC directo) menos el anticipo por amortizar, repartido con el PV restante de las fechas **actuales** del cronograma; la proyección se guarda en la foto del cierre (`CALC_VERSION 7b.1`) y la desviación se mide contra ella.
-- **Consecuencias:** se calcula al abrir (como el Control, dos `compute` por página); `TaskWindow` lleva las fechas actuales; la foto del cierre crece con la serie del flujo; las limitaciones de la spec §5 y las de ⚑D11 y ⚑D12 quedan como issues.
+- **Decisión (materiales, ⚑D12 del 2026-12-06):** la bodega se paga al comprar: las compras a bodega aprobadas pagan su total a `+D` (la anulada resta en su fecha de anulación `+D`) y los cortes de consumo y ajustes de inventario no generan pago; el cuadre es Σ pagos = EAC − consumos de bodega + compras a bodega.
+- **Consecuencias:** se calcula al abrir (como el Control, dos `compute` por página); `TaskWindow` lleva las fechas actuales; la foto del cierre crece con la serie del flujo; las limitaciones de la spec §5 y la de ⚑D11 quedan como issues, y por ⚑D12 la de que el ETC no descuenta el inventario en bodega.
 - **Alternativas descartadas:** registrar o importar pagos; días por tipo, tercero o contrato; proyectar con la línea base; flujo neto con ingresos; tabla propia para la proyección.
 - **Fuentes:** la spec (`plans/2026-12-05-costos-pieza7b-flujo-design.md`), ADR-0042 (cierre y EAC) y la definición de ETC de la guía de EVM de PMI (Practice Standard for Earned Value Management), con el enlace a la página oficial consultada al escribir el ADR.
 
@@ -2658,10 +2777,10 @@ gh issue create --label known-issue --title "Flujo de caja: un solo 'Días de pa
 gh issue create --label known-issue --title "Flujo de caja: el costo por ejecutar no descuenta retención ni amortización de cada contrato" --body "..."
 gh issue create --label known-issue --title "Flujo de caja: sin vista de la organización" --body "..."
 gh issue create --label known-issue --title "Flujo de caja: la administración (indirectos) futura no se proyecta" --body "..."
-gh issue create --label known-issue --title "Flujo de caja: cortes y ajustes se pagan en su fecha, no en la de la compra a bodega" --body "..."
+gh issue create --label known-issue --title "Flujo de caja: el costo por ejecutar no descuenta el inventario en bodega" --body "..."
 ```
 
-Las dos últimas solo si ⚑D11 y ⚑D12 quedan como están. Buscar el issue de la 7a "Cierre: sin flujo de caja proyectado (pieza 7b)" (`gh issue list --label known-issue --search "flujo de caja"`) y dejarle un comentario de que lo resuelve esta rama (se cierra al integrar la PR). Anotar los números en la bitácora.
+La penúltima solo si ⚑D11 queda como está. La última sale de ⚑D12 tal como la cambió el usuario el 2026-12-06 (la bodega se paga al comprar): el ETC incluye el consumo futuro de materiales ya comprados y pagados. **Cambio del 2026-12-06:** los issues no se crean con `gh`: se redactan en un archivo y los crea el usuario. Buscar el issue de la 7a "Cierre: sin flujo de caja proyectado (pieza 7b)" (`gh issue list --label known-issue --search "flujo de caja"`) y dejarle un comentario de que lo resuelve esta rama (se cierra al integrar la PR). Anotar los números en la bitácora.
 
 - [ ] **Step 6: Bitácora y anexo de decisiones**
 

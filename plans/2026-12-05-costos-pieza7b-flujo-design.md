@@ -29,6 +29,7 @@ Aprobadas por el usuario el 2026-12-05.
 | 5 | Costo futuro | ETC = EAC − AC, repartido con la forma del cronograma restante, más los días de pago. |
 | 6 | Comparación | Contra la proyección guardada en la foto del último cierre (7a). |
 | 7 | Salida | Cinco indicadores, una gráfica y una tabla mensual, en una pestaña de la obra. Excel. Sin vista de la organización. |
+| 8 | Materiales de bodega | Se pagan **al comprar**: la compra a bodega aprobada genera el pago; los cortes de consumo y los ajustes de inventario no. Decisión del usuario del 2026-12-06 (cambia ⚑D12 del plan). |
 
 ## 1. Modelo de datos
 
@@ -55,11 +56,23 @@ pago esperado:
 - movimiento de un acta (`certificate` no nulo): el **neto** del acta (no el bruto) en `incurred_on + D`.
   El acta se cuenta una sola vez aunque tenga varios movimientos; su reversa (anulación del acta) resta
   el mismo neto en la fecha de la reversa `+ D`;
-- todo lo demás: `incurred_on + D`.
+- movimiento de un corte de consumos (`consumption_cut` no nulo) o de un ajuste de inventario
+  (`inventory_adjustment` no nulo), y sus reversas: **ningún pago**. El material sale de la bodega,
+  que ya se pagó al comprarlo;
+- todo lo demás: `incurred_on + D`. Las compras directas (`material_purchase` no nulo) publican sus
+  movimientos en el libro y entran aquí, una sola vez.
+
+**Compras a bodega** (decisión del usuario del 2026-12-06): cada compra de materiales a bodega
+(`MaterialPurchase` de la obra con `kind = warehouse`) aprobada genera el pago de su `total` en
+`purchased_on + D`. Una compra anulada después de aprobada resta el mismo total en su fecha de
+anulación (`voided_at`, en hora local) `+ D`, como la reversa de un movimiento. Las compras en
+borrador o rechazadas no cuentan. Con corte en el pasado, la compra cuenta si `purchased_on` ≤ corte
+y la anulación si su fecha ≤ corte.
 
 Los costos automáticos que el Control suma al AC (uso de equipos propios y transporte) se cuentan como
 pagados en la fecha del uso o del viaje, sin días. Así el total pagado al terminar la obra cuadra con
-el EAC (limitación conocida: un equipo propio no es una salida de caja).
+el EAC menos los consumos de bodega más las compras a bodega; la diferencia es el inventario que
+queda en bodega (limitación conocida: un equipo propio no es una salida de caja).
 
 ### 2.2 Contratos
 
@@ -98,7 +111,7 @@ hoy. Los pagos con fecha anterior o igual a hoy se dan por hechos.
 | # | Indicador | Definición |
 |---|---|---|
 | 1 | Pagos de los próximos 3 meses | Σ del total de los meses M+1, M+2 y M+3 (M = mes en curso; los pagos que faltan del mes en curso van aparte como "resto de este mes"). Con el detalle por mes. |
-| 2 | Por pagar estimado | Pagos de lo causado y de actas con fecha posterior a hoy: deuda corriente de la obra. |
+| 2 | Por pagar estimado | Pagos de lo causado, de actas y de compras a bodega con fecha posterior a hoy: deuda corriente de la obra. |
 | 3 | Mes pico | Mes futuro con el mayor total y su valor. |
 | 4 | Retenciones por devolver / anticipos por amortizar | Los dos saldos de 2.2, con el número de contratos. |
 | 5 | Desviación frente al último cierre | Para los 3 meses siguientes al último mes cerrado: lo que proyectaba la foto vigente de ese cierre contra lo que da hoy para esos mismos meses, en valor y en %. Vacío si no hay cierre o la foto no trae flujo. |
@@ -128,9 +141,10 @@ cierre. La foto sigue siendo inmutable.
 - Cálculo puro (`cashflow`) con casos fijos: nómina el mismo día; factura a `+D`; acta por su neto y
   una sola vez; anulación de acta; reversa de un costo; anticipo; retención por devolver y su
   desaparición al liquidar; ETC con cronograma, sin cronograma, terminado y sin EV; ETC negativo → 0;
-  anticipo mayor que el ETC → piso 0; costos automáticos.
-- Cuadre: en una obra terminada (EV = BAC), Σ de todos los pagos = EAC (salvo retenciones por
-  devolver).
+  anticipo mayor que el ETC → piso 0; costos automáticos; compra a bodega a `+D` y su anulación;
+  cortes de consumo y ajustes de inventario sin pago; compra directa una sola vez.
+- Cuadre: en una obra terminada (EV = BAC), Σ de todos los pagos = EAC − consumos de bodega (cortes
+  y ajustes) + compras a bodega (salvo retenciones por devolver); la diferencia es el inventario.
 - Indicadores: bordes del mes en curso y del día de hoy; mes pico con empates (el primero).
 - Foto: la clave `cashflow` se guarda al cerrar, la desviación compara los mismos meses, y una foto
   sin clave deja el indicador vacío.
@@ -144,4 +158,6 @@ cierre. La foto sigue siendo inmutable.
 - Días de pago por tipo de costo, tercero o contrato.
 - Retención y amortización sobre lo que falta ejecutar de cada contrato (el ETC se reparte sin
   descontarlas).
+- Descontar del costo por ejecutar el inventario que ya está en bodega: el ETC incluye el consumo
+  futuro de materiales ya comprados (y pagados), que el flujo cuenta otra vez.
 - Vista de la organización.
