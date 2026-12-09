@@ -4,6 +4,29 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.23.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.22.0...v0.23.0) (2026-12-09)
+
+
+### Agregado
+
+* **costos:** pieza 7b — flujo de caja proyectado por obra ([#159](https://github.com/PMAPP-Org/SUNO_server/issues/159)) ([d117f88](https://github.com/PMAPP-Org/SUNO_server/commit/d117f88474d4811711a2adb4b35e94208862e64a))
+
+
+### Corregido
+
+* **ci:** filelock sin vulnerabilidades y prueba de combustible independiente de la fecha ([#156](https://github.com/PMAPP-Org/SUNO_server/issues/156)) ([6d1f2f9](https://github.com/PMAPP-Org/SUNO_server/commit/6d1f2f9937c510bf88f044ce4e3c5c6de7eb0149))
+
+
+### Dependencias y build
+
+* **deps:** bump grafana/grafana from 13.3.1 to 13.3.2 in /infra ([#141](https://github.com/PMAPP-Org/SUNO_server/issues/141)) ([03421a8](https://github.com/PMAPP-Org/SUNO_server/commit/03421a8954d5a197eddbe3c6e2aa24ec6b0280df))
+* **deps:** bump postgres from `ca0bd48` to `ce81150` in /infra/backup ([#139](https://github.com/PMAPP-Org/SUNO_server/issues/139)) ([f10be6d](https://github.com/PMAPP-Org/SUNO_server/commit/f10be6d1bb4f31924ecb6d03cf4c453a074d1d70))
+* **deps:** bump postgres from 16 to 16 in /infra ([#143](https://github.com/PMAPP-Org/SUNO_server/issues/143)) ([9c86c5d](https://github.com/PMAPP-Org/SUNO_server/commit/9c86c5d58cb86459698f923083f2de5f401fbd9d))
+* **deps:** bump prom/alertmanager from v0.35.0 to v0.35.1 in /infra ([#142](https://github.com/PMAPP-Org/SUNO_server/issues/142)) ([881f3e5](https://github.com/PMAPP-Org/SUNO_server/commit/881f3e52ef2d8234433e5195c6c23ed0f8912bb3))
+* **deps:** bump python from `935c3c5` to `44cf179` in /server ([#140](https://github.com/PMAPP-Org/SUNO_server/issues/140)) ([7e59c46](https://github.com/PMAPP-Org/SUNO_server/commit/7e59c46fe9f60bfdf0db7101aa4ca6815e473520))
+* **deps:** bump the actions group with 4 updates ([#144](https://github.com/PMAPP-Org/SUNO_server/issues/144)) ([a5beb6d](https://github.com/PMAPP-Org/SUNO_server/commit/a5beb6de01d390adb54ab8bfab2cdd70a464135c))
+* **deps:** bump the python group in /server with 6 updates ([#145](https://github.com/PMAPP-Org/SUNO_server/issues/145)) ([644a1ce](https://github.com/PMAPP-Org/SUNO_server/commit/644a1ce35c19a4f1988f54f80cec6684904b721d))
+
 ## [0.22.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.21.3...v0.22.0) (2026-12-05)
 
 
