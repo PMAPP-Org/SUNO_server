@@ -15,11 +15,11 @@
 
 **Verificación real**: suite completa en Docker **2729 passed** (+2811 subtests), **sin fallas**, 15:30 min (línea base al empezar: 2689 de las pruebas existentes, sin fallas). `ruff check`, `mypy` (585 archivos), `makemigrations --check` y `bandit -r suno config -x '*/tests/*,*/migrations/*'` (0 hallazgos) limpios; `ruff format --check` solo marca `healthcheck.py` (ajeno, ya en la línea base). Migración `0034` hacia atrás (a `0033_closing`) y adelante sin errores. **Carga** (la mejor de 3, Docker local): página «Flujo de caja» de 5000 ítems y 24 meses **0,80 s** (umbral 1 s; 2 s en CI); foto del cierre de 5000 ítems con la clave nueva 0,54 s (umbral 3 s). **Revisión visual** a 1440 y 390 px con Playwright sobre `seed_control_demo` (pestaña sin cierre y con cierres de Jun a Ago-2026, cabecera con la pestaña nueva, Organización con error, guardado y foco): sin desbordes ni etiquetas del eje x encimadas; se corrigieron las tarjetas en dos columnas a 390 px.
 
-**Observación para el usuario** (sin cambio, es la regla literal de la spec 2.3): el ETC de cada mes se mueve a «fin de mes + D». Con D = 30, el fin de enero (31) + 30 cae el 2 de marzo, así que febrero no recibe pagos futuros y marzo recibe dos meses (se ve en la semilla: Feb-2027 en 0). Pasa con todo mes de 31 días seguido de uno corto. Si molesta, la alternativa es mover cada mes `round(D / 30)` meses enteros.
+**Observación para el usuario** (2026-12-06): el ETC de cada mes se movía a «fin de mes + D» y, con D = 30, febrero quedaba en cero y marzo doble. **Resuelta el 2026-12-09** con «pago repartido en el mes» (ver la ronda de correcciones abajo).
 
-**Limitaciones conocidas** (issues `known-issue` redactados para crear a mano): equipos propios como salida de caja; sin ingresos ni flujo neto; sin pagos reales; un solo «Días de pago»; el ETC no descuenta retención ni amortización por contrato; sin vista de la organización; la administración futura no se proyecta (⚑D11); el ETC no descuenta el inventario en bodega (⚑D12). Al integrar la PR se cierra #133 (de la 7a).
+**Limitaciones conocidas** (issues `known-issue` creados por el usuario, #146–#153): (1) #146: equipos propios como salida de caja; (2) #147: sin ingresos ni flujo neto; (3) #148: sin pagos reales; (4) #149: un solo «Días de pago»; (5) #150: el ETC no descuenta retención ni amortización por contrato; (6) #151: sin vista de la organización; (7) #152: la administración futura no se proyecta (⚑D11); (8) #153: el ETC no descuenta el inventario en bodega (⚑D12). Nota para la PR: «Closes #133» (pendiente de la 7a: sin flujo de caja proyectado).
 
-**Lo que sigue**: crear los issues `known-issue`, comentar #133 y abrir la PR.
+**Lo que sigue**: abrir la PR (con «Closes #133»).
 
 ## Módulo de costos — Pieza 7a (cierre mensual por obra y EAC por método), servidor — 2026-12-04
 
