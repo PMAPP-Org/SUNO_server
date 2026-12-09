@@ -274,6 +274,81 @@ class CashflowLoaderTests(TestCase):
         self.assertEqual(month_of(result, APRIL).caused, D("680000.00"))  # 600.000 + 80.000
         self.assertNotIn(MAY, {row.month for row in result.rows})
 
+    def test_a_cut_before_a_certificate_ignores_it_and_its_balances(self) -> None:
+        """I2, ⚑D10: al 30/03 el acta del 31/03 no existe (ni su pago ni su retención)."""
+        contract = self.contract()
+        self.certificate(contract, "1000000.00", "700000.00", retention="50000.00")
+        result = self.load(today=date(2026, 3, 30))
+        self.assertEqual(sum((row.caused for row in result.rows), D(0)), D("600000.00"))
+        self.assertEqual(
+            (result.indicators.retention_pending, result.indicators.retention_contracts),
+            (D("0.00"), 0),
+        )
+        self.assertEqual(result.indicators.advance_contracts, 1)  # aprobado el 02/03
+
+    def test_a_certificate_voided_after_the_cut_still_counts(self) -> None:
+        """I2, ⚑D10: anulada el 05/05; al 30/04 su pago y sus saldos siguen."""
+        contract = self.contract()
+        found = self.certificate(contract, "1000000.00", "700000.00", retention="50000.00")
+        for original in CostEntry.objects.filter(certificate=found):
+            reversal = self.cw.cost(f"-{original.amount}", date(2026, 5, 5), reverses=original)
+            CostEntry.objects.filter(pk=reversal.pk).update(certificate=found)
+        ContractCertificate.objects.filter(pk=found.pk).update(
+            status=CertificateStatus.VOIDED,
+            voided_by=self.cw.world.admin,
+            voided_at=datetime(2026, 5, 5, 15, tzinfo=UTC),
+            void_note="Anulada en la prueba",
+        )
+        result = self.load(today=date(2026, 4, 30))
+        self.assertEqual(month_of(result, APRIL).caused, D("1300000.00"))  # 600.000 + 700.000
+        self.assertNotIn(JUNE, {row.month for row in result.rows if row.caused})
+        self.assertEqual(
+            (result.indicators.retention_pending, result.indicators.retention_contracts),
+            (D("50000.00"), 1),
+        )
+
+    def test_a_contract_approved_after_the_cut_is_ignored(self) -> None:
+        """I2, ⚑D10: aprobado el 10/04; al 31/03 no hay anticipo."""
+        contract = self.contract()
+        Contract.objects.filter(pk=contract.pk).update(
+            approved_at=datetime(2026, 4, 10, 15, tzinfo=UTC)
+        )
+        result = self.load(today=date(2026, 3, 31))
+        self.assertEqual(sum((row.advances for row in result.rows), D(0)), D("0.00"))
+        self.assertEqual(
+            (result.indicators.advance_pending, result.indicators.advance_contracts),
+            (D("0.00"), 0),
+        )
+
+    def test_local_dates_at_the_edge_of_the_day(self) -> None:
+        """I2: 2026-05-01T03:00Z es el 30/04 a las 22:00 en Bogotá. Con corte el 30/04 cuentan
+        la anulación de una compra a bodega, la de un acta sin movimientos (fecha = fin de su
+        periodo) y la aprobación de un contrato."""
+        edge = datetime(2026, 5, 1, 3, tzinfo=UTC)
+        cut = date(2026, 4, 30)
+        self.purchase("80000.00", date(2026, 4, 1), status="voided", voided_on=cut)
+        MaterialPurchase.objects.filter(project=self.cw.project).update(voided_at=edge)
+        contract = self.contract()
+        Contract.objects.filter(pk=contract.pk).update(approved_at=edge)
+        bare = make_certificate(self.cw, contract, end=date(2026, 3, 31),  # type: ignore[arg-type]
+                                totals={"gross": "100000.00", "net": "90000.00"})  # fmt: skip
+        ContractCertificate.objects.filter(pk=bare.pk).update(
+            status=CertificateStatus.VOIDED,
+            voided_by=self.cw.world.admin,
+            voided_at=edge,
+            void_note="Anulada en la prueba",
+        )
+        result = self.load(today=cut)
+        self.assertEqual(month_of(result, APRIL).advances, contract.advance_amount)  # 30/04
+        # Compra: +80.000 el 01/05 y −80.000 el 30/05; acta: +90.000 el 30/04 y −90.000 el 30/05.
+        self.assertEqual(month_of(result, APRIL).caused, D("690000.00"))  # 600.000 + 90.000
+        self.assertEqual(month_of(result, MAY).caused, D("-90000.00"))  # 80.000 − 80.000 − 90.000
+        # Con corte el 29/04 no cuentan ni la aprobación ni las anulaciones (sí la compra y el
+        # acta, de fechas anteriores).
+        earlier = self.load(today=date(2026, 4, 29))
+        self.assertEqual(sum((row.advances for row in earlier.rows), D(0)), D("0.00"))
+        self.assertEqual(sum((row.caused for row in earlier.rows), D(0)), D("770000.00"))
+
     def test_a_finished_project_pays_its_estimate(self) -> None:
         """Spec 4, cuadre: EV = BAC y el anticipo amortizado; Σ de todos los pagos (también la
         retención por devolver) = EAC − consumos de bodega + compras a bodega, con EAC = AC
