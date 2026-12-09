@@ -52,10 +52,11 @@ flowchart TB
         materials["materials<br/>pieza 6c (PR #84)"]
         labor["labor<br/>pieza 6d (tareo)"]
         closing["closing<br/>pieza 7a (cierre mensual, EAC)"]
+        cashflow["cashflow<br/>pieza 7b (flujo de caja)"]
     end
 
     ninja --> authn & sync & attachments & privacy & geo & equip & projects & jobs & serverinfo
-    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & equip & core
+    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & cashflow & equip & core
     adm --> bo
     wk --> jobs
     sync --> forms & projects
@@ -66,11 +67,12 @@ flowchart TB
     contracts --> budgets & costs & control & matrix & attachments & closing
     materials --> costs & budgets & attachments & closing
     labor --> costs & budgets & attachments & materials & closing
-    closing --> control & costs & materials & matrix & projects & budgets & equip & bo
+    closing --> control & costs & materials & matrix & projects & budgets & equip & bo & cashflow
+    cashflow --> control & closing & costs & projects & budgets & equip & bo
     campo & costos --> core
 ```
 
-Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`. `closing` usa los cargadores del control para la foto, `lock_project` de `materials` y el acceso a la obra de `costs`; los caminos que escriben en el libro (`costs`, `contracts`, `materials`, `labor`) lo llaman para la guardia de fechas, y `control` para el rango de EAC y el enlace a la foto oficial.
+Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`. `closing` usa los cargadores del control para la foto, `lock_project` de `materials` y el acceso a la obra de `costs`; los caminos que escriben en el libro (`costs`, `contracts`, `materials`, `labor`) lo llaman para la guardia de fechas, y `control` para el rango de EAC y el enlace a la foto oficial. `cashflow` (7b) reutiliza los cargadores del control, los meses y el EAC de `closing` y el acceso a la obra de `costs`; `closing.services` lo llama al cerrar para guardar el flujo en la foto (a nivel de paquete es un ciclo, no entre módulos: `cashflow` no importa `closing.services`).
 
 ## Núcleo transversal
 
@@ -108,8 +110,9 @@ Se construyó por piezas, cada una con su spec y plan en [`plans/`](../../plans/
 | 6c | `materials` (PR #84, v0.20.0) | Catálogo de materiales de la organización, bodegas por proyecto, compras, salidas, devoluciones, traslados, ajustes por conteo y cortes de consumos; kárdex al promedio ponderado móvil. | `2026-11-15-costos-pieza6c-materiales-design.md` (en la rama de #84) |
 | 6d | `labor` | Registro de trabajadores (datos mínimos), jornal y factor prestacional con vigencia, asignaciones, planillas de tareo con cuadrícula semanal y vista por día, tope de 1,5 jornales entre obras, aprobación con PDF firmado y costo estimado por destino en el libro; importaciones de trabajadores, tareo y nómina; conciliación con la nómina real (sin tocar el libro). | `2026-11-18-costos-pieza6d-tareo-design.md` |
 | 7a | `closing` | Cierre mensual por obra: validaciones (borradores que bloquean, actas que avisan), foto versionada e inmutable del control (obra, capítulos e ítems) con huella y versión del cálculo, reapertura con motivo, guardia de fechas que corre al primer día abierto lo aprobado con fecha de un mes cerrado (`CostEntry.document_date`), cuatro EAC por método como rango, informe de excepciones, gráficas de evolución, Excel de la foto y de la serie, y la vista de la organización con "Cerrar seleccionadas" ([ADR-0042](../adr/0042-cierre-mensual-por-obra.md)). | `2026-11-29-costos-pieza7a-cierre-design.md` |
+| 7b | `cashflow` | Flujo de caja proyectado por obra: pagos esperados de lo causado con "Días de pago" de la organización (nómina y tareo el mismo día, actas por su neto, bodega al comprar), anticipos y retenciones por devolver de los contratos, costo por ejecutar repartido con el valor planeado restante de las fechas actuales; cinco indicadores, gráfica, tabla y Excel; la proyección se guarda en la foto del cierre (`calc_version 7b.1`) y la desviación se mide contra ella; página "Organización" para "Días de pago" ([ADR-0043](../adr/0043-flujo-de-caja-proyectado.md)). | `2026-12-05-costos-pieza7b-flujo-design.md` |
 
-Todas las páginas del módulo usan la sección **Costos** o **Presupuestos** de la matriz de acceso ([ADR-0022](../adr/0022-matriz-de-permisos-por-seccion.md)); el tareo usa la sección **Mano de obra** ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)); el agente de campo recibe 404. Las decisiones que dan forma al módulo están en los ADR 0026–0036, 0039, 0040 y 0042. El modelo de datos está en [`modelo-datos-costos.md`](modelo-datos-costos.md).
+Todas las páginas del módulo usan la sección **Costos** o **Presupuestos** de la matriz de acceso ([ADR-0022](../adr/0022-matriz-de-permisos-por-seccion.md)); el tareo usa la sección **Mano de obra** ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)); el agente de campo recibe 404. Las decisiones que dan forma al módulo están en los ADR 0026–0036, 0039, 0040, 0042 y 0043. El modelo de datos está en [`modelo-datos-costos.md`](modelo-datos-costos.md).
 
 ## Pruebas y guardias de arquitectura
 

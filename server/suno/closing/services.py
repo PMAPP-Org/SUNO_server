@@ -18,6 +18,8 @@ from django.db.models import Max
 from django.http import Http404
 from django.utils import timezone
 
+from suno.cashflow.calc import to_snapshot
+from suno.cashflow.loader import load_cashflow
 from suno.control.earned_value import compute
 from suno.control.loader import load_control_input
 from suno.control.periods import MONTH, PeriodRangeError, range_message
@@ -79,10 +81,10 @@ def close_period(
         # Las versiones vigentes antes que el control (M2): la foto guarda en `budget_versions`
         # las versiones con que se calculó, no unas aplicadas después de cargarlo.
         versions = list(current_versions(ctx, project))
+        cut = month_end(month)
         try:
-            result = compute(
-                load_control_input(ctx, project, cut=month_end(month), kind=MONTH, costs=True)
-            )
+            control = load_control_input(ctx, project, cut=cut, kind=MONTH, costs=True)
+            result = compute(control)
         except PeriodRangeError as exc:
             raise ClosingRejected([range_message(exc)]) from exc
         data = snapshot_data(
@@ -91,6 +93,10 @@ def close_period(
             previous=current_data(ctx, project, add_months(month, -1)),
             flows=current_flows(ctx, project, [add_months(month, -2), add_months(month, -1)]),
             budget_versions=[str(version.pk) for version in versions],
+            # Pieza 7b (⚑D16): el mismo control, sin cargarlo otra vez.
+            cashflow=to_snapshot(
+                load_cashflow(ctx, project, today=cut, control=control, result=result)
+            ),
         )
         number = (
             scoped_qs(ctx, PeriodSnapshot).filter(period=period).aggregate(n=Max("version"))["n"]

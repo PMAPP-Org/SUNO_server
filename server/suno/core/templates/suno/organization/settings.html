@@ -1,0 +1,18 @@
+{% extends "suno/access/base.html" %}
+{% block title %}Organización{% endblock %}
+{% block content %}
+<section class="workspace-heading access-heading">
+  <div><p class="editorial-label">Configuración</p><h1>{{ organization.name }}</h1><p>Lo que vale para todas las obras de la organización.</p></div>
+</section>
+<section class="access-panel" aria-labelledby="payment-days-title">
+  <div class="access-panel-head"><div><h2 id="payment-days-title">Días de pago</h2></div></div>
+  <form method="post" class="access-card">
+    {% csrf_token %}
+    <label for="{{ form.payment_days.id_for_label }}">Días de pago</label>
+    {{ form.payment_days }}
+    <small id="payment-days-help">Días entre la fecha de un costo y su pago esperado en el flujo de caja de cada obra. Nómina y tareo se pagan el mismo día. De 0 a 180.</small>
+    {% if form.payment_days.errors %}<p class="access-message access-message-error" role="alert">{{ form.payment_days.errors.0 }}</p>{% endif %}
+    <div class="access-card-actions"><button class="button" type="submit">Guardar</button></div>
+  </form>
+</section>
+{% endblock %}

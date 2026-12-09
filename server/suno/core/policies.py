@@ -73,6 +73,7 @@ __all__ = [
     "can_manage_basemaps",
     "can_manage_budgets",
     "can_manage_material_catalog",
+    "can_manage_organization",
     "can_manage_device",
     "can_manage_personal_data",
     "can_manage_projects",
@@ -121,6 +122,7 @@ __all__ = [
     "check_manage_basemaps",
     "check_manage_budgets",
     "check_manage_material_catalog",
+    "check_manage_organization",
     "check_manage_device",
     "check_manage_personal_data",
     "check_manage_projects",
@@ -536,6 +538,13 @@ def can_manage_personal_data(ctx: RequestContext, org_id: UUID) -> bool:
     return user_has_section_capability(ctx, org_id, Section.USERS_ACCESS, Capability.MANAGE_ACCESS)
 
 
+def can_manage_organization(ctx: RequestContext, org_id: UUID) -> bool:
+    """Configuración de la organización ("Días de pago" del flujo de caja, costos, pieza 7b,
+    ⚑D3): quien administra los accesos (Usuarios y accesos con `manage_access`; el propietario y
+    la administración lo reciben por `LEGACY_GRANTS`). La matriz no cambia."""
+    return user_has_section_capability(ctx, org_id, Section.USERS_ACCESS, Capability.MANAGE_ACCESS)
+
+
 def _costs(ctx: RequestContext, org_id: UUID, project_id: UUID, capability: Capability) -> bool:
     """Libro de costos (costos, pieza 6a): capacidad de la sección Costos **en ese proyecto**,
     para que un acceso limitado a algunos proyectos solo valga en ellos."""
@@ -812,6 +821,11 @@ def check_manage_basemaps(ctx: RequestContext, org_id: UUID) -> None:
 
 def check_manage_personal_data(ctx: RequestContext, org_id: UUID) -> None:
     if not can_manage_personal_data(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_manage_organization(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_manage_organization(ctx, org_id):
         raise _denial(ctx, org_id)
 
 

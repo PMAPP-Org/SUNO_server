@@ -91,6 +91,8 @@ class LoaderTests(TestCase):
                 from_baseline=True,
                 milestone=False,
                 order=task.sort_order,
+                current_start=date(2026, 3, 9),
+                current_finish=date(2026, 3, 17),
             ),
         )
         priced = data.items[self.concrete.pk]

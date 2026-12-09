@@ -111,7 +111,8 @@ sequenceDiagram
     else sin bloqueantes
         S->>PG: PeriodClose del mes (get_or_create + FOR UPDATE)
         S->>PG: cargadores del control con corte al último día del mes
-        Note over S: foto = obra, capítulos e ítems; "del mes" = acumulado − foto vigente del mes anterior;<br/>cuatro EAC; calc_version y huella SHA-256
+        S->>PG: flujo de caja al último día del mes con el mismo control (7b): libro, actas, compras a bodega, contratos
+        Note over S: foto = obra, capítulos e ítems; "del mes" = acumulado − foto vigente del mes anterior;<br/>cuatro EAC; clave cashflow (7b); calc_version y huella SHA-256
         S->>PG: INSERT period_snapshot (versión n+1) + period_snapshot_budget_version
         S->>PG: UPDATE period_close: closed, closed_at, closed_by, version
         S->>PG: INSERT audit_event period.closed (mes, versión, huella) + COMMIT
@@ -145,3 +146,36 @@ sequenceDiagram
 ```
 
 La guardia exige estar dentro de `transaction.atomic` (si no, `RuntimeError`). Las fichas de cada documento muestran antes de "Aprobar" la fecha con que quedará (`late_notice`). Los costos automáticos (equipos propios y transporte) no pasan por aquí: se calculan al momento y el informe de excepciones los lista si cambian después del cierre.
+
+## Flujo de caja proyectado (7b)
+
+Pagos **esperados** de la obra, calculados al abrir la pestaña "Flujo de caja", como el Control ([ADR-0043](../adr/0043-flujo-de-caja-proyectado.md)). SUNO no registra pagos.
+
+### Ver el flujo de caja
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Quien lee Costos (web)
+    participant V as cashflow.views
+    participant L as cashflow.loader
+    participant C as cashflow.calc (puro)
+    participant PG as PostgreSQL
+
+    U->>V: GET …/proyectos/<id>/flujo/
+    V->>PG: get_costs_project (404 sin Costos u otra organización)
+    V->>L: load_cashflow(ctx, obra, today=hoy)
+    L->>PG: load_control_input con costos (corte hoy) → compute: BAC, EV, AC directo, costos automáticos
+    Note over L: segundo compute con las fechas actuales de las tareas y sin costos:<br/>valor planeado restante por mes
+    L->>PG: libro aprobado agregado por día y tipo (sin actas, cortes ni ajustes)
+    L->>PG: actas aprobadas y anuladas con sus fechas en el libro (neto, amortización, retención)
+    L->>PG: compras a bodega aprobadas y anuladas (total, fecha, anulación)
+    L->>PG: contratos aprobados o liquidados (anticipo, aprobación, fin) y Días de pago
+    L->>C: compute_cashflow: pagos +D, anticipos, retenciones, ETC repartido
+    C-->>V: serie mensual, indicadores 1 a 4, avisos
+    V->>PG: foto vigente del último mes cerrado (solo data.cashflow)
+    Note over V: desviación = 3 meses siguientes al cierre: hoy − foto
+    V-->>U: tarjetas, gráfica SVG, tabla y nota "Días de pago (N días)"
+```
+
+Exportar (`…/flujo/flujo.xlsx`) hace el mismo cálculo, pide `can_export_costs` y audita `cashflow.exported`. "Días de pago" se cambia en la página "Organización" (`plataforma/organizacion/`): permiso de administrar accesos, fila de la organización bloqueada (`lock_organization`) y auditoría `org.payment_days_changed` con el valor anterior y el nuevo.

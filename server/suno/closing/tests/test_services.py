@@ -18,6 +18,7 @@ from suno.core.models import (
     AuditEvent,
     CostEntry,
     CostStatus,
+    Organization,
     PeriodClose,
     PeriodSnapshot,
     PeriodSnapshotBudgetVersion,
@@ -76,12 +77,28 @@ class CloseTests(TestCase):
             self.close()
         self.assertEqual(calls, ["versions", "load"])
 
+    def test_the_snapshot_keeps_the_cash_flow_at_the_end_of_the_month(self) -> None:
+        """Spec 2.6: calculado al 31/03 (no hoy). Sin trabajo pendiente: el ETC en abril."""
+        cashflow = self.close().data["cashflow"]
+        self.assertEqual((cashflow["payment_days"], cashflow["cut"], cashflow["etc"]),
+                         (30, "2026-03-31", "1800000.00"))  # fmt: skip
+        self.assertEqual(
+            cashflow["months"],
+            [{"month": "2026-04-01", "caused": "600000.00", "advances": "0.00",
+              "retentions": "0.00", "future": "1800000.00", "total": "2400000.00"}],
+        )  # fmt: skip
+
+    def test_the_snapshot_uses_the_payment_days_of_the_organization(self) -> None:
+        Organization.objects.filter(pk=self.cw.world.org.pk).update(payment_days=0)
+        months = self.close().data["cashflow"]["months"]
+        self.assertEqual(months[0]["month"], "2026-03-01")
+
     def test_closing_takes_version_one_and_records_it(self) -> None:
         taken = self.close()
         period = PeriodClose.objects.get(project=self.project, month=MARCH)
         self.assertEqual((period.status, period.version, period.closed_by),
                          (PeriodStatus.CLOSED, 1, self.cw.world.supervisor))  # fmt: skip
-        self.assertEqual((taken.version, taken.calc_version), (1, "7a.1"))
+        self.assertEqual((taken.version, taken.calc_version), (1, "7b.1"))
         self.assertEqual(taken.fingerprint, snapshot.fingerprint(taken.data))
         self.assertEqual(taken.data["project"]["ac_direct"], "600000.00")
         versions = set(current_versions(self.cw.ctx(), self.project))

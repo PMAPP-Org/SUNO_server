@@ -22,7 +22,8 @@ from .months import month_end
 __all__ = ["CALC_VERSION", "canonical", "dec", "fingerprint", "flow_of", "month_end",
            "snapshot_data"]  # fmt: skip
 
-CALC_VERSION = "7a.1"
+#: 7b.1: la foto trae la clave "cashflow" (costos, pieza 7b, spec 2.6).
+CALC_VERSION = "7b.1"
 ZERO = Decimal(0)
 PROJECT_KEYS = ("pv", "ev", "ac_direct", "ac_indirect", "ac_total")
 ROW_KEYS = ("pv", "ev", "ac")
@@ -87,6 +88,7 @@ def snapshot_data(
     previous: Mapping[str, Any] | None,
     flows: Sequence[MonthFlow],
     budget_versions: Sequence[str],
+    cashflow: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """`flows`: lo del mes de las fotos vigentes de los meses anteriores (para la tendencia)."""
     cost = result.cost
@@ -135,7 +137,7 @@ def snapshot_data(
     }
     before_chapters = {row["label"]: row for row in before.get("chapters", [])}
     before_items = {row["id"]: row for row in before.get("items", [])}
-    return {
+    data: dict[str, Any] = {
         "meta": {
             "month": month.isoformat(),
             "cut": month_end(month).isoformat(),
@@ -153,3 +155,7 @@ def snapshot_data(
             for row in sorted(result.by_item, key=lambda r: (r.label, str(r.item_id)))
         ],
     }
+    if cashflow is not None:
+        # Costos, pieza 7b (spec 2.6): el flujo proyectado al último día del mes.
+        data["cashflow"] = dict(cashflow)
+    return data

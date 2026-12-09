@@ -117,6 +117,8 @@ class OrganizationAdmin(OrgScopedAdmin):
     org_lookup = "pk"
     list_display = ("name", "id")
     search_fields = ("name",)
+    # Costos, pieza 7b (⚑D4): "Días de pago" se cambia en la página "Organización", que audita.
+    readonly_fields = ("payment_days",)
 
     def has_add_permission(self, request: Any) -> bool:
         # Dar de alta una organización es del operador de la plataforma.

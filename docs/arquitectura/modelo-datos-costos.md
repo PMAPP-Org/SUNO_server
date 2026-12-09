@@ -4,6 +4,7 @@ Todos los modelos heredan de `OrgScopedModel` (`org_id` obligatorio, ADR-0011) y
 
 ```mermaid
 erDiagram
+    ORGANIZATION ||--o{ PROJECT : "obras"
     PROJECT ||--o{ TASK : "cronograma (MSPDI)"
     PROJECT ||--o{ BUDGET : "uno o varios"
     BUDGET ||--o{ BUDGET_VERSION : "contractual y vigente"
@@ -59,10 +60,13 @@ erDiagram
         int version "foto vigente (0 sin cierre)"
         string reopen_reason "última reapertura"
     }
+    ORGANIZATION {
+        int payment_days "días de pago del flujo (7b), 0 a 180"
+    }
     PERIOD_SNAPSHOT {
         int version "1, 2, ..."
-        string calc_version "7a.1"
-        json data "obra, capítulos, ítems, EAC"
+        string calc_version "7a.1 o 7b.1"
+        json data "obra, capítulos, ítems, EAC; cashflow desde 7b.1"
         string fingerprint "SHA-256"
         datetime superseded_at "al reabrir"
     }
@@ -81,6 +85,7 @@ erDiagram
 | 6c (PR #84) | `Material`, `Warehouse`, `MaterialPurchase(+Line)`, `MaterialIssue(+Line)`, `MaterialReturn(+Line)`, `MaterialTransfer(+Line)`, `InventoryAdjustment(+Line)`, `ConsumptionCut`, `StockMovement`, `StockBalance`, `MaterialImportToken` (`material.py`); `CostEntry.material_purchase`, `consumption_cut`, `inventory_adjustment` | Kárdex de movimientos + saldos guardados ([ADR-0034](../adr/0034-kardex-movimientos-y-saldos.md)), promedio ponderado móvil ([ADR-0033](../adr/0033-promedio-ponderado-movil-por-bodega.md)), un solo origen por movimiento del libro ([ADR-0031](../adr/0031-origen-unico-del-movimiento-del-libro.md)). La compra guarda el material como se registró (`MaterialPurchaseLine.material_label`, 0032) y el corte, la clave de cada destino impreso en `summary`: el libro copia esas etiquetas (#88). |
 | 6d | `Worker`, `WorkerWage`, `BenefitFactor`, `ProjectWorker`, `Timesheet`, `TimesheetLine(+Item)`, `PayrollImport(+Line)`, `LaborImportToken` (`labor.py`); `CostEntry.timesheet`; `SectionGrant` gana la sección `LABOR` | Costo estimado = fracción × jornal × factor vigentes, congelado al aprobar ([ADR-0039](../adr/0039-tareo-nominal-costo-estimado-nomina-solo-se-concilia.md)); la nómina solo se concilia y una importación se puede borrar con sus líneas (#103); datos en una sección aparte ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)). |
 | 7a | `PeriodClose`, `PeriodSnapshot`, `PeriodSnapshotBudgetVersion` (`closing.py`); `CostEntry.document_date` (`cost.py`) | Un mes cerrado no recibe movimientos: lo aprobado con fecha de un mes cerrado se corre al primer día abierto y guarda su fecha en `document_date`. Cada cierre guarda una foto inmutable y versionada del control; las versiones de presupuesto vigentes van en una tabla intermedia con organización ([ADR-0042](../adr/0042-cierre-mensual-por-obra.md)). |
+| 7b | `Organization.payment_days` (`tenancy.py`, migración 0034); sin tablas nuevas | El flujo de caja se calcula al pedirlo, como el control. "Días de pago" es uno por organización. La foto del cierre guarda la proyección en `data.cashflow` desde `calc_version 7b.1`; las fotos anteriores no la tienen ([ADR-0043](../adr/0043-flujo-de-caja-proyectado.md)). |
 
 ## Invariantes en la base de datos
 
@@ -105,6 +110,7 @@ Las reglas que no pueden romperse se escriben como `CheckConstraint`/`UniqueCons
 | `period_close_closed_ok`, `period_close_reopen_reason` (7a) | `PeriodClose` | Cerrado con fecha, autor y versión ≥ 1; una reapertura con autor y motivo. |
 | `period_snapshot_version_uq`, `period_snapshot_one_current`, `period_snapshot_superseded_reason` (7a) | `PeriodSnapshot` | Versiones únicas por mes; una sola foto vigente (sin `superseded_at`) por mes; reemplazada siempre con motivo. |
 | Disparadores `period_snapshot_immutable` y `period_snapshot_budget_version_immutable` (7a, migración 0033) | `PeriodSnapshot`, `PeriodSnapshotBudgetVersion` | La foto no se borra ni se edita: el único `UPDATE` permitido llena una vez `superseded_at` y `reopen_reason`. Las filas intermedias no admiten `UPDATE` ni `DELETE`. |
+| `organization_payment_days_max` (7b, migración 0034) | `Organization` | `0 ≤ payment_days ≤ 180` (el mínimo lo da `PositiveSmallIntegerField`). |
 
 ## Cómo se calcula el control
 
