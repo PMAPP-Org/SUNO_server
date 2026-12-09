@@ -25,7 +25,7 @@
     </article>
     <article>
       <span>Desviación frente al último cierre</span>
-      {% if deviation %}<strong>{{ deviation.diff|money }}{% if deviation.pct is not None %} ({{ deviation.pct|floatformat:1 }} %){% endif %}</strong><small>{{ deviation_months }}: proyectado en el cierre de {{ closed_label }} {{ deviation.projected|money }}, hoy {{ deviation.now|money }}</small>{% else %}<strong>—</strong><small>Sin un cierre con flujo de caja.</small>{% endif %}
+      {% if deviation %}<strong>{{ deviation.diff|money }}{% if deviation.pct is not None %} ({{ deviation.pct|floatformat:1 }}&nbsp;%){% endif %}</strong><small>{{ deviation_months }}: proyectado en el cierre de {{ closed_label }} {{ deviation.projected|money }}, hoy {{ deviation.now|money }}</small>{% else %}<strong>—</strong><small>Sin un cierre con flujo de caja.</small>{% endif %}
     </article>
   </div>
 </section>

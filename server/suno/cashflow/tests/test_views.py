@@ -77,7 +77,7 @@ class CashflowPageTests(TestCase):
         response = self.client.get(self.base)
         self.assertContains(response, "Abr-2026")
         self.assertContains(response, "300.000")  # 1.800.000 hoy − 1.500.000 proyectado
-        self.assertContains(response, "20,0 %")
+        self.assertContains(response, "(20,0&nbsp;%)")  # sin partir antes del %
 
     def test_the_tab_and_the_page_only_for_costs_readers(self) -> None:
         tab = f'href="{self.base}"'
