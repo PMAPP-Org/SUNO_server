@@ -1,7 +1,7 @@
 # Progreso de ejecución — SUNO
 
 **Seguimiento de**: [visitacampo-construccion.md](visitacampo-construccion.md)
-**Última actualización**: 2026-12-06 (módulo de costos, pieza 7b: flujo de caja proyectado por obra, servidor. Anterior, 2026-12-04: pieza 7a, cierre mensual por obra y EAC por método. Anterior, 2026-11-24: deuda menor: #86, #92, #88, #89, #103, #106 y #107. Anterior, 2026-11-23: módulo de costos, pieza 6d: tareo y conciliación de nómina, servidor, con las correcciones de la revisión de código. Anterior: pieza 6c, materiales, bodegas y cortes de consumos; pieza 6b, subcontratos y destajos; pieza 6a, libro de costos y control de costo; pieza 5, control con valor ganado; pieza 4b, cantidades en la app; renombre a SUNO y registros; ver «Estado al 2026-10-29» abajo)
+**Última actualización**: 2026-12-09 (módulo de costos, pieza 7b: flujo de caja proyectado por obra, servidor, con la ronda de correcciones. Anterior, 2026-12-04: pieza 7a, cierre mensual por obra y EAC por método. Anterior, 2026-11-24: deuda menor: #86, #92, #88, #89, #103, #106 y #107. Anterior, 2026-11-23: módulo de costos, pieza 6d: tareo y conciliación de nómina, servidor, con las correcciones de la revisión de código. Anterior: pieza 6c, materiales, bodegas y cortes de consumos; pieza 6b, subcontratos y destajos; pieza 6a, libro de costos y control de costo; pieza 5, control con valor ganado; pieza 4b, cantidades en la app; renombre a SUNO y registros; ver «Estado al 2026-10-29» abajo)
 
 ## Módulo de costos — Pieza 7b (flujo de caja proyectado por obra), servidor — 2026-12-06
 
@@ -18,6 +18,20 @@
 **Observación para el usuario** (2026-12-06): el ETC de cada mes se movía a «fin de mes + D» y, con D = 30, febrero quedaba en cero y marzo doble. **Resuelta el 2026-12-09** con «pago repartido en el mes» (ver la ronda de correcciones abajo).
 
 **Limitaciones conocidas** (issues `known-issue` creados por el usuario, #146–#153): (1) #146: equipos propios como salida de caja; (2) #147: sin ingresos ni flujo neto; (3) #148: sin pagos reales; (4) #149: un solo «Días de pago»; (5) #150: el ETC no descuenta retención ni amortización por contrato; (6) #151: sin vista de la organización; (7) #152: la administración futura no se proyecta (⚑D11); (8) #153: el ETC no descuenta el inventario en bodega (⚑D12). Nota para la PR: «Closes #133» (pendiente de la 7a: sin flujo de caja proyectado).
+
+**Ronda de correcciones** (2026-12-09, decisiones del usuario y revisión de código; un commit por corrección, con pruebas primero):
+
+- **Decisión 1, «pago repartido en el mes»** (`b93105b`): el valor de cada mes del ETC se causa parejo (el mes en curso, desde mañana) y cada día se paga en su fecha + D, repartido por días entre los meses de destino (`calc.shift_by_days`); reemplaza «fin de mes + D» (con D = 30, febrero ya no queda en cero ni marzo doble: en la semilla, Feb-2027 pasa de $0 a $68,7 M). Los repartos truncan a centavos y el residuo va al mes de mayor peso, nunca negativo (**M5**). Pruebas con D = 0, 15, 30, 45 y febrero de 28 días.
+- **Decisión 2, actas por neto + descuentos** (`df80d6c`): el acta y su anulación pagan bruto − amortización − retención de garantía; las retenciones de impuestos salen con el neto. La prueba del cuadre ya usa un contrato con retenciones de impuestos.
+- **I2** (`9485b41`, solo pruebas): corte en el pasado para actas (posterior al corte, anulada después del corte) y contratos (aprobado después del corte), y bordes de zona horaria (03:00 UTC del 01/05 = 30/04 en Bogotá) para la anulación de una compra a bodega, la de un acta sin movimientos y la aprobación de un contrato. El comportamiento ya era el correcto.
+- **M1** (`047b58b`): un contrato anulado no borra su anticipo hacia atrás: cuenta al aprobar y se resta en la fecha local de la anulación (`closed_at`) si es ≤ corte.
+- **M2** (`1eb43bb`, documentación): junto a ⚑D10, la foto usa el `ends_on` vigente del contrato.
+- **M3** (`a67110e`): con D = 0, la retención de un contrato terminado sigue pendiente en «Resto de este mes».
+- **M4** (`9e5794f`): «Por pagar estimado» con piso 0 y nota «Descuenta reversas por …» cuando las hay.
+- **M6** (`a532d0c`, pruebas): la foto del 31/03 contra hoy con meses y valores conocidos (en lugar de la ida y vuelta, que siempre daba 0); 403 del Excel sin exportar (política en falso, como en `closing` y `materials`, porque todos los roles de Costos de la matriz exportan); parte del ETC pagada en el mes en curso dentro de «Resto de este mes».
+- Issues `known-issue` enlazados (#146–#153) en ADR-0043 y aquí (`e821589`); grupo de defectos de revisión en `docs/bugs/historial.md`, fila **54** (`546a56b`, `2ef8bbf`; la PR #156 usa la 51 a la 53). En la revisión visual el «%» de la desviación se partía antes del signo a 1440 px (`b2d1cbf`).
+
+**Verificación de la ronda**: suite completa en Docker **2746 passed** (+2860 subtests), **sin fallas**, 16:15 min (con todo salvo `b2d1cbf`, que solo cambia la plantilla; su prueba pasa). `ruff check`, `mypy` (585 archivos), `makemigrations --check` y `bandit` (0 hallazgos) limpios; `ruff format --check` solo marca `healthcheck.py` (ajeno). Revisión visual de la pestaña a 1440 y 390 px sobre la semilla con cierres de Jun a Ago-2026: sin desbordes ni etiquetas encimadas; nota de reversas y desviación a la vista.
 
 **Lo que sigue**: abrir la PR (con «Closes #133»).
 
