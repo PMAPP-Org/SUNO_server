@@ -52,7 +52,8 @@ Aprobadas por el usuario el 2026-12-09.
 | 4 | Respuestas | Se controlan en **ambos sentidos**: lo que debemos y lo que nos deben. Una solicitud se cierra al ligar la comunicación que la responde, o a mano "sin respuesta" con motivo. |
 | 5 | Directorio | Entidades y contactos de la **organización**, compartidos entre proyectos. No toca contratos ni compras. |
 | 6 | Soporte | Archivo original inmutable (`.eml`, `.msg` o PDF) con anexos y huella SHA-256, más un enlace opcional al webmail. Del `.eml` se llenan los datos solos. |
-| 7 | Plazos | En **días hábiles** con los festivos de Colombia. La fecha límite siempre se puede editar. |
+| 7 | Plazos | Cada plazo dice si cuenta en **días hábiles** (con los festivos de Colombia) o **calendario**. La fecha límite siempre se puede editar. |
+| 9 | Plazos personalizables | Hay tres niveles de plazo, de menor a mayor prioridad: el **tipo** (organización), el **tipo en la obra** y la **entidad**. Gana el más específico. Decisión del usuario del 2026-12-09. |
 | 8 | Modelo | La obligación de responder vive en la comunicación y el estado se deriva; no hay una entidad "solicitud" aparte (enfoque A). |
 
 ## 1. Modelo de datos
@@ -69,8 +70,12 @@ Hay tablas nuevas en `core`, en la siguiente migración libre (0035). Todas here
 | `tax_id` | char 40, opcional | NIT. |
 | `role` | choices | `client` (cliente), `supervisor` (interventoría), `subcontractor` (subcontratista), `supplier` (proveedor), `authority` (entidad pública), `other` (otro). |
 | `email_domains` | `ArrayField(char 253)` | Por ejemplo `interventoria.com`. Se guardan en minúscula y sin `@`. Un dominio no puede estar en dos entidades activas de la misma organización (se valida en el servicio). Los dominios de correo públicos (`gmail.com`, `outlook.com`, `hotmail.com`, `yahoo.com`, `icloud.com`) se rechazan, porque no identifican una entidad. |
+| `inbound_response_days`, `inbound_day_kind` | small int nulo; `business` o `calendar` | Plazo propio para **responder lo que esta entidad nos manda** (lo que debemos). Es nulo si no se personaliza. |
+| `outbound_response_days`, `outbound_day_kind` | small int nulo; `business` o `calendar` | Plazo propio en que **esta entidad debe respondernos** (lo que nos deben). Es nulo si no se personaliza. |
 | `is_active` | bool | |
 | `created_by`, `created_at`, `updated_by`, `updated_at` | | El patrón de siempre. |
+
+Los dos plazos de la entidad tienen un `CHECK` entre 1 y 120, y en cada par los dos campos son nulos o ninguno lo es. Un plazo de entidad aplica a todos los tipos que requieren respuesta. No cambia si un tipo requiere respuesta, solo cuántos días hay para darla.
 
 **`CorrespondenceContact`** — "Contacto"
 
@@ -94,8 +99,20 @@ Ninguna de las dos se borra si tiene comunicaciones; se desactiva.
 |---|---|---|
 | `name` | char 80 | Único por organización. |
 | `requires_response` | bool | Valor por defecto al registrar. |
-| `response_business_days` | `PositiveSmallIntegerField`, nulo | Plazo por defecto en días hábiles. `CHECK` entre 1 y 120. Es nulo si no requiere respuesta. |
+| `response_days` | `PositiveSmallIntegerField`, nulo | Plazo por defecto. `CHECK` entre 1 y 120. Es nulo si no requiere respuesta. |
+| `response_day_kind` | `business` (hábiles) o `calendar` (calendario) | Por defecto `business`. |
 | `is_active` | bool | |
+
+**`ProjectCommunicationTerm`** — "Plazo de la obra" (por proyecto y tipo)
+
+| Campo | Tipo | Nota |
+|---|---|---|
+| `project` | FK | CASCADE. |
+| `type` | FK `CommunicationType` | PROTECT. `UNIQUE (project, type)`. |
+| `requires_response` | bool | Reemplaza el del tipo en esta obra. |
+| `response_days`, `response_day_kind` | Igual que en el tipo | Mismo `CHECK`. |
+
+Si no hay fila, la obra usa el tipo de la organización. Borrar la fila vuelve al plazo de la organización.
 
 La siembra por organización la hace una migración de datos, y se crea igual al crear una organización. Los tipos sembrados:
 
@@ -186,7 +203,7 @@ Cuando llega una respuesta a una comunicación que estaba cerrada a mano, el cie
 - La fecha de la respuesta es el `received_on` de la comunicación que responde.
 - El **sentido de la obligación** se deriva así: una entrante con respuesta requerida es algo que **debemos**; una saliente es algo que **nos deben**.
 
-## 2. Plazos en días hábiles
+## 2. Plazos
 
 ### 2.1 Festivos de Colombia
 
@@ -217,13 +234,30 @@ Las pruebas comparan contra los calendarios oficiales de 2025, 2026 y 2027.
 
 ### 2.2 Fecha límite
 
-`due_date(start, business_days)` suma días hábiles (lunes a viernes menos festivos) contando desde el día siguiente a `start`. Reusa `projects.workdays.WorkCalendar`, alimentado con los festivos como excepciones no laborables de los años del rango.
+`due_date(start, days, kind)` calcula la fecha límite:
+
+- **Hábiles:** suma `days` días hábiles (lunes a viernes menos festivos), contando desde el día siguiente a `start`. Reusa `projects.workdays.WorkCalendar`, alimentado con los festivos como excepciones no laborables de los años del rango.
+- **Calendario:** `start + days`. Si esa fecha cae en un día no hábil, el plazo se corre al siguiente día hábil (art. 62 de la Ley 4 de 1913).
+
+### 2.3 Qué plazo aplica
+
+`resolve_term(project, type, direction, entity)` devuelve `requires_response`, `days`, `kind` y el **origen** del plazo, que el formulario muestra (por ejemplo "5 días calendario — plazo de la entidad Interventoría XYZ"). Se resuelve en dos pasos:
+
+1. **¿Requiere respuesta?** Lo dice el plazo de la obra para ese tipo, si existe. Si no, lo dice el tipo. Si no requiere respuesta, no hay plazo.
+2. **¿Cuántos días?** Gana el primero que exista:
+   1. El plazo de la **entidad** de la contraparte según el sentido. En una entrante, la entidad es el remitente y aplica su plazo `inbound`. En una saliente, la entidad es la del destinatario principal y aplica su plazo `outbound`.
+   2. El plazo de la **obra** para el tipo.
+   3. El plazo del **tipo** en la organización.
+
+   Si el tipo requiere respuesta pero ningún nivel trae días, la fecha límite queda vacía y el usuario debe escribirla.
 
 Al registrar una comunicación:
 
-- se proponen `requires_response` y `response_due_on = due_date(received_on, tipo.response_business_days)`;
+- se proponen `requires_response` y `response_due_on = due_date(received_on, days, kind)` con el plazo resuelto;
 - el usuario puede cambiar ambos;
-- si cambia `received_on` o el tipo y no había editado la fecha límite a mano, la fecha se recalcula en el formulario.
+- si cambia `received_on`, el tipo o la entidad y no había editado la fecha límite a mano, la fecha se recalcula en el formulario.
+
+**Los cambios de plazo no tocan lo ya radicado.** Las fechas límite quedan guardadas en cada comunicación, así que cambiar un plazo solo afecta lo que se registre después.
 
 ## 3. Carga desde `.eml`
 
@@ -263,7 +297,7 @@ Se agrega la sección nueva `CORRESPONDENCE` ("Correspondencia") a la matriz fij
 
 | Rol | Comunicaciones | Directorio y tipos |
 |---|---|---|
-| Gestor | crear, leer, editar, anular, cerrar sin respuesta, ligar respuestas, exportar | crear, leer, editar, desactivar |
+| Gestor | crear, leer, editar, anular, cerrar sin respuesta, ligar respuestas, exportar; editar los plazos de la obra | crear, leer, editar, desactivar; editar los plazos de tipo y de entidad |
 | Colaborador | crear, leer, editar, ligar respuestas | leer; crear entidades y contactos (no tipos) |
 | Consulta | leer, exportar | leer |
 
@@ -295,7 +329,11 @@ Las páginas son nuevas, en el estilo de Control, Cierre y Flujo de caja, y debe
    - acciones: ligar respuesta, cerrar sin respuesta, anular y subir el original si falta;
    - historial de auditoría de la comunicación.
 4. **Directorio** (organización): entidades con sus contactos, y por entidad, sus comunicaciones en todos los proyectos visibles con el estado de sus pendientes.
-5. **Tipos de comunicación** (organización): lista editable.
+5. **Tipos de comunicación** (organización): lista editable, con su plazo y si cuenta en días hábiles o calendario.
+6. **Plazos de la obra** (dentro de la pestaña de correspondencia):
+   - una tabla con cada tipo activo, el plazo de la organización y el de la obra (vacío si no se personaliza), con edición en línea;
+   - el botón "Usar el de la organización" quita el plazo personalizado.
+7. **Plazos de entidad:** en el formulario de la entidad del directorio, dos campos opcionales: "Plazo para responderle" y "Plazo en que nos responde", cada uno con días y la opción hábiles o calendario.
 
 ## 6. Indicadores
 
@@ -308,7 +346,14 @@ Las páginas son nuevas, en el estilo de Control, Cierre y Flujo de caja, y debe
 
 ## 7. Pruebas
 
-- **Festivos:** 2025, 2026 y 2027 contra el calendario oficial. Casos de `due_date` que cruzan Semana Santa y fines de semana.
+- **Festivos:** 2025, 2026 y 2027 contra el calendario oficial. Casos de `due_date` que cruzan Semana Santa y fines de semana, en días hábiles y en días calendario (incluido un vencimiento que cae en festivo y se corre).
+- **Plazos:**
+  - `resolve_term` con cada nivel y su precedencia: la entidad gana sobre la obra y la obra sobre el tipo;
+  - en una entrante aplica el plazo `inbound` y en una saliente el `outbound` del destinatario principal;
+  - la obra que desactiva "requiere respuesta";
+  - el caso de requiere respuesta sin días;
+  - cambiar un plazo no toca las fechas ya guardadas;
+  - el origen del plazo se muestra en el formulario.
 - **Radicado:**
   - consecutivo por sentido y año;
   - reinicio al cambiar de año;
