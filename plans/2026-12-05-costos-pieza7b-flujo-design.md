@@ -79,7 +79,11 @@ queda en bodega (limitación conocida: un equipo propio no es una salida de caja
 
 ### 2.2 Contratos
 
-Solo contratos aprobados o liquidados:
+Contratos aprobados o liquidados, y los anulados que se aprobaron (revisión de código, M1):
+un contrato anulado no borra su anticipo hacia atrás: el anticipo cuenta en su fecha de
+aprobación y se resta, sin días, en la fecha local de la anulación (`closed_at`) si es ≤ corte;
+desde ahí no tiene nada pendiente. Anulado después del corte, cuenta como aprobado.
+
 
 - **Anticipo**: `advance_amount` en la fecha de aprobación del contrato (`approved_at`), sin días.
 - **Anticipo por amortizar** = Σ anticipos − Σ `amortization` de las actas aprobadas.

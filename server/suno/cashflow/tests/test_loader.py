@@ -26,6 +26,7 @@ from suno.core.models import (
     ConsumptionCut,
     Contract,
     ContractCertificate,
+    ContractStatus,
     CostEntry,
     CostKind,
     InventoryAdjustment,
@@ -318,6 +319,32 @@ class CashflowLoaderTests(TestCase):
         self.assertEqual(
             (result.indicators.advance_pending, result.indicators.advance_contracts),
             (D("0.00"), 0),
+        )
+
+    def test_a_voided_contract_does_not_erase_its_advance_backwards(self) -> None:
+        """M1: anulado el 10/04, el anticipo pagado el 02/03 sigue en marzo y se resta en abril;
+        al 31/03 el contrato cuenta como aprobado."""
+        contract = self.contract()
+        Contract.objects.filter(pk=contract.pk).update(
+            status=ContractStatus.VOIDED,
+            closed_by=self.cw.world.admin,
+            closed_at=datetime(2026, 4, 10, 15, tzinfo=UTC),
+            close_note="Anulado en la prueba",
+        )
+        advance = contract.advance_amount
+        result = self.load()
+        self.assertEqual(
+            (month_of(result, MARCH).advances, month_of(result, APRIL).advances),
+            (advance, -advance),
+        )
+        self.assertEqual(
+            (result.indicators.advance_pending, result.indicators.advance_contracts),
+            (D("0.00"), 0),
+        )
+        before = self.load(today=date(2026, 3, 31))
+        self.assertEqual(sum((row.advances for row in before.rows), D(0)), advance)
+        self.assertEqual(
+            (before.indicators.advance_pending, before.indicators.advance_contracts), (advance, 1)
         )
 
     def test_local_dates_at_the_edge_of_the_day(self) -> None:

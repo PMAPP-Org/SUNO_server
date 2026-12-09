@@ -178,22 +178,37 @@ def _warehouse_purchases(ctx: RequestContext, project: Project, today: date) -> 
 def _contracts(
     ctx: RequestContext, project: Project, today: date, balances: dict[UUID, list[Decimal]]
 ) -> list[ContractTerms]:
+    """Contratos aprobados, liquidados y anulados que se aprobaron hasta el corte. Un anulado
+    hasta el corte devuelve su anticipo en la fecha local de la anulación (`closed_at`, M1); uno
+    anulado después del corte cuenta como aprobado."""
     terms: list[ContractTerms] = []
-    for pk, approved_at, advance, ends_on in (
+    for pk, status, approved_at, closed_at, advance, ends_on in (
         scoped_qs(ctx, Contract)
         .filter(
             project=project,
-            status__in=[str(ContractStatus.APPROVED), str(ContractStatus.SETTLED)],
+            status__in=[
+                str(ContractStatus.APPROVED),
+                str(ContractStatus.SETTLED),
+                str(ContractStatus.VOIDED),
+            ],
             approved_at__isnull=False,
         )
         .order_by()
-        .values_list("pk", "approved_at", "advance_amount", "ends_on")
+        .values_list("pk", "status", "approved_at", "closed_at", "advance_amount", "ends_on")
     ):
         approved_on = timezone.localtime(approved_at).date()
         if approved_on > today:
             continue
+        voided_on = None
+        if status == str(ContractStatus.VOIDED) and closed_at is not None:
+            found = timezone.localtime(closed_at).date()
+            voided_on = found if found <= today else None
         amortized, retained, returned = balances.get(pk, [ZERO, ZERO, ZERO])
-        terms.append(ContractTerms(approved_on, advance, amortized, retained, returned, ends_on))
+        terms.append(
+            ContractTerms(
+                approved_on, advance, amortized, retained, returned, ends_on, voided_on=voided_on
+            )
+        )
     return terms
 
 

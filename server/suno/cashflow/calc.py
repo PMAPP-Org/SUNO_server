@@ -53,7 +53,8 @@ class Caused:
 
 @dataclass(frozen=True)
 class ContractTerms:
-    """Un contrato aprobado o liquidado, con los saldos de sus actas vigentes."""
+    """Un contrato aprobado, liquidado o anulado (aprobado antes), con los saldos de sus actas
+    vigentes."""
 
     approved_on: date
     advance: Decimal
@@ -61,14 +62,16 @@ class ContractTerms:
     retained: Decimal
     returned: Decimal
     ends_on: date
+    #: Anulado hasta el corte (M1): el anticipo se devuelve ese día y no queda nada pendiente.
+    voided_on: date | None = None
 
     @property
     def advance_pending(self) -> Decimal:
-        return self.advance - self.amortized
+        return ZERO if self.voided_on else self.advance - self.amortized
 
     @property
     def retention_pending(self) -> Decimal:
-        return self.retained - self.returned
+        return ZERO if self.voided_on else self.retained - self.returned
 
 
 @dataclass(frozen=True)
@@ -227,6 +230,9 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
     for terms in data.contracts:
         if terms.advance:
             book(advances, terms.approved_on, terms.advance)
+            if terms.voided_on:
+                # M1: anular no borra el anticipo hacia atrás; se resta el día de la anulación.
+                book(advances, terms.voided_on, -terms.advance)
         if terms.retention_pending:
             book(retentions, max(terms.ends_on, today) + lag, terms.retention_pending)
 

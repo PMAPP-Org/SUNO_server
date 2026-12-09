@@ -98,6 +98,18 @@ class ContractTests(SimpleTestCase):
         result = flow(contracts=[replace(TERMS, ends_on=date(2026, 4, 30))])
         self.assertEqual(row(result, JUNE).retentions, D("50.00"))  # 15/05 + 30 = 14/06
 
+    def test_a_voided_contract_gives_back_its_advance_on_the_voiding_date(self) -> None:
+        """M1: el anticipo cuenta al aprobar y se resta al anular (sin días); nada pendiente."""
+        result = flow(contracts=[replace(TERMS, amortized=D("0.00"), retained=D("0.00"),
+                                         voided_on=date(2026, 4, 10))])  # fmt: skip
+        self.assertEqual(
+            [(r.month, r.advances) for r in result.rows],
+            [(MARCH, D("300.00")), (APRIL, D("-300.00"))],
+        )
+        self.assertEqual(
+            (result.indicators.advance_pending, result.indicators.advance_contracts), (D("0"), 0)
+        )
+
     def test_a_settled_contract_has_nothing_pending(self) -> None:
         result = flow(contracts=[replace(TERMS, amortized=D("300.00"), returned=D("50.00"))])
         self.assertEqual(sum((r.retentions for r in result.rows), D(0)), D("0.00"))
