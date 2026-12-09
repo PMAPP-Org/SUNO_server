@@ -60,6 +60,15 @@ skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 BASE = datetime.now(UTC).replace(hour=8, minute=0, second=0, microsecond=0) - timedelta(days=40)
 
 
+def month_anchor(moment: datetime) -> datetime:
+    """Día 3 del mes de `moment`.
+
+    Desde ahí, +4 días sigue en el mismo mes y +35 cae en el siguiente, sea cual sea el día en que
+    corre la suite (#155: con `BASE` a fin de mes, +4 pasaba al mes siguiente).
+    """
+    return moment.replace(day=3)
+
+
 def ctx_of(user, org):
     return resolve_request_context(Principal(user_id=user.pk, org_id=org.pk))
 
@@ -294,24 +303,25 @@ class FuelTests(TestCase):
 
     # --- rendimiento ----------------------------------------------------------
 
-    def monthly_fills(self):
+    def monthly_fills(self, start: datetime):
         # Km 1000 → 1200 → 1500 con 20 y 30 galones: 200/20 = 10 y 300/30 = 10 (mes 1);
         # luego 1650 con 25 galones: 150/25 = 6 (mes siguiente, bajo la tolerancia).
-        self.fill(meter_value=Decimal("1000"), gallons=Decimal("20"))
+        self.fill(filled_at=start, meter_value=Decimal("1000"), gallons=Decimal("20"))
         self.fill(
-            filled_at=BASE + timedelta(days=2), meter_value=Decimal("1200"), gallons=Decimal("20")
+            filled_at=start + timedelta(days=2), meter_value=Decimal("1200"), gallons=Decimal("20")
         )
         self.fill(
-            filled_at=BASE + timedelta(days=4), meter_value=Decimal("1500"), gallons=Decimal("30")
+            filled_at=start + timedelta(days=4), meter_value=Decimal("1500"), gallons=Decimal("30")
         )
         self.fill(
-            filled_at=BASE + timedelta(days=35), meter_value=Decimal("1650"), gallons=Decimal("25")
+            filled_at=start + timedelta(days=35), meter_value=Decimal("1650"), gallons=Decimal("25")
         )
 
     def test_yield_report_splits_by_month_and_flags_out_of_tolerance(self) -> None:
-        self.monthly_fills()
+        start = month_anchor(BASE)
+        self.monthly_fills(start)
         rows = yield_report(
-            self.ctx, self.equipment, since=BASE.date(), until=BASE.date() + timedelta(days=60)
+            self.ctx, self.equipment, since=start.date(), until=start.date() + timedelta(days=60)
         )
         first, second = rows
         self.assertEqual((first.gallons, first.distance, first.real), (50, 500, Decimal("10.00")))
@@ -431,3 +441,23 @@ class FuelTests(TestCase):
         other = make_user(other_org, username="admin-ajeno", role=Role.ADMIN)
         with self.assertRaises(Http404):
             liquidation_preview(ctx_of(other, other_org), **self.window())
+
+
+class MonthAnchorTests(unittest.TestCase):
+    """Regresión de #155: la prueba de rendimiento no puede depender del día en que corre."""
+
+    def test_the_first_fills_share_a_month_and_the_last_one_falls_in_the_next(self) -> None:
+        for now in (
+            datetime(2026, 12, 7, 8, tzinfo=UTC),  # BASE = 28 de octubre: el caso que falló
+            datetime(2027, 3, 1, 8, tzinfo=UTC),
+            datetime(2027, 3, 12, 8, tzinfo=UTC),
+            datetime(2027, 4, 10, 8, tzinfo=UTC),
+            datetime(2027, 1, 31, 8, tzinfo=UTC),
+        ):
+            start = month_anchor(now - timedelta(days=40))
+            with self.subTest(now=now.date()):
+                self.assertEqual((start + timedelta(days=4)).month, start.month)
+                following = (start + timedelta(days=35)).replace(day=1)
+                expected = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+                self.assertEqual(following, expected)
+                self.assertLess(start + timedelta(days=35), now)
