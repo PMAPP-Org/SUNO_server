@@ -176,6 +176,15 @@ class EstimateTests(SimpleTestCase):
         )  # fmt: skip
         self.assertEqual([r.future for r in tiny.rows], [D("0.01"), D("0.00"), D("0.00")])
 
+    def test_the_part_of_the_estimate_paid_this_month_is_rest_of_month(self) -> None:
+        """M6: con D = 15, lo que falta de mayo (16 al 31) se paga del 31/05 al 15/06: 1 de 16
+        días cae en mayo y cuenta en "resto de este mes"."""
+        result = flow(payment_days=15, remaining_pv=[(MAY, D("100"))], **PROGRESS)
+        self.assertEqual(
+            [(r.month, r.future) for r in result.rows], [(MAY, D("37.50")), (JUNE, D("562.50"))]
+        )
+        self.assertEqual(result.indicators.rest_of_month, D("37.50"))
+
     def test_the_current_month_is_spread_only_after_today(self) -> None:
         """Con D = 0 lo que falta de mayo cae después de hoy: es "resto de este mes"."""
         result = flow(payment_days=0, remaining_pv=[(MAY, D("100"))], **PROGRESS)
@@ -288,13 +297,33 @@ class DeviationTests(SimpleTestCase):
         self.assertIsNone(deviation(result, None, None))
         self.assertIsNone(deviation(result, APRIL, None))  # foto anterior a la 7b
 
-    def test_round_trip_through_the_snapshot(self) -> None:
-        result = flow(remaining_pv=SHAPE, contracts=[TERMS], **PROGRESS)
-        stored = to_snapshot(result)
-        self.assertEqual((stored["payment_days"], stored["cut"]), (30, "2026-05-15"))
-        self.assertEqual(stored["indicators"]["advance_pending"], "200.00")
-        found: Any = deviation(result, APRIL, stored)
-        self.assertEqual(found.diff, D("0.00"))
+    def test_the_snapshot_of_a_close_against_today(self) -> None:
+        """M6: la foto del cierre de marzo (corte 31/03) contra el flujo de hoy, en abril, mayo y
+        junio, con valores conocidos."""
+        march_cut = date(2026, 3, 31)
+        closed = compute_cashflow(
+            CashflowInput(today=march_cut, payment_days=30,
+                          caused=[Caused(date(2026, 3, 10), D("100.00"))])
+        )  # fmt: skip
+        stored = to_snapshot(closed)
+        self.assertEqual((stored["payment_days"], stored["cut"]), (30, "2026-03-31"))
+        self.assertEqual(
+            [(row["month"], row["total"]) for row in stored["months"]], [("2026-04-01", "100.00")]
+        )
+        today = flow(
+            caused=[
+                Caused(date(2026, 3, 10), D("100.00")),  # 09/04
+                Caused(date(2026, 4, 20), D("40.00")),  # 20/05
+                Caused(date(2026, 5, 10), D("70.00")),  # 09/06
+                Caused(date(2026, 6, 10), D("999.00")),  # 10/07: fuera de la ventana
+            ]
+        )
+        found: Any = deviation(today, MARCH, stored)
+        self.assertEqual(found.months, (APRIL, MAY, JUNE))
+        self.assertEqual(
+            (found.projected, found.now, found.diff, found.pct),
+            (D("100.00"), D("210.00"), D("110.00"), D("110.0")),
+        )
 
 
 class ShiftByDaysTests(SimpleTestCase):

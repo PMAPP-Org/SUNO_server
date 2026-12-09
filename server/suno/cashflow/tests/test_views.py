@@ -98,6 +98,16 @@ class CashflowPageTests(TestCase):
         Organization.objects.filter(pk=self.cw.world.org.pk).update(payment_days=0)
         self.assertContains(self.client.get(self.base), "(0 días)")
 
+    def test_a_costs_reader_without_export_gets_403(self) -> None:
+        """M6: en la matriz todos los roles de Costos exportan; la rama se prueba con la política
+        en falso, como en `closing` y `materials`."""
+        with mock.patch("suno.cashflow.views.can_export_costs", return_value=False):
+            page = self.client.get(self.base)
+            self.assertEqual(page.status_code, 200)
+            self.assertNotContains(page, "flujo.xlsx")
+            self.assertEqual(self.client.get(f"{self.base}flujo.xlsx").status_code, 403)
+        self.assertFalse(AuditEvent.objects.filter(action=AuditAction.CASHFLOW_EXPORTED).exists())
+
     def test_export_two_sheets_audited(self) -> None:
         response = self.client.get(f"{self.base}flujo.xlsx")
         self.assertEqual(response.status_code, 200)
