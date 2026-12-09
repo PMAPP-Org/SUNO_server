@@ -125,7 +125,7 @@ hoy. Los pagos con fecha anterior o igual a hoy se dan por hechos.
 | # | Indicador | Definición |
 |---|---|---|
 | 1 | Pagos de los próximos 3 meses | Σ del total de los meses M+1, M+2 y M+3 (M = mes en curso; los pagos que faltan del mes en curso van aparte como "resto de este mes"). Con el detalle por mes. |
-| 2 | Por pagar estimado | Pagos de lo causado, de actas y de compras a bodega con fecha posterior a hoy: deuda corriente de la obra. |
+| 2 | Por pagar estimado | Pagos de lo causado, de actas y de compras a bodega con fecha posterior a hoy: deuda corriente de la obra. Nunca negativo (piso 0); si descuenta reversas, la tarjeta lo dice con su valor (revisión de código, M4). |
 | 3 | Mes pico | Mes futuro con el mayor total y su valor. |
 | 4 | Retenciones por devolver / anticipos por amortizar | Los dos saldos de 2.2, con el número de contratos. |
 | 5 | Desviación frente al último cierre | Para los 3 meses siguientes al último mes cerrado: lo que proyectaba la foto vigente de ese cierre contra lo que da hoy para esos mismos meses, en valor y en %. Vacío si no hay cierre o la foto no trae flujo. |

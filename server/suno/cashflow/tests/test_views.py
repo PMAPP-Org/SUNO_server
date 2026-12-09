@@ -6,6 +6,7 @@ import io
 import unittest
 import zipfile
 from datetime import date
+from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase
@@ -13,7 +14,7 @@ from django.test import TestCase
 from suno.authn.tests.factories import make_user
 from suno.closing.tests.factories import TODAY, closing_world, stored_snapshot
 from suno.core.audit import AuditAction
-from suno.core.models import AuditEvent, Organization, Role
+from suno.core.models import AuditEvent, CostEntry, Organization, Role
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -55,6 +56,18 @@ class CashflowPageTests(TestCase):
                 self.assertContains(response, text)  # fmt: skip
         self.assertContains(response, 'class="cf-chart"', html=False)
         self.assertContains(response, "15/05/2026")  # fecha de corte de la cabecera
+
+    def test_payable_does_not_go_negative_and_explains_the_reversals(self) -> None:
+        """M4: la reversa del 10/05 (pago esperado el 09/06) supera lo pendiente."""
+        original = CostEntry.objects.get(project=self.cw.project, amount=Decimal("600000.00"))
+        self.cw.cost("-600000.00", date(2026, 5, 10), reverses=original)
+        response = self.client.get(self.base)
+        self.assertEqual(response.context["flow"].indicators.payable, Decimal("0.00"))
+        self.assertContains(response, "Descuenta reversas por")
+        self.assertNotContains(self.client.get(self.base), "Descuenta reversas por -")
+
+    def test_without_reversals_there_is_no_note(self) -> None:
+        self.assertNotContains(self.client.get(self.base), "Descuenta reversas por")
 
     def test_the_deviation_against_the_last_close(self) -> None:
         stored_snapshot(self.cw, date(2026, 4, 1), {"cashflow": {"months": [

@@ -107,7 +107,10 @@ class Indicators:
     next_months: tuple[tuple[date, Decimal], ...]
     next_total: Decimal
     rest_of_month: Decimal
+    #: Nunca negativo (M4).
     payable: Decimal
+    #: Reversas por pagar (valor positivo) que "Por pagar" ya descuenta, para la nota.
+    payable_reversals: Decimal
     peak_month: date | None
     peak_total: Decimal | None
     retention_pending: Decimal
@@ -214,7 +217,7 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
     advances: defaultdict[date, Decimal] = defaultdict(lambda: ZERO)
     retentions: defaultdict[date, Decimal] = defaultdict(lambda: ZERO)
     future: defaultdict[date, Decimal] = defaultdict(lambda: ZERO)
-    rest = payable = ZERO
+    rest = payable = reversals = ZERO
 
     def book(
         bucket: defaultdict[date, Decimal], day: date, amount: Decimal, *, pending: bool = False
@@ -230,6 +233,8 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
         book(caused, day, cost.amount)
         if day > today:
             payable += cost.amount
+            if cost.amount < 0:
+                reversals -= cost.amount
     for terms in data.contracts:
         if terms.advance:
             book(advances, terms.approved_on, terms.advance)
@@ -304,7 +309,9 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
         next_months=next_months,
         next_total=sum((total for _, total in next_months), ZERO),
         rest_of_month=rest,
-        payable=payable,
+        # M4: las reversas pueden superar lo pendiente; la tarjeta no muestra deuda negativa.
+        payable=max(ZERO, payable),
+        payable_reversals=reversals,
         peak_month=peak.month if peak is not None else None,
         peak_total=peak.total if peak is not None else None,
         retention_pending=sum((terms.retention_pending for terms in data.contracts), ZERO),

@@ -74,6 +74,19 @@ class CausedTests(SimpleTestCase):
             [(r.month, r.caused) for r in result.rows], [(MAY, D("200.00")), (JUNE, D("-200.00"))]
         )
 
+    def test_payable_is_never_negative_and_keeps_the_reversals(self) -> None:
+        """M4: una reversa por pagar mayor que lo pendiente no deja "Por pagar" negativo; el
+        valor de las reversas queda aparte para la nota de la tarjeta."""
+        result = flow(
+            caused=[Caused(date(2026, 4, 10), D("200.00")), Caused(date(2026, 5, 12), D("-200.00")),
+                    Caused(date(2026, 5, 13), D("50.00"))]
+        )  # fmt: skip
+        self.assertEqual(
+            (result.indicators.payable, result.indicators.payable_reversals),
+            (D("0.00"), D("200.00")),
+        )
+        self.assertEqual(to_snapshot(result)["indicators"]["payable"], "0.00")
+
     def test_a_payment_dated_today_is_already_made(self) -> None:
         result = flow(
             caused=[Caused(date(2026, 4, 15), D("100.00")), Caused(date(2026, 4, 16), D("40.00"))]
