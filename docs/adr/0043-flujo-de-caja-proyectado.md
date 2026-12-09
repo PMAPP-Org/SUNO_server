@@ -18,7 +18,7 @@ El usuario pidió pocos indicadores válidos y ninguna configuración ni concept
 **3. Lo causado se paga `+D`** (`D` = Días de pago), con estas reglas:
 
 - nómina y tareo (`payroll`, `labor` sin acta), el mismo día;
-- un acta se paga por su **neto** (no el bruto) una sola vez en la fecha de sus movimientos `+D`; su anulación resta el mismo neto en la fecha de la reversa `+D`. Una liquidación sin cantidades (neto = devolución de retención) también cuenta;
+- un acta se paga por su **neto + descuentos** (bruto − amortización − retención de garantía; las retenciones de impuestos se dan por pagadas con el neto, decisión del usuario del 2026-12-09) una sola vez en la fecha de sus movimientos `+D`; su anulación resta lo mismo en la fecha de la reversa `+D`. Una liquidación sin cantidades (neto = devolución de retención) también cuenta;
 - **materiales de bodega: se pagan al comprar** (decisión del usuario del 2026-12-06). Cada compra a bodega aprobada paga su total en su fecha `+D` y la anulada resta el total en su fecha de anulación `+D`. Los movimientos del libro de cortes de consumo y de ajustes de inventario no generan pago. Las compras directas ya publican en el libro y se pagan como cualquier movimiento, una vez;
 - los costos automáticos del Control (uso de equipos propios y transporte), en su fecha.
 

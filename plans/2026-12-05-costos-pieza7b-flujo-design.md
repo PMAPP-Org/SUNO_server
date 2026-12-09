@@ -53,9 +53,12 @@ Cada movimiento **aprobado** del libro (`CostEntry`, incluidas las reversas con 
 pago esperado:
 
 - `kind` en `payroll` o `labor`: en `incurred_on`;
-- movimiento de un acta (`certificate` no nulo): el **neto** del acta (no el bruto) en `incurred_on + D`.
-  El acta se cuenta una sola vez aunque tenga varios movimientos; su reversa (anulación del acta) resta
-  el mismo neto en la fecha de la reversa `+ D`;
+- movimiento de un acta (`certificate` no nulo): el **neto + descuentos** del acta (= bruto −
+  amortización − retención de garantía, más la devolución en una liquidación) en `incurred_on + D`.
+  Las retenciones de impuestos (descuentos) se tratan como pagadas con el neto: salen de la obra
+  aunque las reciba la DIAN y no el contratista (decisión del usuario del 2026-12-09; antes, solo
+  el neto). El acta se cuenta una sola vez aunque tenga varios movimientos; su reversa (anulación
+  del acta) resta el mismo valor en la fecha de la reversa `+ D`;
 - movimiento de un corte de consumos (`consumption_cut` no nulo) o de un ajuste de inventario
   (`inventory_adjustment` no nulo), y sus reversas: **ningún pago**. El material sale de la bodega,
   que ya se pagó al comprarlo;
@@ -145,8 +148,8 @@ cierre. La foto sigue siendo inmutable.
 
 ## 4. Pruebas
 
-- Cálculo puro (`cashflow`) con casos fijos: nómina el mismo día; factura a `+D`; acta por su neto y
-  una sola vez; anulación de acta; reversa de un costo; anticipo; retención por devolver y su
+- Cálculo puro (`cashflow`) con casos fijos: nómina el mismo día; factura a `+D`; acta por su neto
+  más descuentos y una sola vez; anulación de acta; reversa de un costo; anticipo; retención por devolver y su
   desaparición al liquidar; ETC con cronograma, sin cronograma, terminado y sin EV; ETC negativo → 0;
   anticipo mayor que el ETC → piso 0; costos automáticos; compra a bodega a `+D` y su anulación;
   cortes de consumo y ajustes de inventario sin pago; compra directa una sola vez.
@@ -181,7 +184,7 @@ usuario el 2026-12-06, con el cambio de ⚑D12).
 - **D5** Migración `0034_organization_payment_days`, default 30, `CHECK payment_days <= 180`; se permite 0.
 - **D6** `TaskWindow.current_start/current_finish`; el valor planeado restante sale de un segundo `compute` con las fechas actuales y sin costos (periodos no medidos, incluido "tras el corte").
 - **D7** Un `PeriodRangeError` del segundo `compute` cuenta como sin cronograma; el del primero muestra el mensaje del Control.
-- **D8** Un acta de destajo se paga por su neto a `+D`; "mismo día" es solo nómina y tareo sin acta.
+- **D8** Un acta de destajo se paga por su neto + descuentos a `+D` (decisión del usuario del 2026-12-09); "mismo día" es solo nómina y tareo sin acta.
 - **D9** Actas desde `ContractCertificate` (aprobadas y anuladas) con su fecha en el libro (o `period_end`) y su reversa (o `voided_at` local); cuenta la liquidación sin cantidades.
 - **D10** Con corte en el pasado todo se filtra al corte (libro, actas, compras a bodega, contratos); las fechas actuales del cronograma son las de hoy.
 - **D11** ETC = EAC − AC directo; la administración futura no se proyecta (known-issue).

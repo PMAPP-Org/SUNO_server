@@ -69,8 +69,9 @@ class CashflowLoaderTests(TestCase):
         return load_cashflow(self.cw.ctx(), self.cw.project, today=today)
 
     def contract(self, **fields: Any) -> Contract:
-        """Un subcontrato sin retenciones de impuestos, aprobado el 02/03/2026."""
-        found = make_contract(self.cw, deductions=(), **fields)  # type: ignore[arg-type]
+        """Un subcontrato (con las retenciones de impuestos de la fábrica), aprobado el
+        02/03/2026."""
+        found = make_contract(self.cw, **fields)  # type: ignore[arg-type]
         Contract.objects.filter(pk=found.pk).update(
             approved_at=datetime(2026, 3, 2, 15, tzinfo=UTC)
         )
@@ -125,12 +126,15 @@ class CashflowLoaderTests(TestCase):
         self.assertEqual(month_of(self.load(), MAY).caused, D("100000.00"))
 
     def test_a_certificate_counts_once_by_its_net_and_its_voiding_subtracts_it(self) -> None:
+        """Decisión del usuario del 2026-12-09: el acta paga neto + descuentos (bruto −
+        amortización − retención de garantía); las retenciones de impuestos se pagan con el
+        neto. 650.000 + 50.000 = 700.000, y lo mismo resta su anulación."""
         contract = self.contract()
-        found = self.certificate(contract, "1000000.00", "700000.00")
+        found = self.certificate(contract, "1000000.00", "650000.00", deductions="50000.00")
         second = self.cw.cost("1.00", date(2026, 3, 31), kind=CostKind.SUBCONTRACT)
         CostEntry.objects.filter(pk=second.pk).update(certificate=found)  # dos movimientos
         result = self.load()
-        self.assertEqual(month_of(result, APRIL).caused, D("1300000.00"))  # 600.000 + neto
+        self.assertEqual(month_of(result, APRIL).caused, D("1300000.00"))  # 600.000 + 700.000
         # Anulación el 05/05: reversos de sus movimientos y el acta anulada.
         for original in CostEntry.objects.filter(certificate=found):
             reversal = self.cw.cost(f"-{original.amount}", date(2026, 5, 5), reverses=original)
@@ -271,17 +275,18 @@ class CashflowLoaderTests(TestCase):
         self.assertNotIn(MAY, {row.month for row in result.rows})
 
     def test_a_finished_project_pays_its_estimate(self) -> None:
-        """Spec 4, cuadre: EV = BAC, sin retenciones de impuestos y con el anticipo amortizado,
-        Σ de todos los pagos (también la retención por devolver) = EAC − consumos de bodega +
-        compras a bodega, con EAC = AC directo; la diferencia es el inventario (⚑D12)."""
+        """Spec 4, cuadre: EV = BAC y el anticipo amortizado; Σ de todos los pagos (también la
+        retención por devolver) = EAC − consumos de bodega + compras a bodega, con EAC = AC
+        directo; la diferencia es el inventario (⚑D12). Con retenciones de impuestos: el acta
+        paga neto + descuentos (decisión del usuario del 2026-12-09)."""
         world = self.cw.world
         world.approve(quantity_record(world, 5, quantity_row(self.cw.concrete, "6"), hours=24))
         self.cw.cost("100000.00", date(2026, 3, 20), kind=CostKind.PAYROLL)
         contract = self.contract()
         advance = contract.advance_amount
-        net = D("4000000.00") - advance - D("200000.00")
-        self.certificate(contract, "4000000.00", str(net),
-                         amortization=str(advance), retention="200000.00")  # fmt: skip
+        net = D("4000000.00") - advance - D("200000.00") - D("150000.00")
+        self.certificate(contract, "4000000.00", str(net), amortization=str(advance),
+                         retention="200000.00", deductions="150000.00")  # fmt: skip
         self.purchase("500000.00", date(2026, 3, 5))  # a bodega: 500.000
         cut = ConsumptionCut.objects.create(
             org=world.org, project=self.cw.project, number=1, period_start=date(2026, 3, 1),

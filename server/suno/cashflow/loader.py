@@ -102,13 +102,15 @@ def _ledger(ctx: RequestContext, project: Project, today: date) -> list[Caused]:
 def _certificates(
     ctx: RequestContext, project: Project, today: date
 ) -> tuple[list[Caused], dict[UUID, list[Decimal]]]:
-    """El neto de cada acta una vez (y su reversa) y, por contrato, amortización, retención y
-    devolución de las actas vigentes al corte (⚑D9)."""
+    """El pago de cada acta una vez (y su reversa) y, por contrato, amortización, retención y
+    devolución de las actas vigentes al corte (⚑D9). El pago es neto + descuentos (= bruto −
+    amortización − retención de garantía + devolución): las retenciones de impuestos se dan por
+    pagadas con el neto (decisión del usuario del 2026-12-09)."""
     caused: list[Caused] = []
     balances: dict[UUID, list[Decimal]] = defaultdict(lambda: [ZERO, ZERO, ZERO])
     for (
-        contract_id, status, net, amortization, retention, returned, period_end, voided_at,
-        posted_on, reversed_on,
+        contract_id, status, net, deductions, amortization, retention, returned, period_end,
+        voided_at, posted_on, reversed_on,
     ) in (
         scoped_qs(ctx, ContractCertificate)
         .filter(
@@ -125,19 +127,20 @@ def _certificates(
         )
         .order_by()
         .values_list(
-            "contract_id", "status", "net", "amortization", "retention", "retention_returned",
-            "period_end", "voided_at", "posted_on", "reversed_on",
+            "contract_id", "status", "net", "deductions", "amortization", "retention",
+            "retention_returned", "period_end", "voided_at", "posted_on", "reversed_on",
         )
     ):  # fmt: skip
         posted = posted_on or period_end
         if posted > today:
             continue
-        if net:
-            caused.append(Caused(posted, net))
+        paid = net + deductions
+        if paid:
+            caused.append(Caused(posted, paid))
         undone = reversed_on or (timezone.localtime(voided_at).date() if voided_at else None)
         if status == str(CertificateStatus.VOIDED) and undone is not None and undone <= today:
-            if net:
-                caused.append(Caused(undone, -net))
+            if paid:
+                caused.append(Caused(undone, -paid))
             continue
         found = balances[contract_id]
         found[0] += amortization
