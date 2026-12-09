@@ -3,7 +3,7 @@
 # Misma imagen base que el servicio `db` (mismo digest): `pg_dump` y
 # `pg_restore` tienen que ser de la misma versión mayor que el servidor.
 # Encima: `age` (cifrado con llave pública) y `rclone` (subida S3/R2).
-FROM postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+FROM postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends age rclone ca-certificates \
