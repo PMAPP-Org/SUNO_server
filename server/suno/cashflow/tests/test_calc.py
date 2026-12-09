@@ -21,6 +21,7 @@ from suno.cashflow.calc import (
     compute_cashflow,
     deviation,
     estimate_to_complete,
+    shift_by_days,
     to_snapshot,
 )
 
@@ -116,20 +117,37 @@ class EstimateTests(SimpleTestCase):
         self.assertIsNone(estimate_to_complete(D("0"), D("250"), D("200")))  # sin presupuesto
 
     def test_spread_with_the_remaining_schedule_plus_payment_days(self) -> None:
+        """Decisión del usuario del 2026-12-09: el valor de cada mes se causa parejo y cada día
+        se paga en su fecha + D. 150 / 300 / 150 por valor planeado; mayo (en curso) solo del
+        16 al 31 → 15/06–30/06; junio → 01/07–30/07; julio: el 01/07 → 31/07 y el resto en
+        agosto (1/31 y 30/31)."""
         result = flow(remaining_pv=SHAPE, **PROGRESS)
-        # 150 / 300 / 150; fin de mayo + 30 = 30/06, fin de junio + 30 = 30/07, julio → 30/08.
         self.assertEqual(
             [(r.month, r.future) for r in result.rows],
-            [(JUNE, D("150.00")), (JULY, D("300.00")), (AUGUST, D("150.00"))],
+            [(JUNE, D("150.00")), (JULY, D("304.83")), (AUGUST, D("145.17"))],
         )
         self.assertEqual((result.etc, result.notices), (D("600.00"), ()))
 
-    def test_rounding_leaves_the_remainder_in_the_last_month(self) -> None:
-        result = flow(
+    def test_rounding_leaves_the_remainder_in_the_month_with_the_most_weight(self) -> None:
+        """M5: el residuo va al mes de mayor peso (el primero en un empate), nunca negativo."""
+        found = flow(
+            payment_days=0,
             remaining_pv=[(MAY, D("1")), (JUNE, D("1")), (JULY, D("1"))],
             bac=D("1000.00"), ev=D("300.00"), ac=D("0.00"),
         )  # fmt: skip
-        self.assertEqual([r.future for r in result.rows], [D("233.33"), D("233.33"), D("233.34")])
+        self.assertEqual([r.future for r in found.rows], [D("233.34"), D("233.33"), D("233.33")])
+        tiny = flow(
+            payment_days=0,
+            remaining_pv=[(MAY, D("1")), (JUNE, D("1")), (JULY, D("1"))],
+            bac=D("1000.00"), ev=D("999.99"), ac=D("0.00"),
+        )  # fmt: skip
+        self.assertEqual([r.future for r in tiny.rows], [D("0.01"), D("0.00"), D("0.00")])
+
+    def test_the_current_month_is_spread_only_after_today(self) -> None:
+        """Con D = 0 lo que falta de mayo cae después de hoy: es "resto de este mes"."""
+        result = flow(payment_days=0, remaining_pv=[(MAY, D("100"))], **PROGRESS)
+        self.assertEqual([(r.month, r.future) for r in result.rows], [(MAY, D("600.00"))])
+        self.assertEqual(result.indicators.rest_of_month, D("600.00"))
 
     def test_without_pending_work_everything_falls_next_month(self) -> None:
         result = flow(**PROGRESS)
@@ -244,3 +262,43 @@ class DeviationTests(SimpleTestCase):
         self.assertEqual(stored["indicators"]["advance_pending"], "200.00")
         found: Any = deviation(result, APRIL, stored)
         self.assertEqual(found.diff, D("0.00"))
+
+
+class ShiftByDaysTests(SimpleTestCase):
+    """Decisión del usuario del 2026-12-09, "Pago repartido en el mes": cada día del mes se paga
+    en su fecha + D y el valor se reparte entre los meses de destino por días."""
+
+    def test_payment_days_0_15_30_and_45(self) -> None:
+        cases = {
+            0: [(JUNE, D("300.00"))],
+            15: [(JUNE, D("150.00")), (JULY, D("150.00"))],
+            30: [(JULY, D("300.00"))],
+            45: [(JULY, D("160.00")), (AUGUST, D("140.00"))],  # 16 y 14 de 30 días
+        }
+        for days, expected in cases.items():
+            with self.subTest(days=days):
+                self.assertEqual(shift_by_days(JUNE, D("300.00"), days), expected)
+
+    def test_months_of_28_and_31_days_leave_no_gaps(self) -> None:
+        january, february, march = date(2027, 1, 1), date(2027, 2, 1), date(2027, 3, 1)
+        self.assertEqual(shift_by_days(february, D("280.00"), 30), [(march, D("280.00"))])
+        # 01/01 → 31/01; 02/01–29/01 → febrero (28 días); 30 y 31/01 → 01 y 02/03.
+        self.assertEqual(
+            shift_by_days(january, D("310.00"), 30),
+            [(january, D("10.00")), (february, D("280.00")), (march, D("20.00"))],
+        )
+
+    def test_the_sum_is_kept_exactly_and_no_part_is_negative(self) -> None:
+        self.assertEqual(
+            shift_by_days(JUNE, D("100.00"), 45), [(JULY, D("53.34")), (AUGUST, D("46.66"))]
+        )
+        for amount in ("0.01", "0.02", "1.00", "99.99", "1234567.89"):
+            for days in (0, 1, 15, 29, 30, 31, 45, 90, 180):
+                with self.subTest(amount=amount, days=days):
+                    parts = shift_by_days(date(2027, 1, 1), D(amount), days)
+                    self.assertEqual(sum((part for _, part in parts), D(0)), D(amount))
+                    self.assertTrue(all(part >= 0 for _, part in parts))
+
+    def test_after_a_day_only_the_rest_of_the_month(self) -> None:
+        # 16/05–31/05 → 15/06–30/06.
+        self.assertEqual(shift_by_days(MAY, D("160.00"), 30, after=TODAY), [(JUNE, D("160.00"))])

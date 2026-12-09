@@ -7,7 +7,9 @@ SUNO no registra pagos: el flujo es de pagos **esperados**. `D` = "Días de pago
   `max(fin del contrato, hoy) + D`.
 - Costo por ejecutar: `ETC = max(0, EAC − AC)` (EAC por CPI de la 7a o, sin CPI, presupuesto
   restante), menos el anticipo por amortizar, repartido con la forma del valor planeado restante
-  (fechas actuales, ⚑D13) y movido `D` días.
+  (fechas actuales, ⚑D13). "Pago repartido en el mes" (decisión del usuario del 2026-12-09): el
+  valor de cada mes se causa parejo durante el mes (el mes en curso, desde mañana) y cada día se
+  paga en su fecha `+D`, así que se reparte entre los meses de destino por días.
 
 Los pagos con fecha hasta hoy se dan por hechos.
 """
@@ -18,7 +20,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal, localcontext
+from decimal import ROUND_DOWN, Decimal, localcontext
 from typing import Any
 
 from suno.budgets.totals import WIDE_PRECISION, money
@@ -28,6 +30,8 @@ from suno.closing.snapshot import dec
 from suno.control.indices import share_of
 
 ZERO = Decimal("0.00")
+CENT = Decimal("0.01")
+ONE_DAY = timedelta(days=1)
 #: Meses del indicador 1 y de la desviación (spec 2.5).
 HORIZON = 3
 NO_SCHEDULE = (
@@ -149,25 +153,55 @@ def estimate_to_complete(bac: Decimal, ev: Decimal, ac: Decimal) -> Decimal | No
     return max(ZERO, eac - ac)
 
 
+def _apportion(
+    amount: Decimal, weights: Sequence[tuple[date, Decimal]]
+) -> list[tuple[date, Decimal]]:
+    """`amount` en proporción a los pesos, a centavos y en el mismo orden. Cada parte se trunca
+    hacia cero y el residuo va a la de mayor peso (la primera en un empate): la suma se conserva
+    exacta y ninguna parte cambia de signo (M5)."""
+    total = sum((weight for _, weight in weights), Decimal(0))
+    if not weights or total <= 0:
+        return []
+    heavy = max(range(len(weights)), key=lambda index: weights[index][1])
+    parts: list[tuple[date, Decimal]] = []
+    for index, (key, weight) in enumerate(weights):
+        if index == heavy:
+            parts.append((key, ZERO))
+            continue
+        with localcontext() as context:
+            context.prec = WIDE_PRECISION
+            parts.append((key, (amount * weight / total).quantize(CENT, rounding=ROUND_DOWN)))
+    given = sum((part for _, part in parts), ZERO)
+    parts[heavy] = (parts[heavy][0], amount - given)
+    return parts
+
+
 def _spread(
     amount: Decimal, shape: Sequence[tuple[date, Decimal]], current: date
 ) -> list[tuple[date, Decimal]]:
-    """`amount` por mes en proporción al valor planeado restante desde el mes en curso; el último
-    mes lleva el residuo del redondeo. Vacío sin valor planeado (⚑D13)."""
-    weights = [(month, pv) for month, pv in shape if month >= current and pv > 0]
-    total = sum((pv for _, pv in weights), Decimal(0))
-    parts: list[tuple[date, Decimal]] = []
-    given = ZERO
-    for index, (month, pv) in enumerate(weights):
-        if index == len(weights) - 1:
-            part = amount - given
-        else:
-            with localcontext() as context:
-                context.prec = WIDE_PRECISION
-                part = money(amount * pv / total)
-        given += part
-        parts.append((month, part))
-    return parts
+    """`amount` por mes en proporción al valor planeado restante desde el mes en curso. Vacío sin
+    valor planeado (⚑D13)."""
+    return _apportion(amount, [(month, pv) for month, pv in shape if month >= current and pv > 0])
+
+
+def shift_by_days(
+    month: date, amount: Decimal, payment_days: int, *, after: date | None = None
+) -> list[tuple[date, Decimal]]:
+    """ "Pago repartido en el mes" (decisión del usuario del 2026-12-09): `amount` se causa parejo
+    en los días del mes (con `after`, solo en los posteriores a ese día) y cada día se paga en
+    su fecha + `payment_days`. Devuelve `(mes de pago, parte)` en orden, repartido por días."""
+    first, last = month, month_end(month)
+    if after is not None and after >= first:
+        # El mes en curso: lo que falta desde mañana (si hoy es el último día, mañana).
+        first = after + ONE_DAY
+        last = max(last, first)
+    lag = timedelta(days=payment_days)
+    days: defaultdict[date, int] = defaultdict(int)
+    day = first
+    while day <= last:
+        days[month_start(day + lag)] += 1
+        day += ONE_DAY
+    return _apportion(amount, [(paid, Decimal(count)) for paid, count in days.items()])
 
 
 def compute_cashflow(data: CashflowInput) -> Cashflow:
@@ -208,7 +242,13 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
             notices.append(NO_SCHEDULE)
             shifted = [(add_months(current, 1), pending)]
         else:
-            shifted = [(month_start(month_end(month) + lag), part) for month, part in parts]
+            shifted = [
+                found
+                for month, part in parts
+                for found in shift_by_days(
+                    month, part, data.payment_days, after=today if month == current else None
+                )
+            ]
         for month, part in shifted:
             future[month] += part
             if month == current:

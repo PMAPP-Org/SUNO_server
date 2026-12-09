@@ -92,8 +92,15 @@ Solo contratos aprobados o liquidados:
 - Pagos futuros = ETC − anticipo por amortizar (no se vuelve a pagar lo que ya se anticipó), con piso 0.
 - Se reparten por mes desde el mes en curso hasta el fin del cronograma con la forma del **valor
   planeado restante** de las tareas según sus fechas **actuales** (`start`/`finish`, no la línea
-  base), porque el trabajo pendiente sigue el cronograma vigente. A cada mes se le suman `D` días
-  (el valor de un mes se mueve entero al mes donde cae `fin de mes + D`).
+  base), porque el trabajo pendiente sigue el cronograma vigente.
+- **Pago repartido en el mes** (decisión del usuario del 2026-12-09; reemplaza "el valor de un mes
+  se mueve entero al mes donde cae `fin de mes + D`", que con D = 30 dejaba febrero en cero y
+  doblaba marzo): el valor de cada mes se supone causado parejo durante el mes (el mes en curso,
+  desde mañana); al correrlo `D` días cada día cae en su fecha `+ D`, así que el valor se reparte
+  entre los meses de destino en proporción a los días. Con D = 30 casi todo pasa al mes
+  siguiente, sin huecos ni dobles. Los repartos van a centavos: cada parte se trunca y el residuo
+  va al mes de mayor peso (el primero en un empate), así que la suma se conserva exacta y ningún
+  mes queda negativo.
 - Sin cronograma con fechas, o con el cronograma ya terminado: todo el ETC cae en el mes siguiente
   al actual, con el aviso "El cronograma no tiene trabajo pendiente: el costo por ejecutar se
   muestra en un solo mes".
@@ -179,7 +186,7 @@ usuario el 2026-12-06, con el cambio de ⚑D12).
 - **D10** Con corte en el pasado todo se filtra al corte (libro, actas, compras a bodega, contratos); las fechas actuales del cronograma son las de hoy.
 - **D11** ETC = EAC − AC directo; la administración futura no se proyecta (known-issue).
 - **D12** (cambiada por el usuario el 2026-12-06) La bodega se paga al comprar: compras a bodega aprobadas a `purchased_on + D`, la anulada resta en su fecha de anulación `+ D`; cortes de consumo y ajustes de inventario sin pago; las compras directas por el libro. Known-issue: el ETC no descuenta el inventario en bodega.
-- **D13** Reparto proporcional al valor planeado restante desde el mes en curso, a centavos, residuo en el último mes; sin cronograma, el monto (> 0) al mes siguiente sin `D`.
+- **D13** Reparto proporcional al valor planeado restante desde el mes en curso y, dentro de cada mes, por días con "pago repartido en el mes" (decisión del usuario del 2026-12-09); a centavos, residuo al mes de mayor peso (nunca negativo); sin cronograma, el monto (> 0) al mes siguiente sin `D`.
 - **D14** "Resto de este mes" = pagos del mes en curso con fecha > hoy + ETC del mes en curso; "Por pagar" = causados, actas y compras a bodega con fecha > hoy; mes pico solo meses futuros con total > 0, empate → el primero.
 - **D15** Desviación = Σ de los tres meses siguientes al último cerrado: hoy − foto; % con `share_of`.
 - **D16** Clave `cashflow` dentro de `data` (en la huella), `CALC_VERSION = "7b.1"`, con el mismo `ControlInput` del cierre.
