@@ -110,6 +110,14 @@ class ContractTests(SimpleTestCase):
             (result.indicators.advance_pending, result.indicators.advance_contracts), (D("0"), 0)
         )
 
+    def test_with_zero_payment_days_a_due_retention_is_still_pending_this_month(self) -> None:
+        """M3: con D = 0 la retención de un contrato terminado vence hoy; sigue por devolver, así
+        que cuenta en "resto de este mes" (no se da por pagada)."""
+        result = flow(payment_days=0, contracts=[replace(TERMS, ends_on=date(2026, 4, 30))])
+        self.assertEqual(row(result, MAY).retentions, D("50.00"))
+        self.assertEqual(result.indicators.rest_of_month, D("50.00"))
+        self.assertEqual(result.indicators.retention_pending, D("50.00"))
+
     def test_a_settled_contract_has_nothing_pending(self) -> None:
         result = flow(contracts=[replace(TERMS, amortized=D("300.00"), returned=D("50.00"))])
         self.assertEqual(sum((r.retentions for r in result.rows), D(0)), D("0.00"))

@@ -194,7 +194,7 @@ usuario el 2026-12-06, con el cambio de ⚑D12).
 - **D11** ETC = EAC − AC directo; la administración futura no se proyecta (known-issue).
 - **D12** (cambiada por el usuario el 2026-12-06) La bodega se paga al comprar: compras a bodega aprobadas a `purchased_on + D`, la anulada resta en su fecha de anulación `+ D`; cortes de consumo y ajustes de inventario sin pago; las compras directas por el libro. Known-issue: el ETC no descuenta el inventario en bodega.
 - **D13** Reparto proporcional al valor planeado restante desde el mes en curso y, dentro de cada mes, por días con "pago repartido en el mes" (decisión del usuario del 2026-12-09); a centavos, residuo al mes de mayor peso (nunca negativo); sin cronograma, el monto (> 0) al mes siguiente sin `D`.
-- **D14** "Resto de este mes" = pagos del mes en curso con fecha > hoy + ETC del mes en curso; "Por pagar" = causados, actas y compras a bodega con fecha > hoy; mes pico solo meses futuros con total > 0, empate → el primero.
+- **D14** "Resto de este mes" = pagos del mes en curso con fecha > hoy + ETC del mes en curso + la retención por devolver que vence en el mes en curso aunque sea hoy (con D = 0 y el contrato terminado; revisión de código, M3); "Por pagar" = causados, actas y compras a bodega con fecha > hoy; mes pico solo meses futuros con total > 0, empate → el primero.
 - **D15** Desviación = Σ de los tres meses siguientes al último cerrado: hoy − foto; % con `share_of`.
 - **D16** Clave `cashflow` dentro de `data` (en la huella), `CALC_VERSION = "7b.1"`, con el mismo `ControlInput` del cierre.
 - **D17** URLs `…/proyectos/<id>/flujo/` y `…/flujo/flujo.xlsx`; CSS `cf-*` en `projects.css` (`?v=20261205-cashflow-v1`).

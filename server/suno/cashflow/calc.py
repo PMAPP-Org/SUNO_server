@@ -216,10 +216,13 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
     future: defaultdict[date, Decimal] = defaultdict(lambda: ZERO)
     rest = payable = ZERO
 
-    def book(bucket: defaultdict[date, Decimal], day: date, amount: Decimal) -> None:
+    def book(
+        bucket: defaultdict[date, Decimal], day: date, amount: Decimal, *, pending: bool = False
+    ) -> None:
+        """`pending`: sigue por pagar aunque su fecha sea hoy (M3, la retención por devolver)."""
         nonlocal rest
         bucket[month_start(day)] += amount
-        if day > today and month_start(day) == current:
+        if (day > today or pending) and month_start(day) == current:
             rest += amount
 
     for cost in data.caused:
@@ -234,7 +237,14 @@ def compute_cashflow(data: CashflowInput) -> Cashflow:
                 # M1: anular no borra el anticipo hacia atrás; se resta el día de la anulación.
                 book(advances, terms.voided_on, -terms.advance)
         if terms.retention_pending:
-            book(retentions, max(terms.ends_on, today) + lag, terms.retention_pending)
+            # Por devolver hasta que se apruebe la liquidación: con D = 0 y el contrato terminado
+            # vence hoy y cuenta en "resto de este mes" (M3).
+            book(
+                retentions,
+                max(terms.ends_on, today) + lag,
+                terms.retention_pending,
+                pending=True,
+            )
 
     advance_pending = sum((terms.advance_pending for terms in data.contracts), ZERO)
     notices: list[str] = []
