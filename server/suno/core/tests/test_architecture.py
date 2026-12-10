@@ -84,6 +84,8 @@ ALLOWED = {
     "suno/management/commands/seed_equipment_demo.py": "siembra offline de datos de ejemplo",
     # Datos de ejemplo de la página "Control" (costos, pieza 5): misma razón que el anterior.
     "suno/management/commands/seed_control_demo.py": "siembra offline del ejemplo del control",
+    # Datos de ejemplo de la correspondencia (pieza C1, ⚑D25): misma razón que el anterior.
+    "suno/management/commands/seed_correspondence_demo.py": "siembra offline de correspondencia",
 }
 
 
@@ -243,6 +245,7 @@ class WalkerTests(SimpleTestCase):
                 "suno/management/commands/enroll_admin_totp.py",
                 "suno/management/commands/seed_equipment_demo.py",
                 "suno/management/commands/seed_control_demo.py",
+                "suno/management/commands/seed_correspondence_demo.py",
             },
         )
 
