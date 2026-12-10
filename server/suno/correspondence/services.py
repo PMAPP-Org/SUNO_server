@@ -38,16 +38,28 @@ from suno.core.models import (
     CorrespondenceEntity,
     Project,
 )
-from suno.core.policies import can_create_correspondence, can_update_correspondence
+from suno.core.policies import (
+    can_close_correspondence,
+    can_create_correspondence,
+    can_link_correspondence,
+    can_update_correspondence,
+    can_void_correspondence,
+)
 from suno.core.scoping import scoped_qs
 from suno.materials.common import lock_project
 
 from .catalog import default_prefix
-from .common import CorrespondenceRejected
+from .common import CorrespondenceRejected, clean_reason
 from .files import StagedFile, load_upload, register_staged, verify_staged
-from .states import INBOUND, OUTBOUND, derive_state
+from .states import INBOUND, OPEN_STATES, OUTBOUND, derive_state
 
 __all__ = [
+    "attach_original",
+    "close_without_response",
+    "link_response",
+    "locked_communication",
+    "unlink_response",
+    "void_communication",
     "CommunicationData",
     "current_state",
     "data_errors",
@@ -526,5 +538,159 @@ def update_communication(
             action=AuditAction.COMMUNICATION_UPDATED,
             target=f"communication:{communication.pk}",
             metadata={**_metadata(communication), "changed": changed},
+        )
+    return communication
+
+
+def _locked_pair(ctx: RequestContext, first: UUID, second: UUID) -> dict[UUID, Communication]:
+    """Bloquea dos comunicaciones en orden de `pk` (⚑D24)."""
+    rows = (
+        scoped_qs(ctx, Communication)
+        .select_for_update()
+        .filter(pk__in=sorted({first, second}))
+        .order_by("pk")
+    )
+    return {row.pk: row for row in rows}
+
+
+def link_response(
+    ctx: RequestContext, project: Project, request_id: UUID, response_number: str
+) -> CommunicationResponse:
+    """Liga como respuesta de `request_id` la comunicación de la obra con ese radicado."""
+    if not can_link_correspondence(ctx, project):
+        raise PermissionDenied
+    with transaction.atomic():
+        lock_project(ctx, project)
+        request = scoped_qs(ctx, Communication).filter(pk=request_id, project=project).first()
+        if request is None:
+            raise Http404
+        number = response_number.strip().upper()
+        response = (
+            scoped_qs(ctx, Communication).filter(project=project, filing_number=number).first()
+        )
+        if response is None:
+            raise CorrespondenceRejected(
+                [f"No hay en la obra una comunicación con radicado {number}."]
+            )
+        locked = _locked_pair(ctx, request.pk, response.pk)
+        _link(ctx, locked[request.pk], locked[response.pk])
+        link = scoped_qs(ctx, CommunicationResponse).get(request=request, response=response)
+    return link
+
+
+def unlink_response(ctx: RequestContext, project: Project, link_id: UUID) -> None:
+    """Quita un vínculo equivocado (⚑D13): solo el Gestor, con auditoría."""
+    if not can_void_correspondence(ctx, project):
+        raise PermissionDenied
+    with transaction.atomic():
+        lock_project(ctx, project)
+        link = (
+            scoped_qs(ctx, CommunicationResponse)
+            .select_related("request", "response")
+            .filter(pk=link_id, request__project=project)
+            .first()
+        )
+        if link is None:
+            raise Http404
+        _locked_pair(ctx, link.request_id, link.response_id)
+        scoped_qs(ctx, CommunicationResponse).filter(pk=link.pk).delete()
+        audit.record(
+            ctx,
+            action=AuditAction.COMMUNICATION_RESPONSE_UNLINKED,
+            target=f"communication:{link.request_id}",
+            metadata={
+                "communication": str(link.response_id),
+                "request": link.request.filing_number,
+                "response": link.response.filing_number,
+            },
+        )
+
+
+def close_without_response(
+    ctx: RequestContext, project: Project, communication_id: UUID, reason: str
+) -> Communication:
+    """Cierre manual con motivo (spec 1.3): solo una pendiente o vencida (⚑D14)."""
+    if not can_close_correspondence(ctx, project):
+        raise PermissionDenied
+    text = clean_reason(reason, "del cierre")
+    with transaction.atomic():
+        lock_project(ctx, project)
+        communication = locked_communication(ctx, project, communication_id)
+        if current_state(ctx, communication, timezone.localdate()) not in OPEN_STATES:
+            raise CorrespondenceRejected(["Solo se cierra una comunicación pendiente o vencida."])
+        communication.closed_without_response_at = timezone.now()
+        communication.closed_without_response_by_id = ctx.user_id
+        communication.closed_without_response_reason = text
+        communication.save(
+            update_fields=[
+                "closed_without_response_at",
+                "closed_without_response_by",
+                "closed_without_response_reason",
+            ]
+        )
+        audit.record(
+            ctx,
+            action=AuditAction.COMMUNICATION_CLOSED,
+            target=f"communication:{communication.pk}",
+            metadata={**_metadata(communication), "reason": text},
+        )
+    return communication
+
+
+def void_communication(
+    ctx: RequestContext, project: Project, communication_id: UUID, reason: str
+) -> Communication:
+    """Anula: el radicado queda ocupado; no cuenta en el tablero ni responde (spec 1.3)."""
+    if not can_void_correspondence(ctx, project):
+        raise PermissionDenied
+    text = clean_reason(reason, "de la anulación")
+    with transaction.atomic():
+        lock_project(ctx, project)
+        communication = locked_communication(ctx, project, communication_id)
+        if communication.voided_at is not None:
+            raise CorrespondenceRejected(["La comunicación ya está anulada."])
+        communication.voided_at = timezone.now()
+        communication.voided_by_id = ctx.user_id
+        communication.void_reason = text
+        communication.save(update_fields=["voided_at", "voided_by", "void_reason"])
+        audit.record(
+            ctx,
+            action=AuditAction.COMMUNICATION_VOIDED,
+            target=f"communication:{communication.pk}",
+            metadata={**_metadata(communication), "reason": text},
+        )
+    return communication
+
+
+def attach_original(
+    ctx: RequestContext,
+    project: Project,
+    communication_id: UUID,
+    staged: Sequence[StagedFile],
+) -> Communication:
+    """Sube el original que falta (spec 1.3, ⚑D22). `staged` ya está en el almacén (lo subió
+    `files.stage_original` en esta misma petición); los datos de la comunicación no cambian."""
+    if not can_update_correspondence(ctx, project):
+        raise PermissionDenied
+    with transaction.atomic():
+        lock_project(ctx, project)
+        communication = locked_communication(ctx, project, communication_id)
+        if communication.voided_at is not None:
+            raise CorrespondenceRejected(["Una comunicación anulada no recibe soportes."])
+        has_original = (
+            scoped_qs(ctx, CommunicationFile)
+            .filter(communication=communication, role="original")
+            .exists()
+        )
+        if has_original:
+            raise CorrespondenceRejected(
+                ["La comunicación ya tiene original: un soporte no se reemplaza."]
+            )
+        _write_files(ctx, communication, staged)
+        audit.record(
+            ctx,
+            action=AuditAction.COMMUNICATION_ORIGINAL_ADDED,
+            target=f"communication:{communication.pk}",
+            metadata={**_metadata(communication), "files": len(staged)},
         )
     return communication
