@@ -6,6 +6,7 @@
 <section class="cl-panel" aria-labelledby="co-board">
   <div class="cl-head">
     <h2 id="co-board">Tablero</h2>
+    {% if can_create_correspondence %}<a class="button" href="{% url 'correspondence:new' project.pk %}">Nueva comunicación</a>{% endif %}
   </div>
   <div class="cl-metrics co-metrics">
     <article>

@@ -1,3 +1,4 @@
 <nav class="co-subnav" aria-label="Correspondencia de la obra">
   <a href="{% url 'correspondence:list' project.pk %}" {% if sub == "list" %}aria-current="page"{% endif %}>Tablero y registro</a>
+  {% if can_create_correspondence %}<a href="{% url 'correspondence:new' project.pk %}" {% if sub == "new" %}aria-current="page"{% endif %}>Nueva comunicación</a>{% endif %}
 </nav>

@@ -1,0 +1,31 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Nueva comunicación · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="co-new">
+  <h2 id="co-new">Nueva comunicación</h2>
+  {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+  {% if upload_form %}
+  <form method="post" enctype="multipart/form-data" class="co-form">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="subir">
+    <div class="co-grid">{% include "suno/correspondence/_field.html" with field=upload_form.archivo wide=True %}</div>
+    <p class="cl-note">Del .eml se toman el remitente, los destinatarios, el asunto, la fecha, el cuerpo y los adjuntos; el .msg y el PDF se guardan como original y los datos se escriben a mano.</p>
+    <p class="co-actions"><button class="button" type="submit">Subir y continuar</button> <a class="text-link" href="?blanco=1">Empezar en blanco</a></p>
+  </form>
+  {% else %}
+  {% for note in notes %}<p class="cl-warn">{{ note }}</p>{% endfor %}
+  {% if notice %}<p class="cl-warn" role="status">{{ notice }}</p>{% endif %}
+  {% if staged %}<p class="cl-note">Soportes: {{ staged|join:", " }}</p>{% endif %}
+  <form method="post" class="co-form">
+    {% csrf_token %}
+    {% include "suno/correspondence/_form.html" %}
+    <p class="co-actions">
+      <button class="button secondary" type="submit" name="accion" value="recalcular">Recalcular plazo</button>
+      <button class="button" type="submit" name="accion" value="radicar">Radicar</button>
+    </p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

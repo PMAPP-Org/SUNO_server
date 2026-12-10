@@ -6,7 +6,7 @@ su política (403). Formularios sin JavaScript (ADR-0020, ⚑D11).
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -49,11 +49,14 @@ from suno.core.policies import (
 from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
-from .access import get_communication, get_correspondence_project
+from .access import get_communication, get_correspondence_project, readable_projects
+from .catalog import resolve_term
 from .common import CorrespondenceRejected
+from .deadlines import ResolvedTerm
 from .export import MAX_EXPORT_ROWS, register_workbook
-from .files import download_url, stage_original
+from .files import download_url, load_upload, sign_upload, stage_original
 from .forms import CommunicationForm, LinkForm, ReasonForm, UploadForm
+from .prefill import prefill
 from .queries import (
     ACTION_LABELS,
     PAGE_SIZE,
@@ -70,11 +73,12 @@ from .services import (
     close_without_response,
     current_state,
     link_response,
+    register_communication,
     unlink_response,
     update_communication,
     void_communication,
 )
-from .states import OBLIGATION_LABELS, OPEN_STATES, STATE_LABELS, obligation
+from .states import INBOUND, OBLIGATION_LABELS, OPEN_STATES, OUTBOUND, STATE_LABELS, obligation
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -463,3 +467,154 @@ def file(
     if scheme == "https" or (scheme == "http" and settings.DEBUG):
         return redirect(url)
     raise Http404
+
+
+NEW_TEMPLATE = "suno/correspondence/new.html"
+RECALCULATED = "Revisa la fecha límite recalculada y radica de nuevo."
+
+
+def _proposal(
+    ctx: RequestContext, project: Project, values: Mapping[str, Any]
+) -> ResolvedTerm | None:
+    """El plazo que aplica a lo que trae el formulario, si ya hay sentido, tipo y fecha."""
+    direction = values.get("direction")
+    type_id = values.get("type")
+    received = values.get("received_on")
+    if direction not in (INBOUND, OUTBOUND) or not type_id or received is None:
+        return None
+    kind = scoped_qs(ctx, CommunicationType).filter(pk=type_id).first()
+    if kind is None:
+        return None
+    entity_id = (
+        values.get("sender_entity") if direction == INBOUND else values.get("primary_recipient")
+    )
+    entity = (
+        scoped_qs(ctx, CorrespondenceEntity).filter(pk=entity_id).first() if entity_id else None
+    )
+    return resolve_term(ctx, project, kind, str(direction), entity)
+
+
+def _recalculated(
+    form: CommunicationForm, term: ResolvedTerm | None
+) -> tuple[dict[str, Any], bool]:
+    """⚑D11: valores para volver a pintar el formulario. Lo no editado a mano (igual a la
+    última propuesta) toma la propuesta nueva. Devuelve también si algo cambió."""
+    values = form.cleaned_data
+    initial = {name: values[name] for name in form.fields if name in values}
+    if term is None:
+        return initial, False
+    received = values.get("received_on")
+    proposed = values.get("proposed_requires") or ""
+    requires_now = bool(values.get("requires_response"))
+    requires_edited = proposed != "" and requires_now != (proposed == "1")
+    new_requires = requires_now if requires_edited else term.requires_response
+    proposal_due = term.due(received) if received is not None else None
+    new_due = proposal_due if new_requires else None
+    due_edited = values.get("response_due_on") != values.get("proposed_due")
+    changed = False
+    if not requires_edited and requires_now != new_requires:
+        initial["requires_response"] = new_requires
+        changed = True
+    if not due_edited and values.get("response_due_on") != new_due:
+        initial["response_due_on"] = new_due
+        changed = True
+    initial["proposed_requires"] = "1" if term.requires_response else "0"
+    initial["proposed_due"] = proposal_due
+    return initial, changed
+
+
+def _staged_names(ctx: RequestContext, project: Project, token: str | None) -> list[str]:
+    if not token:
+        return []
+    try:
+        return [item.name for item in load_upload(ctx, project, token).files]
+    except CorrespondenceRejected:
+        return []
+
+
+def _new_form(
+    request: HttpRequest,
+    ctx: RequestContext,
+    project: Project,
+    form: CommunicationForm,
+    **extra: Any,
+) -> HttpResponse:
+    token = form["token"].value() if "token" in form.fields else None
+    return _render(
+        request,
+        ctx,
+        NEW_TEMPLATE,
+        {
+            **_context(ctx, project),
+            "sub": "new",
+            "form": form,
+            "staged": extra.pop("staged", None) or _staged_names(ctx, project, token),
+            **extra,
+        },
+    )
+
+
+def _uploaded(
+    request: HttpRequest, ctx: RequestContext, project: Project, choices: dict[str, Any]
+) -> HttpResponse:
+    upload_form = UploadForm(request.POST, request.FILES)
+    page = {**_context(ctx, project), "sub": "new", "upload_form": upload_form}
+    if not upload_form.is_valid():
+        return _render(request, ctx, NEW_TEMPLATE, page)
+    upload = upload_form.cleaned_data["archivo"]
+    try:
+        staged = stage_original(upload, upload.name or "original")
+    except CorrespondenceRejected as exc:
+        return _render(request, ctx, NEW_TEMPLATE, {**page, "errors": exc.errors})
+    initial, notes = prefill(ctx, staged, readable_projects(ctx))
+    today = timezone.localdate()
+    initial.setdefault("document_date", today)
+    initial.setdefault("received_on", today)
+    message_id = staged.parsed.message_id if staged.parsed is not None else ""
+    initial["token"] = sign_upload(ctx, project, staged.files, message_id=message_id)
+    form = CommunicationForm(initial=initial, **choices)
+    return _new_form(
+        request, ctx, project, form, notes=notes, staged=[item.name for item in staged.files]
+    )
+
+
+@login_required(login_url="platform_login")
+@require_http_methods(["GET", "POST"])
+def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    if not can_create_correspondence(ctx, project):
+        raise PermissionDenied
+    choices = _choices(ctx)
+    if request.method == "GET":
+        if request.GET.get("blanco") != "1":
+            return _render(
+                request,
+                ctx,
+                NEW_TEMPLATE,
+                {**_context(ctx, project), "sub": "new", "upload_form": UploadForm()},
+            )
+        today = timezone.localdate()
+        initial = {"token": sign_upload(ctx, project), "document_date": today, "received_on": today}
+        return _new_form(request, ctx, project, CommunicationForm(initial=initial, **choices))
+    action = request.POST.get("accion", "")
+    if action == "subir":
+        return _uploaded(request, ctx, project, choices)
+    form = CommunicationForm(request.POST, **choices)
+    valid = form.is_valid()
+    term = _proposal(ctx, project, form.cleaned_data)
+    initial, changed = _recalculated(form, term)
+    if action == "recalcular" or (valid and changed):
+        again = CommunicationForm(initial=initial, **choices)
+        notice = "" if action == "recalcular" else RECALCULATED
+        return _new_form(request, ctx, project, again, term=term, notice=notice)
+    if not valid:
+        return _new_form(request, ctx, project, form, term=term)
+    try:
+        communication = register_communication(
+            ctx, project, form.to_data(), form.cleaned_data["token"]
+        )
+    except CorrespondenceRejected as exc:
+        return _new_form(request, ctx, project, form, term=term, errors=exc.errors)
+    messages.success(request, f"Comunicación radicada con el número {communication.filing_number}.")
+    return redirect("correspondence:detail", project.pk, communication.pk)
