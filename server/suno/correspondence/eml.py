@@ -44,7 +44,16 @@ MAX_MESSAGE_ID = 998
 MAX_FILE_NAME = 255
 MAX_CONTENT_TYPE = 120
 NOT_AN_EMAIL = "El archivo no es un correo: le falta el remitente (From) o la fecha (Date)."
-_PARSE_ERRORS = (MessageError, ValueError, TypeError, IndexError, LookupError, AttributeError)
+#: `RecursionError`: un correo con miles de partes anidadas (regresión de la revisión de C1).
+_PARSE_ERRORS = (
+    MessageError,
+    ValueError,
+    TypeError,
+    IndexError,
+    LookupError,
+    AttributeError,
+    RecursionError,
+)
 _BLOCKS = frozenset(
     {"p", "div", "br", "li", "tr", "table", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6",
      "blockquote", "pre", "hr", "section", "article", "header", "footer"}

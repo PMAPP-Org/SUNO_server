@@ -4,18 +4,20 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from datetime import UTC
 from typing import Any
 from unittest import mock
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
-from suno.core.models import Communication
+from suno.core.models import Communication, CommunicationFile
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
-from suno.correspondence import services
+from suno.correspondence import eml, services
 from suno.correspondence.common import CorrespondenceRejected
 
 from .factories import TODAY, corr_world, data, register
@@ -60,3 +62,47 @@ class UppercaseSchemeTests(_World):
     def test_other_schemes_are_still_rejected(self) -> None:
         with self.assertRaises(CorrespondenceRejected):
             register(self.w, data(self.w, source_url="HTTP://mail.example.com/m/1"))
+
+
+def deep_eml(levels: int = 1200) -> bytes:
+    """Un correo con `levels` multipart anidados (unos 80 KB)."""
+    head = (
+        "From: ana@interventoria.com\r\nDate: Tue, 17 Mar 2026 10:00:00 -0500\r\n"
+        "Subject: hondo\r\nMIME-Version: 1.0\r\n"
+    )
+    parts = [head]
+    for n in range(levels):
+        parts.append(f'Content-Type: multipart/mixed; boundary="b{n}"\r\n\r\n--b{n}\r\n')
+    parts.append("Content-Type: text/plain\r\n\r\nfin\r\n")
+    for n in reversed(range(levels)):
+        parts.append(f"--b{n}--\r\n")
+    return "".join(parts).encode()
+
+
+class DeepMimeTests(unittest.TestCase):
+    """Hallazgo 2: el anidamiento MIME profundo lanzaba `RecursionError` (500)."""
+
+    def test_parse_eml_rejects_it(self) -> None:
+        with self.assertRaises(eml.EmlRejected) as caught:
+            eml.parse_eml(deep_eml(), tz=UTC)
+        self.assertEqual(str(caught.exception), eml.NOT_AN_EMAIL)
+
+
+@skip_without_db
+class DeepMimeViewTests(_World):
+    def test_upload_and_late_original_explain_it(self) -> None:
+        self.client.force_login(self.w.admin)
+        page = self.client.post(
+            self.root + "nueva/",
+            {"accion": "subir", "archivo": SimpleUploadedFile("hondo.eml", deep_eml())},
+        )
+        self.assertContains(page, eml.NOT_AN_EMAIL)
+        found = register(self.w)
+        page = self.client.post(
+            f"{self.root}{found.pk}/original/",
+            {"archivo": SimpleUploadedFile("hondo.eml", deep_eml())},
+            follow=True,
+        )
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, eml.NOT_AN_EMAIL)
+        self.assertFalse(CommunicationFile.objects.exists())
