@@ -138,6 +138,8 @@ def data_errors(data: CommunicationData, today: date) -> list[str]:
         errors.append(f"El asunto pasa de {MAX_SUBJECT} caracteres.")
     if len(data.summary) > MAX_SUMMARY:
         errors.append(f"El resumen pasa de {MAX_SUMMARY} caracteres.")
+    if data.document_date > today:
+        errors.append("La fecha del documento no puede ser futura.")
     if data.received_on > today:
         errors.append("La fecha de recibo o envío no puede ser futura.")
     if data.direction == INBOUND and data.sender_entity_id is None:

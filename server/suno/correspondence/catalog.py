@@ -55,9 +55,11 @@ __all__ = [
 
 DEFAULT_PREFIX = "PRY"
 MAX_PREFIX = 20
-PREFIX_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,19}$")
+#: Sin guion al principio ni al final (regresión de la revisión de C1).
+PREFIX_PATTERN = re.compile(r"^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$")
 BAD_PREFIX = (
-    "El prefijo lleva de 1 a 20 letras sin tilde, números o guiones, y empieza por letra o número."
+    "El prefijo lleva de 1 a 20 letras sin tilde, números o guiones, y empieza y termina en letra"
+    " o número."
 )
 PREFIX_FIXED = (
     "La obra ya tiene comunicaciones: el prefijo quedó fijo para que los radicados no cambien."
@@ -232,6 +234,10 @@ def set_project_term(
     with transaction.atomic():
         lock_project(ctx, project)
         communication_type = _project_type(ctx, type_id)
+        if not communication_type.is_active:
+            raise CorrespondenceRejected(
+                ["El tipo está inactivo: actívalo antes de fijar su plazo."]
+            )
         term = (
             scoped_qs(ctx, ProjectCommunicationTerm)
             .select_for_update()

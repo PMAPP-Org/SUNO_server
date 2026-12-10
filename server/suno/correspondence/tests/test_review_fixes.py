@@ -222,3 +222,40 @@ class SpentTokenPurgeTests(_World):
         self.assertNotIn(old.pk, left)
         self.assertIn(recent.pk, left)
         self.assertEqual(CommunicationFormToken.objects.filter(org=other.org).count(), 1)
+
+
+@skip_without_db
+class ValidationTests(_World):
+    """Hallazgo 7: prefijo con guion en un extremo, fecha del documento futura y plazo de la
+    obra para un tipo inactivo."""
+
+    def test_prefix_without_edge_hyphens(self) -> None:
+        from suno.correspondence.catalog import PREFIX_PATTERN, set_prefix
+
+        for value in ("-OB", "OB-", "-", "O-"):
+            with self.subTest(value=value):
+                self.assertIsNone(PREFIX_PATTERN.match(value))
+        for value in ("O", "OB-1", "A1B2"):
+            with self.subTest(value=value):
+                self.assertIsNotNone(PREFIX_PATTERN.match(value))
+        with self.assertRaises(CorrespondenceRejected):
+            set_prefix(self.ctx, self.w.project, "OB-")
+
+    def test_document_date_not_in_the_future(self) -> None:
+        with self.assertRaises(CorrespondenceRejected) as caught:
+            register(self.w, data(self.w, document_date=TODAY + timedelta(days=1)))
+        self.assertIn("La fecha del documento no puede ser futura.", caught.exception.errors)
+        found = register(self.w)
+        with self.assertRaises(CorrespondenceRejected):
+            self.edit(found, document_date=TODAY + timedelta(days=1))
+
+    def test_project_term_rejects_an_inactive_type(self) -> None:
+        from suno.correspondence.catalog import set_project_term
+
+        self.w.informe.is_active = False
+        self.w.informe.save(update_fields=["is_active"])
+        with self.assertRaises(CorrespondenceRejected):
+            set_project_term(
+                self.ctx, self.w.project, self.w.informe.pk,
+                requires_response=True, days=5, kind="business",
+            )  # fmt: skip
