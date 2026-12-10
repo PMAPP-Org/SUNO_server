@@ -21,4 +21,5 @@ urlpatterns = [
     path(C + "original/", views.original, name="original"),
     path(C + "soportes/<uuid:file_id>/", views.file, name="file"),
     path("nueva/", views.new, name="new"),
+    path("configuracion/", views.settings_page, name="settings"),
 ]

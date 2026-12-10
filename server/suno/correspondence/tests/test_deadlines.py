@@ -14,6 +14,7 @@ from suno.correspondence.deadlines import (
     business_days_between,
     due_date,
     pick_term,
+    term_text,
 )
 
 FRIDAY = date(2026, 3, 20)  # el lunes 23 es San José; el 2 y el 3 de abril, Semana Santa
@@ -100,3 +101,11 @@ class PickTermTests(SimpleTestCase):
     def test_due(self) -> None:
         term = pick_term(organization=ORG, project=None, entity=None)
         self.assertEqual(term.due(FRIDAY), date(2026, 4, 8))
+
+
+class TermTextTests(SimpleTestCase):
+    def test_words(self) -> None:
+        self.assertEqual(term_text(True, 10, BUSINESS), "10 días hábiles")
+        self.assertEqual(term_text(True, 1, CALENDAR), "1 día calendario")
+        self.assertEqual(term_text(True, None, BUSINESS), "Sin plazo")
+        self.assertEqual(term_text(False, None, None), "No requiere respuesta")

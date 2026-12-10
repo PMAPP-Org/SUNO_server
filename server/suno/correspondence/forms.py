@@ -14,6 +14,7 @@ from suno.core.models import (
     CommunicationType,
     CorrespondenceContact,
     CorrespondenceEntity,
+    DayKind,
     Direction,
 )
 
@@ -148,3 +149,14 @@ class ReasonForm(forms.Form):
 
 class LinkForm(forms.Form):
     filing_number = forms.CharField(label="Radicado de la respuesta", max_length=40)
+
+
+class PrefixForm(forms.Form):
+    prefix = forms.CharField(label="Prefijo del radicado", max_length=20)
+
+
+class TermForm(forms.Form):
+    type_id = forms.UUIDField(widget=forms.HiddenInput)
+    requires_response = forms.BooleanField(label="Requiere respuesta", required=False)
+    days = forms.IntegerField(label="Días", required=False, min_value=1, max_value=120)
+    kind = forms.ChoiceField(label="Clase", choices=DayKind.choices)

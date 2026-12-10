@@ -36,6 +36,7 @@ from suno.core.models import (
     CorrespondenceEntity,
     Direction,
     Project,
+    ProjectCommunicationTerm,
 )
 from suno.core.policies import (
     can_close_correspondence,
@@ -50,12 +51,18 @@ from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
 from .access import get_communication, get_correspondence_project, readable_projects
-from .catalog import resolve_term
+from .catalog import (
+    clear_project_term,
+    effective_prefix,
+    resolve_term,
+    set_prefix,
+    set_project_term,
+)
 from .common import CorrespondenceRejected
-from .deadlines import ResolvedTerm
+from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .forms import CommunicationForm, LinkForm, ReasonForm, UploadForm
+from .forms import CommunicationForm, LinkForm, PrefixForm, ReasonForm, TermForm, UploadForm
 from .prefill import prefill
 from .queries import (
     ACTION_LABELS,
@@ -618,3 +625,94 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
         return _new_form(request, ctx, project, form, term=term, errors=exc.errors)
     messages.success(request, f"Comunicación radicada con el número {communication.filing_number}.")
     return redirect("correspondence:detail", project.pk, communication.pk)
+
+
+def _save_settings(request: HttpRequest, ctx: RequestContext, project: Project) -> None:
+    action = request.POST.get("accion", "")
+    try:
+        if action == "prefijo":
+            set_prefix(ctx, project, request.POST.get("prefix", ""))
+            messages.success(request, "Prefijo guardado.")
+            return
+        if action not in ("plazo", "quitar"):
+            return
+        form = TermForm(request.POST, prefix=request.POST.get("fila", ""))
+        if not form.is_valid():
+            messages.error(request, "Revisa el plazo: los días van de 1 a 120.")
+            return
+        values = form.cleaned_data
+        if action == "quitar":
+            clear_project_term(ctx, project, values["type_id"])
+            messages.success(request, "La obra usa el plazo de la organización.")
+            return
+        requires = bool(values["requires_response"])
+        set_project_term(
+            ctx,
+            project,
+            values["type_id"],
+            requires_response=requires,
+            days=values["days"] if requires else None,
+            kind=values["kind"],
+        )
+        messages.success(request, "Plazo de la obra guardado.")
+    except CorrespondenceRejected as exc:
+        for error in exc.errors[:5]:
+            messages.error(request, error)
+
+
+@login_required(login_url="platform_login")
+@require_http_methods(["GET", "POST"])
+def settings_page(request: HttpRequest, project_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    if not can_manage_correspondence_terms(ctx, project):
+        raise PermissionDenied
+    if request.method == "POST":
+        _save_settings(request, ctx, project)
+        return redirect("correspondence:settings", project.pk)
+    project.refresh_from_db(fields=["correspondence_prefix"])
+    terms = {
+        term.type_id: term
+        for term in scoped_qs(ctx, ProjectCommunicationTerm).filter(project=project)
+    }
+    rows = []
+    for kind in scoped_qs(ctx, CommunicationType).filter(is_active=True).order_by("name"):
+        term = terms.get(kind.pk)
+        source: Any = term if term is not None else kind
+        rows.append(
+            {
+                "type": kind,
+                "organization": term_text(
+                    kind.requires_response, kind.response_days, kind.response_day_kind
+                ),
+                "project": (
+                    term_text(term.requires_response, term.response_days, term.response_day_kind)
+                    if term is not None
+                    else ""
+                ),
+                "custom": term is not None,
+                "form": TermForm(
+                    prefix=str(kind.pk),
+                    initial={
+                        "type_id": kind.pk,
+                        "requires_response": source.requires_response,
+                        "days": source.response_days,
+                        "kind": source.response_day_kind,
+                    },
+                ),
+            }
+        )
+    prefix = effective_prefix(project)
+    return _render(
+        request,
+        ctx,
+        "suno/correspondence/settings.html",
+        {
+            **_context(ctx, project),
+            "sub": "settings",
+            "rows": rows,
+            "prefix": prefix,
+            "prefix_fixed": scoped_qs(ctx, Communication).filter(project=project).exists(),
+            "prefix_form": PrefixForm(initial={"prefix": prefix}),
+        },
+    )

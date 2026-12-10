@@ -20,6 +20,7 @@ from suno.projects.workdays import CalendarException, WorkCalendar
 from .holidays import colombian_holidays
 
 __all__ = [
+    "term_text",
     "BUSINESS",
     "CALENDAR",
     "DAY_KINDS",
@@ -137,3 +138,12 @@ def pick_term(
         if level is not None and level.days is not None:
             return ResolvedTerm(True, level.days, level.kind, source)
     return ResolvedTerm(True, None, BUSINESS, "ningún nivel trae días: escribe la fecha límite")
+
+
+def term_text(requires_response: bool, days: int | None, kind: str | None) -> str:
+    """Un plazo en palabras: "10 días hábiles", "No requiere respuesta" o "Sin plazo"."""
+    if not requires_response:
+        return "No requiere respuesta"
+    if days is None or kind not in KIND_LABELS:
+        return "Sin plazo"
+    return f"{days} {'día' if days == 1 else 'días'} {KIND_LABELS[str(kind)]}"
