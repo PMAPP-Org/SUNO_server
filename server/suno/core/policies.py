@@ -53,6 +53,28 @@ __all__ = [
     "can_delete_labor",
     "can_export_labor",
     "can_export_labor_registry",
+    "can_add_correspondence_contacts",
+    "can_close_correspondence",
+    "can_create_correspondence",
+    "can_export_correspondence",
+    "can_link_correspondence",
+    "can_manage_correspondence_directory",
+    "can_manage_correspondence_terms",
+    "can_read_correspondence",
+    "can_read_correspondence_directory",
+    "can_update_correspondence",
+    "can_void_correspondence",
+    "check_add_correspondence_contacts",
+    "check_close_correspondence",
+    "check_create_correspondence",
+    "check_export_correspondence",
+    "check_link_correspondence",
+    "check_manage_correspondence_directory",
+    "check_manage_correspondence_terms",
+    "check_read_correspondence",
+    "check_read_correspondence_directory",
+    "check_update_correspondence",
+    "check_void_correspondence",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -749,6 +771,87 @@ def can_export_labor_registry(ctx: RequestContext, org_id: UUID) -> bool:
     return user_has_section_capability(ctx, org_id, Section.LABOR, Capability.EXPORT)
 
 
+# Correspondencia (pieza C1, spec 4). Las comunicaciones siguen el alcance por proyecto de la
+# sección; el directorio y los tipos son de la organización (⚑D2, ⚑D4).
+
+
+def _correspondence(
+    ctx: RequestContext, org_id: UUID, project_id: UUID, capability: Capability
+) -> bool:
+    return user_has_section_capability(
+        ctx, org_id, Section.CORRESPONDENCE, capability, project_id=project_id
+    )
+
+
+def can_read_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Ver el tablero, el registro y el detalle: todos los roles de Correspondencia."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.READ)
+
+
+def can_create_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Radicar: Gestor y Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.CREATE)
+
+
+def can_update_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Editar una comunicación y subir su original si falta: Gestor y Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.UPDATE)
+
+
+def can_link_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Ligar una respuesta: Gestor y Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.ASSIGN)
+
+
+def can_close_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Cerrar sin respuesta, con motivo: solo el Gestor."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.REVIEW)
+
+
+def can_void_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Anular una comunicación o quitar un vínculo de respuesta (⚑D13): solo el Gestor."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.REVERSE)
+
+
+def can_export_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Exportar el registro a Excel (queda en la auditoría): Gestor y Consulta."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.EXPORT)
+
+
+def can_manage_correspondence_terms(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Plazos de la obra y prefijo del radicado: solo el Gestor."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.SCHEDULE)
+
+
+def _correspondence_any_scope(ctx: RequestContext, org_id: UUID, capability: Capability) -> bool:
+    access = ctx.access_for(Section.CORRESPONDENCE)
+    return (
+        ctx.org_id == org_id
+        and ctx.is_member
+        and access is not None
+        and role_has_capability(access.section, access.role, capability)
+    )
+
+
+def can_read_correspondence_directory(ctx: RequestContext, org_id: UUID) -> bool:
+    """Ver el directorio y los tipos: cualquier rol de la sección, con cualquier alcance (los
+    formularios de cada obra los usan)."""
+    return _correspondence_any_scope(ctx, org_id, Capability.READ)
+
+
+def can_add_correspondence_contacts(ctx: RequestContext, org_id: UUID) -> bool:
+    """Crear entidades y contactos (sin plazos): Gestor y Colaborador, con cualquier alcance."""
+    return _correspondence_any_scope(ctx, org_id, Capability.CREATE)
+
+
+def can_manage_correspondence_directory(ctx: RequestContext, org_id: UUID) -> bool:
+    """Editar y desactivar entidades y contactos, fijar sus plazos y gestionar los tipos:
+    `update` y `delete` con alcance de toda la organización (solo el Gestor)."""
+    return user_has_section_capability(
+        ctx, org_id, Section.CORRESPONDENCE, Capability.UPDATE
+    ) and user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.DELETE)
+
+
 def check_read_record(ctx: RequestContext, record: OrgScopedResource) -> None:
     if not can_read_record(ctx, record):
         raise _denial(ctx, record.org_id)
@@ -991,4 +1094,59 @@ def check_manage_labor_registry(ctx: RequestContext, org_id: UUID) -> None:
 
 def check_export_labor_registry(ctx: RequestContext, org_id: UUID) -> None:
     if not can_export_labor_registry(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_read_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_read_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_create_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_create_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_update_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_update_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_link_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_link_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_close_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_close_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_void_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_void_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_export_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_export_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_manage_correspondence_terms(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_manage_correspondence_terms(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_read_correspondence_directory(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_read_correspondence_directory(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_add_correspondence_contacts(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_add_correspondence_contacts(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_manage_correspondence_directory(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_manage_correspondence_directory(ctx, org_id):
         raise _denial(ctx, org_id)

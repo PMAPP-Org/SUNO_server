@@ -128,3 +128,23 @@ class AccessCatalogTests(SimpleTestCase):
         # Costos no cambia: la mano de obra es otra sección.
         self.assertTrue(role_has_capability(Section.COSTS, SectionRole.VIEWER, Capability.EXPORT))
         self.assertFalse(role_has_capability(Section.LABOR, SectionRole.VIEWER, Capability.EXPORT))
+
+    def test_correspondence_profiles_match_the_approved_design(self) -> None:
+        """Correspondencia C1 (spec 4, ⚑D2): tres roles; solo el Gestor anula, cierra, fija
+        plazos y gestiona el directorio (`delete`)."""
+        c = Capability
+        expected = {
+            SectionRole.MANAGER: {
+                c.CREATE, c.READ, c.UPDATE, c.DELETE, c.REVIEW, c.ASSIGN, c.REVERSE, c.EXPORT,
+                c.SCHEDULE,
+            },
+            SectionRole.CONTRIBUTOR: {c.CREATE, c.READ, c.UPDATE, c.ASSIGN},
+            SectionRole.VIEWER: {c.READ, c.EXPORT},
+        }  # fmt: skip
+        self.assertEqual(Section(Section.CORRESPONDENCE).label, "Correspondencia")
+        self.assertEqual(allowed_roles(Section.CORRESPONDENCE), set(expected))
+        for role, capabilities in expected.items():
+            with self.subTest(role=role):
+                self.assertEqual(
+                    capabilities_for(Section.CORRESPONDENCE, role), frozenset(capabilities)
+                )

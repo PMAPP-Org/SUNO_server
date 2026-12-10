@@ -36,6 +36,7 @@ class Section(models.TextChoices):
     BUDGETS = "BUDGETS", "Presupuestos"
     COSTS = "COSTS", "Costos"
     LABOR = "LABOR", "Mano de obra"
+    CORRESPONDENCE = "CORRESPONDENCE", "Correspondencia"
     FORMS = "FORMS", "Formularios"
     EQUIPMENT = "EQUIPMENT", "Equipos"
     GIS = "GIS", "Mapas y capas GIS"
@@ -219,6 +220,29 @@ CAPABILITY_MATRIX: dict[Any, dict[Any, frozenset[Capability]]] = {
             Capability.EXPORT,
         ),
         SectionRole.VIEWER: _caps(Capability.READ),
+    },
+    # Correspondencia (pieza C1, spec 4, ⚑D2). `review` = cerrar sin respuesta; `assign` = ligar
+    # respuestas; `reverse` = anular o quitar un vínculo; `schedule` = plazos de la obra y
+    # prefijo; `delete` (con `update` y alcance de organización) = gestionar directorio y tipos.
+    Section.CORRESPONDENCE: {
+        SectionRole.MANAGER: _caps(
+            Capability.CREATE,
+            Capability.READ,
+            Capability.UPDATE,
+            Capability.DELETE,
+            Capability.REVIEW,
+            Capability.ASSIGN,
+            Capability.REVERSE,
+            Capability.EXPORT,
+            Capability.SCHEDULE,
+        ),
+        SectionRole.CONTRIBUTOR: _caps(
+            Capability.CREATE,
+            Capability.READ,
+            Capability.UPDATE,
+            Capability.ASSIGN,
+        ),
+        SectionRole.VIEWER: _caps(Capability.READ, Capability.EXPORT),
     },
     Section.FORMS: {
         SectionRole.MANAGER: _caps(
