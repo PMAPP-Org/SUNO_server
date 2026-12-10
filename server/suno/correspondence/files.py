@@ -68,12 +68,12 @@ ORIGINAL_CONTENT_TYPES = {
 }
 #: Para el `accept` del `<input type="file">`.
 ACCEPT_ORIGINAL = ".eml,.msg,.pdf,message/rfc822,application/vnd.ms-outlook,application/pdf"
-TOKEN_SALT = "suno.correspondence.upload"
+TOKEN_SALT = "suno.correspondence.upload"  # nosec B105: sal de `signing`, no es una contraseña
 #: Una hora, como las vistas previas de importación (ADR-0036); muy por debajo de las 24 h del GC.
 TOKEN_MAX_AGE = 3600
 MAX_CONTENT_TYPE = 120
 EXPIRED = "La carga del archivo venció: vuelve a subirlo."
-BAD_TOKEN = "El formulario no es válido: vuelve a empezar."
+BAD_TOKEN = "El formulario no es válido: vuelve a empezar."  # nosec B105: mensaje para el usuario
 _EXTENSION = re.compile(r"^[a-z0-9]{1,8}$")
 
 
