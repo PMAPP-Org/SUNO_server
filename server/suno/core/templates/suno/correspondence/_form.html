@@ -3,7 +3,7 @@
 <fieldset>
   <legend>Comunicación</legend>
   <div class="co-grid">
-    {% if form.direction %}<div class="co-wide"><span>Sentido *</span>{{ form.direction }}{% for error in form.direction.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}</div>{% endif %}
+    {% if form.direction %}<div class="co-wide co-radio"><span>Sentido *</span>{{ form.direction }}{% for error in form.direction.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}</div>{% endif %}
     {% include "suno/correspondence/_field.html" with field=form.type %}
     {% include "suno/correspondence/_field.html" with field=form.document_date %}
     {% include "suno/correspondence/_field.html" with field=form.received_on %}

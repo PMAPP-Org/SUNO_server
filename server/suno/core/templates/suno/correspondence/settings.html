@@ -21,14 +21,14 @@
   <h2 id="co-terms">Plazos de la obra</h2>
   <p class="cl-note">Un plazo de la obra reemplaza el de la organización para ese tipo; el de una entidad del directorio gana sobre ambos. Cambiar un plazo no toca las fechas límite ya radicadas.</p>
   <div class="pj-scroll">
-    <table class="pj-table">
+    <table class="pj-table co-terms">
       <thead><tr><th scope="col">Tipo</th><th scope="col">Organización</th><th scope="col">Obra</th><th scope="col">Cambiar en la obra</th></tr></thead>
       <tbody>
       {% for row in rows %}
         <tr>
           <td>{{ row.type.name }}</td>
-          <td>{{ row.organization }}</td>
-          <td>{{ row.project|default:"—" }}</td>
+          <td data-label="Organización">{{ row.organization }}</td>
+          <td data-label="Obra">{{ row.project|default:"—" }}</td>
           <td>
             <form method="post" class="co-form co-inline">
               {% csrf_token %}

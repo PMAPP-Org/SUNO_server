@@ -406,7 +406,18 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .co-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .co-inline input[type="number"] { width: 6em; }
 .co-inline-form { display: inline; }
+.co-metrics { margin-bottom: 12px; }
+.co-grid > label { align-content: end; }
+.co-radio > div { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 4px; }
+.co-form .co-radio label { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 640px) {
   .co-facts { grid-template-columns: 1fr; }
   .co-facts dd { margin-bottom: 8px; }
+  .co-metrics { grid-template-columns: 1fr; }
+  .co-terms thead { display: none; }
+  .co-terms tr, .co-terms td { display: block; }
+  .co-terms tr { padding: 8px 0; border-bottom: 1px solid var(--suno-line); }
+  .co-terms td { padding: 2px 0; border: 0; }
+  .co-terms td:first-child { font-weight: 600; }
+  .co-terms td[data-label]::before { content: attr(data-label) ": "; color: var(--suno-muted); }
 }
