@@ -20,7 +20,7 @@ from suno.core.tests.dbsupport import (
 from suno.correspondence import eml, services
 from suno.correspondence.common import CorrespondenceRejected
 
-from .factories import TODAY, corr_world, data, register
+from .factories import TODAY, corr_world, data, outbound, register
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -106,3 +106,34 @@ class DeepMimeViewTests(_World):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, eml.NOT_AN_EMAIL)
         self.assertFalse(CommunicationFile.objects.exists())
+
+
+@skip_without_db
+class UnsetResponseTests(_World):
+    """Hallazgo 3: desmarcar "requiere respuesta" dejaba huérfanos los vínculos y el cierre."""
+
+    def test_not_with_linked_answers(self) -> None:
+        request = register(self.w)
+        register(self.w, outbound(self.w, responds_to=(request.filing_number,)))
+        with self.assertRaises(CorrespondenceRejected) as caught:
+            self.edit(request, requires_response=False, response_due_on=None)
+        self.assertIn("Quita primero las respuestas ligadas.", caught.exception.errors)
+        request.refresh_from_db()
+        self.assertTrue(request.requires_response)
+
+    def test_a_voided_answer_does_not_block(self) -> None:
+        request = register(self.w)
+        answer = register(self.w, outbound(self.w, responds_to=(request.filing_number,)))
+        services.void_communication(self.ctx, self.w.project, answer.pk, "Radicada por error.")
+        self.edit(request, requires_response=False, response_due_on=None)
+        request.refresh_from_db()
+        self.assertFalse(request.requires_response)
+
+    def test_not_when_closed_without_response(self) -> None:
+        request = register(self.w)
+        services.close_without_response(
+            self.ctx, self.w.project, request.pk, "La interventoría la retiró."
+        )
+        with self.assertRaises(CorrespondenceRejected) as caught:
+            self.edit(request, requires_response=False, response_due_on=None)
+        self.assertIn("La comunicación está cerrada sin respuesta.", caught.exception.errors)

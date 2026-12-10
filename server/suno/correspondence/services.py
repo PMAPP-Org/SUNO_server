@@ -524,6 +524,13 @@ def update_communication(
             raise CorrespondenceRejected(["Una comunicación anulada no se edita."])
         if data.direction != communication.direction:
             raise CorrespondenceRejected(["El sentido de una comunicación no se cambia."])
+        if communication.requires_response and not data.requires_response:
+            # Sin esto, los vínculos y el cierre quedan huérfanos y vuelven a contar si se marca
+            # de nuevo (regresión de la revisión de C1).
+            if first_response_on(ctx, communication) is not None:
+                raise CorrespondenceRejected(["Quita primero las respuestas ligadas."])
+            if communication.closed_without_response_at is not None:
+                raise CorrespondenceRejected(["La comunicación está cerrada sin respuesta."])
         _kind, parties = _checked(ctx, data, communication)
         inbound = communication.direction == INBOUND
         values: dict[str, Any] = {
