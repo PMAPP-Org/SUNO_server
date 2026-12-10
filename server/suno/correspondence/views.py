@@ -7,6 +7,7 @@ su política (403). Formularios sin JavaScript (ADR-0020, ⚑D11).
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import date
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -501,6 +502,17 @@ def _proposal(
     return resolve_term(ctx, project, kind, str(direction), entity)
 
 
+def _proposed_due(term: ResolvedTerm, received: date | None) -> date | None:
+    """La fecha límite propuesta; ninguna si la fecha de recibo es futura o tan lejana que el
+    calendario no alcanza (`9999-12-31` daba 500; regresión de la revisión de C1)."""
+    if received is None or received > timezone.localdate():
+        return None
+    try:
+        return term.due(received)
+    except (ValueError, OverflowError):
+        return None
+
+
 def _recalculated(
     form: CommunicationForm, term: ResolvedTerm | None
 ) -> tuple[dict[str, Any], bool]:
@@ -515,7 +527,7 @@ def _recalculated(
     requires_now = bool(values.get("requires_response"))
     requires_edited = proposed != "" and requires_now != (proposed == "1")
     new_requires = requires_now if requires_edited else term.requires_response
-    proposal_due = term.due(received) if received is not None else None
+    proposal_due = _proposed_due(term, received)
     new_due = proposal_due if new_requires else None
     due_edited = values.get("response_due_on") != values.get("proposed_due")
     changed = False

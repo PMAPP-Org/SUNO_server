@@ -137,3 +137,21 @@ class UnsetResponseTests(_World):
         with self.assertRaises(CorrespondenceRejected) as caught:
             self.edit(request, requires_response=False, response_due_on=None)
         self.assertIn("La comunicación está cerrada sin respuesta.", caught.exception.errors)
+
+
+@skip_without_db
+class ExtremeDateTests(_World):
+    """Hallazgo 4: recalcular con `received_on` 9999-12-31 daba 500 en `due_date`."""
+
+    def test_recalculate_with_a_far_date(self) -> None:
+        self.client.force_login(self.w.admin)
+        blank = self.client.get(self.root + "nueva/?blanco=1").content.decode()
+        token = blank.split('name="token" value="', 1)[1].split('"', 1)[0]
+        values = {
+            "accion": "recalcular", "token": token, "direction": "IN",
+            "type": str(self.w.oficio.pk), "subject": "x", "document_date": "2026-03-20",
+            "received_on": "9999-12-31", "sender_entity": str(self.w.supervisor.pk),
+        }  # fmt: skip
+        page = self.client.post(self.root + "nueva/", values)
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(Communication.objects.exists())
