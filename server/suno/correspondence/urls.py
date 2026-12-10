@@ -12,4 +12,12 @@ C = "<uuid:communication_id>/"
 urlpatterns = [
     path("", views.register_list, name="list"),
     path("correspondencia.xlsx", views.export, name="export"),
+    path(C, views.detail, name="detail"),
+    path(C + "editar/", views.edit, name="edit"),
+    path(C + "ligar/", views.link, name="link"),
+    path(C + "desligar/<uuid:link_id>/", views.unlink, name="unlink"),
+    path(C + "cerrar/", views.close, name="close"),
+    path(C + "anular/", views.void, name="void"),
+    path(C + "original/", views.original, name="original"),
+    path(C + "soportes/<uuid:file_id>/", views.file, name="file"),
 ]

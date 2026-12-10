@@ -405,6 +405,7 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .co-summary { white-space: pre-line; overflow-wrap: anywhere; }
 .co-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .co-inline input[type="number"] { width: 6em; }
+.co-inline-form { display: inline; }
 @media (max-width: 640px) {
   .co-facts { grid-template-columns: 1fr; }
   .co-facts dd { margin-bottom: 8px; }

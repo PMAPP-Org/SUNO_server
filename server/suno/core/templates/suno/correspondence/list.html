@@ -47,7 +47,7 @@
       <tbody>
       {% for row, party, state, state_label in rows %}
         <tr>
-          <td>{{ row.filing_number }}</td>
+          <td><a href="{% url 'correspondence:detail' project.pk row.pk %}">{{ row.filing_number }}</a></td>
           <td>{{ row.received_on|date:"d/m/Y" }}</td>
           <td>{{ row.get_direction_display }}</td>
           <td>{{ row.type.name }}</td>

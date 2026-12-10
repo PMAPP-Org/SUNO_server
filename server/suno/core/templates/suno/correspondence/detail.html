@@ -1,0 +1,86 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ communication.filing_number }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="co-detail">
+  <div class="cl-head">
+    <h2 id="co-detail">{{ communication.filing_number }} <span class="co-state co-{{ state }}">{{ state_label }}</span></h2>
+    {% if can_edit %}<a class="button secondary" href="{% url 'correspondence:edit' project.pk communication.pk %}">Editar</a>{% endif %}
+  </div>
+  <dl class="co-facts">
+    <dt>Asunto</dt><dd>{{ communication.subject }}</dd>
+    <dt>Sentido</dt><dd>{{ communication.get_direction_display }}{% if obligation %} · {{ obligation }}{% endif %}</dd>
+    <dt>Tipo</dt><dd>{{ communication.type.name }}</dd>
+    <dt>Fecha del documento</dt><dd>{{ communication.document_date|date:"d/m/Y" }}</dd>
+    <dt>{% if communication.direction == "IN" %}Recibida{% else %}Enviada{% endif %}</dt><dd>{{ communication.received_on|date:"d/m/Y" }}</dd>
+    {% if communication.sender_entity %}<dt>Remitente</dt><dd>{{ communication.sender_entity.name }}{% if communication.sender_contact %} · {{ communication.sender_contact.name }}{% endif %}</dd>{% endif %}
+    <dt>Destinatarios</dt>
+    <dd>{% for link in entities %}{{ link.entity.name }} ({% if link.is_primary %}principal{% else %}{{ link.get_role_display|lower }}{% endif %}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}{% if contacts %}<br>{% for link in contacts %}{{ link.contact.name }} ({{ link.get_role_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</dd>
+    <dt>Referencia externa</dt><dd>{{ communication.external_reference|default:"—" }}</dd>
+    <dt>Fecha límite</dt><dd>{% if communication.requires_response %}{{ communication.response_due_on|date:"d/m/Y" }}{% else %}No requiere respuesta{% endif %}</dd>
+    {% if communication.source_url %}<dt>Webmail</dt><dd><a href="{{ communication.source_url }}" target="_blank" rel="noopener noreferrer">Abrir el correo</a></dd>{% endif %}
+    <dt>Radicó</dt><dd>{{ communication.registered_by }} · {{ communication.registered_at|date:"d/m/Y H:i" }}</dd>
+    {% if communication.closed_without_response_at %}<dt>Cerrada sin respuesta</dt><dd>{{ communication.closed_without_response_by }} · {{ communication.closed_without_response_at|date:"d/m/Y" }} · {{ communication.closed_without_response_reason }}</dd>{% endif %}
+    {% if communication.voided_at %}<dt>Anulada</dt><dd>{{ communication.voided_by }} · {{ communication.voided_at|date:"d/m/Y" }} · {{ communication.void_reason }}</dd>{% endif %}
+  </dl>
+  {% if communication.summary %}<h3>Resumen</h3><p class="co-summary">{{ communication.summary }}</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="co-files">
+  <h2 id="co-files">Soportes</h2>
+  {% if files %}
+  <ul>{% for number, item in files %}<li><a href="{% url 'correspondence:file' project.pk communication.pk item.pk %}">{{ item.file_name }}</a> <small class="cl-note">({{ item.get_role_display|lower }}, {{ item.size|filesizeformat }})</small></li>{% endfor %}</ul>
+  {% else %}<p class="cl-empty">Sin soportes.</p>{% endif %}
+  {% if can_add_original %}
+  <form method="post" enctype="multipart/form-data" action="{% url 'correspondence:original' project.pk communication.pk %}" class="co-form co-inline">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=upload_form.archivo %}
+    <button class="button secondary" type="submit">Subir original</button>
+  </form>
+  {% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="co-links">
+  <h2 id="co-links">Respuestas</h2>
+  <h3>Responde a</h3>
+  {% if answers_to %}<ul>{% for item in answers_to %}<li><a href="{% url 'correspondence:detail' project.pk item.request.pk %}">{{ item.request.filing_number }}</a> · {{ item.request.subject }}{% if can_unlink %} <form method="post" action="{% url 'correspondence:unlink' project.pk communication.pk item.pk %}" class="co-inline-form">{% csrf_token %}<button class="text-link" type="submit">Quitar vínculo</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="cl-empty">—</p>{% endif %}
+  <h3>Respondida por</h3>
+  {% if answered_by %}<ul>{% for item in answered_by %}<li><a href="{% url 'correspondence:detail' project.pk item.response.pk %}">{{ item.response.filing_number }}</a> · {{ item.response.received_on|date:"d/m/Y" }} · {{ item.response.subject }}{% if item.response.voided_at %} <small class="cl-note">(anulada)</small>{% endif %}{% if can_unlink %} <form method="post" action="{% url 'correspondence:unlink' project.pk communication.pk item.pk %}" class="co-inline-form">{% csrf_token %}<button class="text-link" type="submit">Quitar vínculo</button></form>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="cl-empty">—</p>{% endif %}
+  {% if can_link %}
+  <form method="post" action="{% url 'correspondence:link' project.pk communication.pk %}" class="co-form co-inline">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=link_form.filing_number %}
+    <button class="button secondary" type="submit">Ligar respuesta</button>
+  </form>
+  {% endif %}
+</section>
+{% if can_close or can_void %}
+<section class="cl-panel" aria-labelledby="co-actions">
+  <h2 id="co-actions">Acciones</h2>
+  {% if can_close %}
+  <form method="post" action="{% url 'correspondence:close' project.pk communication.pk %}" class="co-form">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=close_form.reason %}
+    <p class="co-actions"><button class="button secondary" type="submit">Cerrar sin respuesta</button></p>
+  </form>
+  {% endif %}
+  {% if can_void %}
+  <form method="post" action="{% url 'correspondence:void' project.pk communication.pk %}" class="co-form">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=void_form.reason %}
+    <p class="co-actions"><button class="button secondary" type="submit">Anular</button></p>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+<section class="cl-panel" aria-labelledby="co-history">
+  <h2 id="co-history">Historial</h2>
+  {% if history %}
+  <div class="pj-scroll">
+    <table class="pj-table">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Qué pasó</th><th scope="col">Quién</th><th scope="col">Detalle</th></tr></thead>
+      <tbody>{% for event, label, text in history %}<tr><td>{{ event.created_at|date:"d/m/Y H:i" }}</td><td>{{ label }}</td><td class="pj-wrap">{{ event.actor|default:"Sistema" }}</td><td class="pj-wrap">{{ text }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}<p class="cl-empty">Sin eventos.</p>{% endif %}
+</section>
+{% endblock %}

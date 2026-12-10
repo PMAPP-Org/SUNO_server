@@ -6,36 +6,75 @@ su política (403). Formularios sin JavaScript (ADR-0020, ⚑D11).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import HttpRequest, HttpResponse
+from django.db.models import Q
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.utils import timezone
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
 from suno.core.download import content_disposition
-from suno.core.models import CommunicationType, CorrespondenceEntity, Direction, Project
+from suno.core.models import (
+    AuditEvent,
+    Communication,
+    CommunicationFile,
+    CommunicationType,
+    CorrespondenceContact,
+    CorrespondenceEntity,
+    Direction,
+    Project,
+)
 from suno.core.policies import (
+    can_close_correspondence,
     can_create_correspondence,
     can_export_correspondence,
+    can_link_correspondence,
     can_manage_correspondence_terms,
+    can_update_correspondence,
+    can_void_correspondence,
 )
 from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
-from .access import get_correspondence_project
+from .access import get_communication, get_correspondence_project
+from .common import CorrespondenceRejected
 from .export import MAX_EXPORT_ROWS, register_workbook
-from .queries import PAGE_SIZE, RegisterFilters, counterpart, dashboard, register_rows
-from .states import STATE_LABELS
+from .files import download_url, stage_original
+from .forms import CommunicationForm, LinkForm, ReasonForm, UploadForm
+from .queries import (
+    ACTION_LABELS,
+    PAGE_SIZE,
+    RegisterFilters,
+    counterpart,
+    dashboard,
+    history,
+    links_of,
+    recipients_of,
+    register_rows,
+)
+from .services import (
+    attach_original,
+    close_without_response,
+    current_state,
+    link_response,
+    unlink_response,
+    update_communication,
+    void_communication,
+)
+from .states import OBLIGATION_LABELS, OPEN_STATES, STATE_LABELS, obligation
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -118,3 +157,309 @@ def export(request: HttpRequest, project_id: UUID) -> HttpResponse:
         fallback="correspondencia",
     )
     return response
+
+
+FIELD_LABELS = {
+    "type_id": "tipo",
+    "subject": "asunto",
+    "summary": "resumen",
+    "document_date": "fecha del documento",
+    "received_on": "fecha de recibo o envío",
+    "sender_entity_id": "remitente",
+    "sender_contact_id": "contacto remitente",
+    "external_reference": "referencia externa",
+    "source_url": "enlace",
+    "requires_response": "respuesta requerida",
+    "response_due_on": "fecha límite",
+}
+
+
+def _choices(ctx: RequestContext, keep: Communication | None = None) -> dict[str, Any]:
+    """Listas del formulario: lo activo, más lo que la comunicación ya usa (al editar)."""
+    type_id = keep.type_id if keep is not None else None
+    entity_ids: set[Any] = set()
+    contact_ids: set[Any] = set()
+    if keep is not None:
+        entities, contacts = recipients_of(ctx, keep)
+        entity_ids = {link.entity_id for link in entities} | {keep.sender_entity_id}
+        contact_ids = {link.contact_id for link in contacts} | {keep.sender_contact_id}
+    return {
+        "types": scoped_qs(ctx, CommunicationType)
+        .filter(Q(is_active=True) | Q(pk=type_id))
+        .order_by("name"),
+        "entities": scoped_qs(ctx, CorrespondenceEntity)
+        .filter(Q(is_active=True) | Q(pk__in=entity_ids - {None}))
+        .order_by("name"),
+        "contacts": scoped_qs(ctx, CorrespondenceContact)
+        .select_related("entity")
+        .filter(Q(is_active=True, entity__is_active=True) | Q(pk__in=contact_ids - {None}))
+        .order_by("entity__name", "name"),
+    }
+
+
+def _numbered(
+    ctx: RequestContext, communication: Communication
+) -> list[tuple[int, CommunicationFile]]:
+    """Original primero (número 0) y los anexos numerados desde 1 (para el nombre de descarga)."""
+    rows = sorted(
+        scoped_qs(ctx, CommunicationFile).filter(communication=communication),
+        key=lambda f: (f.role != "original", f.created_at, f.file_name),
+    )
+    numbered: list[tuple[int, CommunicationFile]] = []
+    count = 0
+    for item in rows:
+        if item.role == "original":
+            numbered.append((0, item))
+        else:
+            count += 1
+            numbered.append((count, item))
+    return numbered
+
+
+def _event_detail(event: AuditEvent) -> str:
+    data = event.metadata or {}
+    parts: list[str] = []
+    if data.get("response"):
+        parts.append(f"{data.get('request')} respondida por {data['response']}")
+    if data.get("changed"):
+        parts.append("Cambió " + ", ".join(FIELD_LABELS.get(n, n) for n in data["changed"]))
+    if data.get("reason"):
+        parts.append(str(data["reason"]))
+    if data.get("files"):
+        parts.append(f"{data['files']} soporte(s)")
+    return " · ".join(parts)
+
+
+@login_required(login_url="platform_login")
+@require_GET
+def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    state = current_state(ctx, communication, timezone.localdate())
+    answers_to, answered_by = links_of(ctx, communication)
+    entities, contacts = recipients_of(ctx, communication)
+    numbered = _numbered(ctx, communication)
+    voided = communication.voided_at is not None
+    has_original = any(item.role == "original" for _, item in numbered)
+    return _render(
+        request,
+        ctx,
+        "suno/correspondence/detail.html",
+        {
+            **_context(ctx, project),
+            "sub": "",
+            "communication": communication,
+            "state": state,
+            "state_label": STATE_LABELS[state],
+            "obligation": (
+                OBLIGATION_LABELS[obligation(communication.direction)]
+                if communication.requires_response
+                else ""
+            ),
+            "entities": entities,
+            "contacts": contacts,
+            "files": numbered,
+            "answers_to": answers_to,
+            "answered_by": answered_by,
+            "history": [
+                (event, ACTION_LABELS.get(event.action, event.action), _event_detail(event))
+                for event in history(ctx, communication)
+            ],
+            "can_edit": can_update_correspondence(ctx, project) and not voided,
+            "can_link": (
+                can_link_correspondence(ctx, project)
+                and communication.requires_response
+                and not voided
+            ),
+            "can_unlink": can_void_correspondence(ctx, project),
+            "can_close": can_close_correspondence(ctx, project) and state in OPEN_STATES,
+            "can_void": can_void_correspondence(ctx, project) and not voided,
+            "can_add_original": (
+                can_update_correspondence(ctx, project) and not voided and not has_original
+            ),
+            "link_form": LinkForm(),
+            "close_form": ReasonForm(prefix="cierre"),
+            "void_form": ReasonForm(prefix="anulacion"),
+            "upload_form": UploadForm(),
+        },
+    )
+
+
+def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any]:
+    entities, contacts = recipients_of(ctx, communication)
+    return {
+        "type": str(communication.type_id),
+        "subject": communication.subject,
+        "summary": communication.summary,
+        "document_date": communication.document_date,
+        "received_on": communication.received_on,
+        "sender_entity": str(communication.sender_entity_id or ""),
+        "sender_contact": str(communication.sender_contact_id or ""),
+        "primary_recipient": next((str(e.entity_id) for e in entities if e.is_primary), ""),
+        "to_entities": [str(e.entity_id) for e in entities if e.role == "to" and not e.is_primary],
+        "cc_entities": [str(e.entity_id) for e in entities if e.role == "cc"],
+        "to_contacts": [str(c.contact_id) for c in contacts if c.role == "to"],
+        "cc_contacts": [str(c.contact_id) for c in contacts if c.role == "cc"],
+        "external_reference": communication.external_reference,
+        "source_url": communication.source_url,
+        "requires_response": communication.requires_response,
+        "response_due_on": communication.response_due_on,
+    }
+
+
+@login_required(login_url="platform_login")
+@require_http_methods(["GET", "POST"])
+def edit(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    if not can_update_correspondence(ctx, project):
+        raise PermissionDenied
+    choices = _choices(ctx, keep=communication)
+    errors: list[str] = []
+    if request.method == "POST":
+        form = CommunicationForm(request.POST, editing=True, **choices)
+        if form.is_valid():
+            try:
+                update_communication(
+                    ctx, project, communication.pk, form.to_data(direction=communication.direction)
+                )
+            except CorrespondenceRejected as exc:
+                errors = exc.errors
+            else:
+                messages.success(request, "Comunicación guardada.")
+                return redirect("correspondence:detail", project.pk, communication.pk)
+    else:
+        form = CommunicationForm(initial=_initial(ctx, communication), editing=True, **choices)
+    return _render(
+        request,
+        ctx,
+        "suno/correspondence/edit.html",
+        {**_context(ctx, project), "sub": "", "communication": communication, "form": form,
+         "errors": errors},
+    )  # fmt: skip
+
+
+def _act(
+    request: HttpRequest,
+    project: Project,
+    communication_id: UUID,
+    action: Callable[[], object],
+    success: str,
+) -> HttpResponse:
+    """Una acción del detalle: su mensaje y de vuelta al detalle. Un 403 o un 404 del servicio
+    no se atrapan."""
+    try:
+        action()
+    except CorrespondenceRejected as exc:
+        for error in exc.errors[:5]:
+            messages.error(request, error)
+    else:
+        messages.success(request, success)
+    return redirect("correspondence:detail", project.pk, communication_id)
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def link(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    number = request.POST.get("filing_number", "")
+    return _act(
+        request,
+        project,
+        communication_id,
+        lambda: link_response(ctx, project, communication_id, number),
+        "Respuesta ligada.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def unlink(
+    request: HttpRequest, project_id: UUID, communication_id: UUID, link_id: UUID
+) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    return _act(
+        request,
+        project,
+        communication_id,
+        lambda: unlink_response(ctx, project, link_id),
+        "Vínculo quitado.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def close(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    reason = request.POST.get("cierre-reason", "")
+    return _act(
+        request,
+        project,
+        communication_id,
+        lambda: close_without_response(ctx, project, communication_id, reason),
+        "Comunicación cerrada sin respuesta.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def void(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    reason = request.POST.get("anulacion-reason", "")
+    return _act(
+        request,
+        project,
+        communication_id,
+        lambda: void_communication(ctx, project, communication_id, reason),
+        "Comunicación anulada.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def original(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    get_communication(ctx, project, communication_id)
+    if not can_update_correspondence(ctx, project):
+        raise PermissionDenied
+    form = UploadForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, "Elige el archivo original.")
+        return redirect("correspondence:detail", project.pk, communication_id)
+    upload = form.cleaned_data["archivo"]
+
+    def store() -> object:
+        staged = stage_original(upload, upload.name or "original")
+        return attach_original(ctx, project, communication_id, staged.files)
+
+    return _act(request, project, communication_id, store, "Original guardado.")
+
+
+@login_required(login_url="platform_login")
+@require_GET
+def file(
+    request: HttpRequest, project_id: UUID, communication_id: UUID, file_id: UUID
+) -> HttpResponse:
+    """URL prefirmada (como el soporte del libro de la 6a); `local://` se arma a mano."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    found = next(((n, f) for n, f in _numbered(ctx, communication) if f.pk == file_id), None)
+    if found is None:
+        raise Http404
+    url = download_url(ctx, project, communication, found[1], found[0])
+    scheme = urlsplit(url).scheme
+    if scheme == "local":
+        response = HttpResponse(status=302)
+        response["Location"] = url
+        return response
+    if scheme == "https" or (scheme == "http" and settings.DEBUG):
+        return redirect(url)
+    raise Http404
