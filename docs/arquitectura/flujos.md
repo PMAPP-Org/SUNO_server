@@ -179,3 +179,51 @@ sequenceDiagram
 ```
 
 Exportar (`…/flujo/flujo.xlsx`) hace el mismo cálculo, pide `can_export_costs` y audita `cashflow.exported`. "Días de pago" se cambia en la página "Organización" (`plataforma/organizacion/`): permiso de administrar accesos, fila de la organización bloqueada (`lock_organization`) y auditoría `org.payment_days_changed` con el valor anterior y el nuevo.
+
+## Correspondencia (C1)
+
+Registro de la correspondencia de cada obra ([ADR-0044](../adr/0044-registro-de-correspondencia.md)). Sin JavaScript: cada paso es un formulario.
+
+### Radicar desde un `.eml`
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Gestor o Colaborador (web)
+    participant V as correspondence.views
+    participant F as correspondence.files / eml / prefill
+    participant S as correspondence.services
+    participant B as BlobStore (S3 o disco)
+    participant PG as PostgreSQL
+
+    U->>V: POST …/correspondencia/nueva/ (archivo)
+    V->>F: stage_original: firma del archivo (.eml, .msg o PDF), parse_eml (texto, nunca HTML)
+    F->>B: put_blob del original y de cada anexo (sin fila Blob)
+    F-->>V: token firmado (1 h): org, usuario, obra, nonce, huellas, Message-ID
+    V->>PG: prefill: sugerencias del directorio (correo exacto, dominio), Message-ID repetido
+    V-->>U: formulario prellenado con el plazo propuesto y su origen
+    U->>V: "Recalcular plazo" (opcional): resolve_term(obra, tipo, sentido, entidad)
+    U->>V: "Radicar"
+    V->>S: register_communication(ctx, obra, datos, token)
+    S->>B: head de cada archivo (fuera de la transacción)
+    S->>PG: BEGIN; lock_project; gastar nonce; contador FOR UPDATE (+1)
+    S->>PG: comunicación con radicado, partes, Blob y soportes, "Responde a" (FOR UPDATE por pk)
+    S->>PG: audit communication.registered; COMMIT
+    V-->>U: redirección al detalle con el radicado
+```
+
+Lo subido y nunca radicado no tiene fila `Blob`: lo borra el GC de subidas sin confirmar a las 24 h ([ADR-0007](../adr/0007-adjuntos-s3-por-contenido.md)).
+
+### Estado de una comunicación
+
+```mermaid
+flowchart LR
+    datos["voided_at, requires_response,<br/>response_due_on, closed_without_response_at,<br/>primera respuesta no anulada (received_on)"]
+    py["states.derive_state<br/>(detalle, pruebas)"]
+    sql["queries.with_state<br/>(CASE en SQL: registro, filtros, tablero)"]
+    estado["anulada · informativa · a tiempo · tarde ·<br/>cerrada · vencida · pendiente"]
+    datos --> py --> estado
+    datos --> sql --> estado
+```
+
+"Hoy" es la fecha local de la organización. Una prueba comprueba que el estado en Python y en SQL coincide para cada caso.

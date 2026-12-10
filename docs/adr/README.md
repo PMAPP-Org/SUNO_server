@@ -48,3 +48,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0041](0041-ingesta-por-grupos-y-carga-abierta.md) | Ingesta del push por grupos de altas y criterio de carga abierto | Aceptada |
 | [0042](0042-cierre-mensual-por-obra.md) | Cierre mensual de costos por obra, fecha corrida y EAC por método | Aceptada |
 | [0043](0043-flujo-de-caja-proyectado.md) | Flujo de caja proyectado por obra (pagos esperados) | Aceptada |
+| [0044](0044-registro-de-correspondencia.md) | Registro de correspondencia por obra, radicado y estado derivado | Aceptada |

@@ -401,3 +401,35 @@ Las páginas son nuevas, en el estilo de Control, Cierre y Flujo de caja, y debe
 - Hostinger: [configuración IMAP](https://www.hostinger.com/support/1575756-how-to-get-email-account-configuration-details-for-hostinger-email/).
 - Entregables: [Procore Submittals](https://support.procore.com/products/online/user-guide/project-level/submittals/best-practices-submittals/best-practices-submittal-project-configurations) y [CMAA, registro de submittals](https://www.cmaanet.org/sites/default/files/resource/Submittal%20Register.pdf).
 - Radicación en Colombia: [ANI, boletín 18](https://www.ani.gov.co/sites/default/files/tema-interes-ci//boletin_no._18.pdf) y [IDU, PR-DO-01](https://www.idu.gov.co/Archivos_Portal/Micrositios/Mapa_procesos/doc/3H_Gestion_Documental/03_Procedimientos/2022/02-11-22/PR-DO-01_GESTION_Y_TRAMITE_DE_COMUNICACIONES_OFICIALES_RECI_9.pdf).
+
+## Decisiones del plan
+
+Las decisiones ⚑ del plan (`plans/2026-12-09-correspondencia-c1-registro-plan.md`), aprobadas por el usuario tal como las recomendaba el plan e implementadas así:
+
+- **D1 — Código:** modelos en `core/models/correspondence.py`; paquete `server/suno/correspondence/` sin `apps.py`; plantillas en `core/templates/suno/correspondence/`; estilos `co-*` en `projects.css`; la siembra de tipos en `core/organization_services.py`.
+- **D2 — Capacidades:** Gestor `create, read, update, delete, review, assign, reverse, export, schedule`; Colaborador `create, read, update, assign`; Consulta `read, export`.
+- **D3 — Quién la recibe:** Propietario y Administración, Gestor con alcance de organización (`LEGACY_GRANTS` y migración idempotente); los demás, por "Usuarios y accesos".
+- **D4 — Alcance del directorio y los tipos:** leer y crear entidades y contactos con cualquier alcance (el Colaborador sin plazos); gestionar con `update` + `delete` de toda la organización.
+- **D5 — Prefijo:** vacío = el `code` normalizado (o `PRY`), guardado en el primer radicado; editable solo sin comunicaciones; `^[A-Z0-9][A-Z0-9-]{0,19}$`.
+- **D6 — Año del radicado:** el de la fecha local de radicación.
+- **D7 — Partes:** entrante con entidad remitente obligatoria; saliente sin remitente y con destinatario principal (`is_primary`, solo `to`); un contacto destinatario agrega su entidad.
+- **D8 — Carga en dos pasos:** análisis al subir, `put_blob` sin fila `Blob`, token firmado de 1 h con `nonce` de un solo uso (`CommunicationFormToken`), `head` antes de la transacción, GC existente para lo abandonado; `BlobStore` sin cambios.
+- **D9 — MIME y descarga:** `Blob.mime` de la lista blanca si los bytes casan, si no `application/octet-stream`; descarga `attachment` con nombre generado.
+- **D10 — Originales:** `.eml`, `.msg` (firma OLE) y PDF; lo demás se rechaza.
+- **D11 — Recalcular sin JavaScript:** propuestas ocultas, botón "Recalcular plazo" y aviso al radicar si la propuesta cambió un campo no editado.
+- **D12 — `Message-ID` repetido:** aviso no bloqueante.
+- **D13 — Ligar y desligar:** "Responde a" al radicar, "Ligar respuesta" en el detalle; el Gestor quita un vínculo con auditoría.
+- **D14 — Reglas de las acciones:** cerrar solo pendientes o vencidas; motivos de 10 caracteres; una anulada no cambia; original tardío solo si falta.
+- **D15 — Siembra:** `seed_communication_types` idempotente, por señal `post_save` y por la migración.
+- **D16 — Escrituras del directorio:** bloqueo de la organización y luego de la fila; dominios validados, sin dominios públicos.
+- **D17 — Indicadores:** % a tiempo en `[hoy − 90, hoy]` con "—" sin datos; promedio de días hábiles de todas las respondidas.
+- **D18 — Comunicaciones de una entidad:** las de las obras que el usuario ve y su alcance cubre; las 200 más recientes.
+- **D19 — URLs y navegación:** `plataforma/proyectos/<id>/correspondencia/` y `plataforma/correspondencia/`; pestaña antes de "Importar XML"; enlace con icono `mail` en la barra lateral.
+- **D20 — Excel:** registro filtrado, máximo 10 000 filas, auditoría `communication.exported`.
+- **D21 — Registro:** 50 filas por página, más recientes primero, filtros en la URL.
+- **D22 — Original tardío:** mismos tres tipos; un `.eml` tardío guarda sus anexos y no cambia los datos.
+- **D23 — Festivos que coinciden:** una fecha con los nombres unidos por "; ".
+- **D24 — Orden de bloqueos:** proyecto → `nonce` → contador → comunicaciones citadas; directorio y tipos: organización → fila.
+- **D25 — Datos de demo:** comando `seed_correspondence_demo --org-name …`.
+- **D26 — Documentación del modelo:** `docs/arquitectura/modelo-datos-correspondencia.md`.
+- **D27 — Admin:** solo lectura para entidades, tipos y comunicaciones.

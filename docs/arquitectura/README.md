@@ -10,6 +10,7 @@ La propuesta original de julio de 2026 está en [`../08-arquitectura-propuesta-s
 | [`contenedores.md`](contenedores.md) | C4 nivel 2: servicios Docker, base de datos, almacenamiento, monitoreo, app móvil y web. |
 | [`componentes.md`](componentes.md) | C4 nivel 3: módulos de `server/suno/`, sus responsabilidades y dependencias, incluido el módulo de costos. |
 | [`modelo-datos-costos.md`](modelo-datos-costos.md) | Modelo de datos del módulo de costos, a alto nivel. |
+| [`modelo-datos-correspondencia.md`](modelo-datos-correspondencia.md) | Modelo de datos del módulo de correspondencia (pieza C1). |
 | [`flujos.md`](flujos.md) | Sincronización y flujo de datos entre la app y el servidor. |
 | [`stack.md`](stack.md) | Lenguajes, frameworks y librerías clave, con versión y motivo. |
 

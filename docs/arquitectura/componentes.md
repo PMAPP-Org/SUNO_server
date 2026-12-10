@@ -54,9 +54,12 @@ flowchart TB
         closing["closing<br/>pieza 7a (cierre mensual, EAC)"]
         cashflow["cashflow<br/>pieza 7b (flujo de caja)"]
     end
+    subgraph corresp["Módulo de correspondencia"]
+        correspondence["correspondence<br/>pieza C1 (registro y directorio)"]
+    end
 
     ninja --> authn & sync & attachments & privacy & geo & equip & projects & jobs & serverinfo
-    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & cashflow & equip & core
+    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & cashflow & correspondence & equip & core
     adm --> bo
     wk --> jobs
     sync --> forms & projects
@@ -69,7 +72,8 @@ flowchart TB
     labor --> costs & budgets & attachments & materials & closing
     closing --> control & costs & materials & matrix & projects & budgets & equip & bo & cashflow
     cashflow --> control & closing & costs & projects & budgets & equip & bo
-    campo & costos --> core
+    correspondence --> projects & attachments & materials & bo
+    campo & costos & corresp --> core
 ```
 
 Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`. `closing` usa los cargadores del control para la foto, `lock_project` de `materials` y el acceso a la obra de `costs`; los caminos que escriben en el libro (`costs`, `contracts`, `materials`, `labor`) lo llaman para la guardia de fechas, y `control` para el rango de EAC y el enlace a la foto oficial. `cashflow` (7b) reutiliza los cargadores del control, los meses y el EAC de `closing` y el acceso a la obra de `costs`; `closing.services` lo llama al cerrar para guardar el flujo en la foto (a nivel de paquete es un ciclo, no entre módulos: `cashflow` no importa `closing.services`).
@@ -113,6 +117,14 @@ Se construyó por piezas, cada una con su spec y plan en [`plans/`](../../plans/
 | 7b | `cashflow` | Flujo de caja proyectado por obra: pagos esperados de lo causado con "Días de pago" de la organización (nómina y tareo el mismo día, actas por su neto, bodega al comprar), anticipos y retenciones por devolver de los contratos, costo por ejecutar repartido con el valor planeado restante de las fechas actuales; cinco indicadores, gráfica, tabla y Excel; la proyección se guarda en la foto del cierre (`calc_version 7b.1`) y la desviación se mide contra ella; página "Organización" para "Días de pago" ([ADR-0043](../adr/0043-flujo-de-caja-proyectado.md)). | `2026-12-05-costos-pieza7b-flujo-design.md` |
 
 Todas las páginas del módulo usan la sección **Costos** o **Presupuestos** de la matriz de acceso ([ADR-0022](../adr/0022-matriz-de-permisos-por-seccion.md)); el tareo usa la sección **Mano de obra** ([ADR-0040](../adr/0040-seccion-mano-de-obra-separada-de-costos.md)); el agente de campo recibe 404. Las decisiones que dan forma al módulo están en los ADR 0026–0036, 0039, 0040, 0042 y 0043. El modelo de datos está en [`modelo-datos-costos.md`](modelo-datos-costos.md).
+
+## Módulo de correspondencia
+
+Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`plans/`](../../plans/) ([ADR-0044](../adr/0044-registro-de-correspondencia.md)). Usa la sección **Correspondencia** de la matriz de acceso. `correspondence` depende de `projects` (acceso a la obra y `WorkCalendar` para los días hábiles), `attachments` (almacén de blobs y URL prefirmadas), `materials` (`lock_project`) y `backoffice` (exportación a Excel). El modelo de datos está en [`modelo-datos-correspondencia.md`](modelo-datos-correspondencia.md).
+
+| Pieza | Paquete | Responsabilidad | Spec |
+|---|---|---|---|
+| C1 — Registro y directorio | `correspondence` | Comunicaciones por obra con radicado `PREFIJO-E\|S-AAAA-NNNN` (consecutivo por obra, sentido y año), directorio de entidades y contactos de la organización, tipos con plazos en tres niveles (tipo, obra, entidad) en días hábiles con festivos de Colombia o calendario, control de respuestas en ambos sentidos con estado derivado (Python y SQL), tablero, carga manual o desde `.eml` en dos pasos con soportes inmutables, detalle con historial y Excel. | `2026-12-09-correspondencia-c1-registro-design.md` |
 
 ## Pruebas y guardias de arquitectura
 
