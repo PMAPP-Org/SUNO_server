@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -77,6 +78,17 @@ MAX_URL = 2000
 MAX_RESPONDS_TO = 20
 ALREADY_FILED = "Esta comunicación ya se radicó: el formulario se envió dos veces."
 _https = URLValidator(schemes=["https"])
+_SCHEME = re.compile(r"^\s*([A-Za-z][A-Za-z0-9+.-]*):")
+
+
+def clean_source_url(url: str) -> str:
+    """Sin espacios y con el esquema en minúscula: `URLValidator` acepta `HTTPS://`, pero el
+    CHECK de la BD pide `https://` (regresión de la revisión de C1)."""
+    value = url.strip()
+    found = _SCHEME.match(value)
+    if found:
+        value = found.group(1).lower() + value[found.end(1) :]
+    return value
 
 
 @dataclass(frozen=True)
@@ -138,7 +150,7 @@ def data_errors(data: CommunicationData, today: date) -> list[str]:
         errors.append("La fecha límite no puede ser anterior a la de recibo o envío.")
     if len(data.external_reference.strip()) > MAX_REFERENCE:
         errors.append(f"La referencia externa pasa de {MAX_REFERENCE} caracteres.")
-    url = data.source_url.strip()
+    url = clean_source_url(data.source_url)
     if url:
         try:
             _https(url)
@@ -455,7 +467,7 @@ def register_communication(
             sender_contact_id=data.sender_contact_id if inbound else None,
             external_reference=data.external_reference.strip(),
             message_id=upload.message_id,
-            source_url=data.source_url.strip(),
+            source_url=clean_source_url(data.source_url),
             requires_response=data.requires_response,
             response_due_on=data.response_due_on if data.requires_response else None,
             registered_by_id=ctx.user_id,
@@ -523,7 +535,7 @@ def update_communication(
             "sender_entity_id": data.sender_entity_id if inbound else None,
             "sender_contact_id": data.sender_contact_id if inbound else None,
             "external_reference": data.external_reference.strip(),
-            "source_url": data.source_url.strip(),
+            "source_url": clean_source_url(data.source_url),
             "requires_response": data.requires_response,
             "response_due_on": data.response_due_on if data.requires_response else None,
         }
