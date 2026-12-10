@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from datetime import UTC
+from datetime import UTC, timedelta
 from typing import Any
 from unittest import mock
 
@@ -191,3 +191,34 @@ def _outbound_values(world: Any, **overrides: Any) -> dict[str, Any]:
     }  # fmt: skip
     values.update(overrides)
     return values
+
+
+@skip_without_db
+class SpentTokenPurgeTests(_World):
+    """Hallazgo 6: `CommunicationFormToken` no se limpiaba nunca."""
+
+    def test_the_security_purge_removes_old_tokens(self) -> None:
+        from django.utils import timezone
+
+        from suno.core.models import CommunicationFormToken
+        from suno.jobs import periodic, queue
+        from suno.jobs.worker import Worker, WorkerSettings
+
+        register(self.w)
+        register(self.w)
+        old, recent = CommunicationFormToken.objects.order_by("used_at")
+        CommunicationFormToken.objects.filter(pk=old.pk).update(
+            used_at=timezone.now() - timedelta(days=2)
+        )
+        other = corr_world("Otra")
+        register(other)
+        CommunicationFormToken.objects.filter(org=other.org).update(
+            used_at=timezone.now() - timedelta(days=2)
+        )
+        job_id = queue.enqueue(org_id=self.w.org.pk, job_type=periodic.PURGE_SECURITY_LOGS)
+        self.assertIsNotNone(job_id)
+        Worker(WorkerSettings(worker_id="w", bootstrap_periodic=False)).run_once()
+        left = set(CommunicationFormToken.objects.values_list("pk", flat=True))
+        self.assertNotIn(old.pk, left)
+        self.assertIn(recent.pk, left)
+        self.assertEqual(CommunicationFormToken.objects.filter(org=other.org).count(), 1)

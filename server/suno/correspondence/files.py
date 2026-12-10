@@ -22,6 +22,7 @@ import secrets
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -35,9 +36,17 @@ from suno.attachments.services import register_server_upload
 from suno.attachments.storage import get_blob_store
 from suno.attachments.web import Upload, sniff_mime
 from suno.core.context import RequestContext
-from suno.core.models import OCTET_STREAM, Blob, Communication, CommunicationFile, FileRole, Project
+from suno.core.models import (
+    OCTET_STREAM,
+    Blob,
+    Communication,
+    CommunicationFile,
+    CommunicationFormToken,
+    FileRole,
+    Project,
+)
 from suno.core.policies import can_read_correspondence
-from suno.core.scoping import blob_registry
+from suno.core.scoping import blob_registry, scoped_qs
 
 from .common import CorrespondenceRejected
 from .eml import MAX_EML_BYTES, EmlRejected, ParsedEmail, clean_file_name, parse_eml
@@ -299,3 +308,11 @@ def download_url(
         mime=mime,
         filename=download_name(communication, file, number),
     )
+
+
+def purge_spent_tokens(ctx: RequestContext, *, older_than: datetime) -> int:
+    """Borra los `nonce` gastados de la organización del contexto anteriores a `older_than`.
+    El token firmado vence a la hora (`TOKEN_MAX_AGE`), así que pasado ese plazo el `nonce` ya
+    no protege de nada; lo llama `security.purge_logs` con un día de margen."""
+    deleted, _ = scoped_qs(ctx, CommunicationFormToken).filter(used_at__lt=older_than).delete()
+    return deleted
