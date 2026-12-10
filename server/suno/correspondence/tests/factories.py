@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from email.message import EmailMessage
 from typing import Any
 
 from suno.authn.tests.factories import make_org, make_user
@@ -109,3 +110,32 @@ def corr_world(name: str = "Constructora") -> CorrWorld:
     grant_correspondence(world, contributor, SectionRole.CONTRIBUTOR)
     grant_correspondence(world, viewer, SectionRole.VIEWER)
     return world
+
+
+def sample_eml(
+    *,
+    sender: str = "Ana Pérez <ana@interventoria.com>",
+    to: str = "Obra <obra@constructora.com>",
+    cc: str = "",
+    subject: str = "Solicitud de información",
+    date_header: str = "Tue, 17 Mar 2026 10:00:00 -0500",
+    message_id: str = "<abc123@interventoria.com>",
+    body: str = "Solicitamos el informe de avance.",
+    html: bool = False,
+    attachments: Sequence[tuple[str, bytes]] = (("oficio.pdf", PDF),),
+) -> bytes:
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = to
+    if cc:
+        msg["Cc"] = cc
+    msg["Subject"] = subject
+    msg["Date"] = date_header
+    msg["Message-ID"] = message_id
+    msg.set_content(body, subtype="html" if html else "plain")
+    for name, data in attachments:
+        main, sub = (
+            ("application", "pdf") if data.startswith(b"%PDF-") else ("application", "octet-stream")
+        )
+        msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
+    return msg.as_bytes()
