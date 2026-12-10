@@ -139,3 +139,58 @@ def sample_eml(
         )
         msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
     return msg.as_bytes()
+
+
+DUE = date(2026, 4, 8)  # 10 días hábiles desde TODAY
+
+
+def data(world: CorrWorld, **overrides: Any) -> Any:
+    """Una entrante de la interventoría (con Ana), tipo Oficio, recibida hoy, con respuesta."""
+    from suno.correspondence.services import CommunicationData
+
+    values: dict[str, Any] = {
+        "direction": "IN",
+        "type_id": world.oficio.pk,
+        "subject": "Solicitud de información",
+        "document_date": TODAY,
+        "received_on": TODAY,
+        "requires_response": True,
+        "response_due_on": DUE,
+        "sender_entity_id": world.supervisor.pk,
+        "sender_contact_id": world.ana.pk,
+    }
+    values.update(overrides)
+    return CommunicationData(**values)
+
+
+def outbound(world: CorrWorld, **overrides: Any) -> Any:
+    """Una saliente informativa a la interventoría."""
+    values: dict[str, Any] = {
+        "direction": "OUT",
+        "type_id": world.informe.pk,
+        "subject": "Respuesta",
+        "requires_response": False,
+        "response_due_on": None,
+        "sender_entity_id": None,
+        "sender_contact_id": None,
+        "primary_recipient_id": world.supervisor.pk,
+    }
+    values.update(overrides)
+    return data(world, **values)
+
+
+def register(
+    world: CorrWorld,
+    payload: Any = None,
+    *,
+    user: AppUser | None = None,
+    project: Project | None = None,
+    token: str | None = None,
+) -> Any:
+    from suno.correspondence import files, services
+
+    ctx = world.ctx(user)
+    site = project or world.project
+    return services.register_communication(
+        ctx, site, payload or data(world), token or files.sign_upload(ctx, site)
+    )
