@@ -11,7 +11,8 @@ from unittest import mock
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
-from suno.core.models import Communication, CommunicationFile
+from suno.core.audit import AuditAction
+from suno.core.models import AuditEvent, Communication, CommunicationFile
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -155,3 +156,38 @@ class ExtremeDateTests(_World):
         page = self.client.post(self.root + "nueva/", values)
         self.assertEqual(page.status_code, 200)
         self.assertFalse(Communication.objects.exists())
+
+
+@skip_without_db
+class RecipientAuditTests(_World):
+    """Hallazgo 5: la auditoría de la edición no registraba el cambio de partes."""
+
+    def changed(self) -> list[str]:
+        event = AuditEvent.objects.filter(action=AuditAction.COMMUNICATION_UPDATED).latest(
+            "created_at"
+        )
+        return list(event.metadata["changed"])
+
+    def test_recipients_in_changed(self) -> None:
+        found = register(self.w, outbound(self.w))
+        self.edit(found, **_outbound_values(self.w))
+        self.assertNotIn("recipients", self.changed())
+        self.edit(found, **_outbound_values(self.w, cc_entity_ids=(self.w.supplier.pk,)))
+        self.assertIn("recipients", self.changed())
+        self.edit(
+            found,
+            **_outbound_values(
+                self.w, cc_entity_ids=(self.w.supplier.pk,), cc_contact_ids=(self.w.ana.pk,)
+            ),
+        )
+        self.assertIn("recipients", self.changed())
+
+
+def _outbound_values(world: Any, **overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "direction": "OUT", "type_id": world.informe.pk, "subject": "Respuesta",
+        "requires_response": False, "response_due_on": None, "sender_entity_id": None,
+        "sender_contact_id": None, "primary_recipient_id": world.supervisor.pk,
+    }  # fmt: skip
+    values.update(overrides)
+    return values

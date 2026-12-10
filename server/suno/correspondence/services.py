@@ -286,6 +286,21 @@ def _checked(
     return kind, parties
 
 
+def _recipient_sets(ctx: RequestContext, communication: Communication) -> tuple[Any, Any]:
+    """Las partes destinatarias, para saber si una edición las cambió (auditoría)."""
+    entities = frozenset(
+        scoped_qs(ctx, CommunicationRecipientEntity)
+        .filter(communication=communication)
+        .values_list("entity_id", "role", "is_primary")
+    )
+    contacts = frozenset(
+        scoped_qs(ctx, CommunicationRecipientContact)
+        .filter(communication=communication)
+        .values_list("contact_id", "role")
+    )
+    return entities, contacts
+
+
 def _write_recipients(
     ctx: RequestContext, communication: Communication, data: CommunicationData, parties: _Parties
 ) -> None:
@@ -551,7 +566,10 @@ def update_communication(
             setattr(communication, name, value)
         communication.updated_by_id = ctx.user_id
         communication.save()
+        before = _recipient_sets(ctx, communication)
         _write_recipients(ctx, communication, data, parties)
+        if _recipient_sets(ctx, communication) != before:
+            changed.append("recipients")
         audit.record(
             ctx,
             action=AuditAction.COMMUNICATION_UPDATED,
