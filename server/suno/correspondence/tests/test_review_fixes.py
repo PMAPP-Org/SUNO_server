@@ -21,7 +21,7 @@ from suno.core.tests.dbsupport import (
 from suno.correspondence import eml, services
 from suno.correspondence.common import CorrespondenceRejected
 
-from .factories import TODAY, corr_world, data, outbound, register
+from .factories import DUE, TODAY, corr_world, data, outbound, register
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -259,3 +259,54 @@ class ValidationTests(_World):
                 self.ctx, self.w.project, self.w.informe.pk,
                 requires_response=True, days=5, kind="business",
             )  # fmt: skip
+
+
+@skip_without_db
+class ExplicitRequiresTests(_World):
+    """Hallazgo 8: en el formulario en blanco, la casilla que el usuario cambió antes de la
+    primera propuesta no se sobrescribe al radicar."""
+
+    def post(self, **overrides: Any) -> Any:
+        blank = self.client.get(self.root + "nueva/?blanco=1").content.decode()
+        token = blank.split('name="token" value="', 1)[1].split('"', 1)[0]
+        values: dict[str, Any] = {
+            "accion": "radicar", "token": token, "direction": "IN",
+            "type": str(self.w.informe.pk), "subject": "Informe", "document_date": "2026-03-20",
+            "received_on": "2026-03-20", "sender_entity": str(self.w.supervisor.pk),
+        }  # fmt: skip
+        values.update(overrides)
+        return self.client.post(self.root + "nueva/", values)
+
+    def test_an_explicit_check_on_an_informative_type_is_kept(self) -> None:
+        self.client.force_login(self.w.admin)
+        response = self.post(requires_response="on", response_due_on="2026-04-08")
+        found = Communication.objects.get()
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(found.requires_response)
+        self.assertEqual(found.response_due_on, DUE)
+
+    def test_the_untouched_box_still_takes_the_proposal(self) -> None:
+        """⚑D11 sigue igual: sin propuesta previa, lo que el usuario no tocó toma la propuesta y
+        se muestra antes de radicar."""
+        self.client.force_login(self.w.admin)
+        page = self.post(type=str(self.w.oficio.pk))
+        self.assertFalse(Communication.objects.exists())
+        self.assertContains(page, 'name="response_due_on" value="2026-04-08"', html=False)
+
+    def test_unchecking_after_an_error_is_respected(self) -> None:
+        """Marcada, el formulario vuelve con un error (sin propuesta todavía) y el usuario la
+        desmarca: el siguiente "Radicar" no la vuelve a marcar."""
+        self.client.force_login(self.w.admin)
+        page = self.post(type=str(self.w.oficio.pk), subject="", requires_response="on")
+        body = page.content.decode()
+        self.assertIn('name="proposed_requires" value="1"', body)
+        token = body.split('name="token" value="', 1)[1].split('"', 1)[0]
+        values = {
+            "accion": "radicar", "token": token, "direction": "IN",
+            "type": str(self.w.oficio.pk), "subject": "Oficio", "document_date": "2026-03-20",
+            "received_on": "2026-03-20", "sender_entity": str(self.w.supervisor.pk),
+            "proposed_requires": "1", "proposed_due": "",
+        }  # fmt: skip
+        response = self.client.post(self.root + "nueva/", values)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Communication.objects.get().requires_response)

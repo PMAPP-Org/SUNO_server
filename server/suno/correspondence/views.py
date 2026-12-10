@@ -523,9 +523,11 @@ def _recalculated(
     if term is None:
         return initial, False
     received = values.get("received_on")
-    proposed = values.get("proposed_requires") or ""
+    # Sin propuesta previa, la referencia es la casilla tal como se pintó (sin marcar): marcarla
+    # es una decisión del usuario y se respeta (regresión de la revisión de C1).
+    proposed = values.get("proposed_requires") or "0"
     requires_now = bool(values.get("requires_response"))
-    requires_edited = proposed != "" and requires_now != (proposed == "1")
+    requires_edited = requires_now != (proposed == "1")
     new_requires = requires_now if requires_edited else term.requires_response
     proposal_due = _proposed_due(term, received)
     new_due = proposal_due if new_requires else None
@@ -597,6 +599,21 @@ def _uploaded(
     )
 
 
+def _shown_baseline(form: CommunicationForm, choices: Mapping[str, Any]) -> CommunicationForm:
+    """Un formulario con errores se vuelve a pintar con lo que mandó el usuario. Si todavía no
+    había propuesta, lo que ve pasa a ser la referencia: cambiar la casilla o la fecha después es
+    una decisión suya y el siguiente "Radicar" no la sobrescribe (regresión de la revisión de
+    C1)."""
+    if form.data.get("proposed_requires"):
+        return form
+    data = form.data.copy()
+    data["proposed_requires"] = "1" if form.data.get("requires_response") else "0"
+    data["proposed_due"] = form.data.get("response_due_on", "")
+    again = CommunicationForm(data, **choices)
+    again.is_valid()
+    return again
+
+
 @login_required(login_url="platform_login")
 @require_http_methods(["GET", "POST"])
 def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
@@ -628,7 +645,7 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
         notice = "" if action == "recalcular" else RECALCULATED
         return _new_form(request, ctx, project, again, term=term, notice=notice)
     if not valid:
-        return _new_form(request, ctx, project, form, term=term)
+        return _new_form(request, ctx, project, _shown_baseline(form, choices), term=term)
     try:
         communication = register_communication(
             ctx, project, form.to_data(), form.cleaned_data["token"]
