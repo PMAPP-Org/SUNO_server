@@ -70,6 +70,9 @@ from suno.core.models import (
     Blob,
     BudgetItemVersion,
     BudgetVersionStatus,
+    Communication,
+    CommunicationType,
+    CorrespondenceEntity,
     Device,
     FormTemplate,
     FormTemplateVersion,
@@ -1014,3 +1017,22 @@ class PeriodSnapshotAdmin(ReadOnlyAdmin):
     """La foto es inmutable (también en la BD)."""
 
     list_display = ("period", "version", "taken_at", "superseded_at", "fingerprint")
+
+
+@admin.register(CorrespondenceEntity)
+class CorrespondenceEntityAdmin(ReadOnlyAdmin):
+    """Correspondencia C1 (⚑D27): se edita en la web, con auditoría."""
+
+    list_display = ("name", "role", "is_active", "org")
+    list_filter = ("role", "is_active")
+
+
+@admin.register(CommunicationType)
+class CommunicationTypeAdmin(ReadOnlyAdmin):
+    list_display = ("name", "requires_response", "response_days", "response_day_kind", "org")
+
+
+@admin.register(Communication)
+class CommunicationAdmin(ReadOnlyAdmin):
+    list_display = ("filing_number", "project", "direction", "subject", "received_on", "org")
+    list_filter = ("direction",)

@@ -1,0 +1,111 @@
+"""Mundo de prueba de correspondencia. Las pruebas sí pueden usar `Model.objects`."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from suno.authn.tests.factories import make_org, make_user
+from suno.core.access import AccessScope, Section, SectionRole
+from suno.core.access_services import set_section_grant
+from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.models import (
+    AppUser,
+    CommunicationType,
+    CorrespondenceContact,
+    CorrespondenceEntity,
+    Organization,
+    Project,
+    Role,
+)
+
+#: "Hoy" de las pruebas: viernes. El lunes 23/03/2026 es festivo (San José).
+TODAY = date(2026, 3, 20)
+#: Un PDF mínimo: lo que se revisa son sus primeros bytes (`%PDF-`).
+PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+
+@dataclass
+class CorrWorld:
+    org: Organization
+    admin: AppUser
+    contributor: AppUser
+    viewer: AppUser
+    project: Project
+    other_project: Project
+    oficio: CommunicationType
+    informe: CommunicationType
+    supervisor: CorrespondenceEntity
+    ana: CorrespondenceContact
+    supplier: CorrespondenceEntity
+
+    def ctx(self, user: AppUser | None = None) -> RequestContext:
+        who = user or self.admin
+        return resolve_request_context(Principal(user_id=who.pk, org_id=who.org_id))
+
+
+def grant_correspondence(
+    world: CorrWorld,
+    user: AppUser,
+    role: Any,
+    *,
+    scope: Any = AccessScope.ORGANIZATION,
+    projects: Sequence[Project] = (),
+) -> None:
+    set_section_grant(
+        world.ctx(),
+        user_id=user.pk,
+        section=Section.CORRESPONDENCE,
+        role=role,
+        scope=scope,
+        project_ids=[p.pk for p in projects],
+    )
+
+
+def corr_world(name: str = "Constructora") -> CorrWorld:
+    """La Administración es Gestora de Correspondencia (`LEGACY_GRANTS`); el Colaborador y la
+    Consulta tienen membresía de Observador (que da Proyectos) y su grant de la sección."""
+    org = make_org(name)
+    slug = name.lower().replace(" ", "-")
+    admin = make_user(org, username=f"admin-{slug}", role=Role.ADMIN)
+    contributor = make_user(org, username=f"colab-{slug}", role=Role.VIEWER)
+    viewer = make_user(org, username=f"consulta-{slug}", role=Role.VIEWER)
+    project = Project.objects.create(org=org, name=f"Obra {name}", code="OB-1", created_by=admin)
+    other = Project.objects.create(org=org, name=f"Otra obra {name}", created_by=admin)
+    supervisor = CorrespondenceEntity.objects.create(
+        org=org,
+        name="Interventoría XYZ",
+        role="supervisor",
+        email_domains=["interventoria.com"],
+        created_by=admin,
+    )
+    ana = CorrespondenceContact.objects.create(
+        org=org,
+        entity=supervisor,
+        name="Ana Pérez",
+        position="Directora de interventoría",
+        email="ana@interventoria.com",
+        created_by=admin,
+    )
+    supplier = CorrespondenceEntity.objects.create(
+        org=org, name="Concretos SA", role="supplier", email_domains=["concretos.co"],
+        created_by=admin,
+    )  # fmt: skip
+    world = CorrWorld(
+        org=org,
+        admin=admin,
+        contributor=contributor,
+        viewer=viewer,
+        project=project,
+        other_project=other,
+        oficio=CommunicationType.objects.get(org=org, name="Oficio"),
+        informe=CommunicationType.objects.get(org=org, name="Informe"),
+        supervisor=supervisor,
+        ana=ana,
+        supplier=supplier,
+    )
+    grant_correspondence(world, contributor, SectionRole.CONTRIBUTOR)
+    grant_correspondence(world, viewer, SectionRole.VIEWER)
+    return world

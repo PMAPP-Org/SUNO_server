@@ -1,4 +1,5 @@
-"""Configuración de la organización (costos, pieza 7b, spec 3): "Días de pago"."""
+"""Configuración de la organización: "Días de pago" (costos, pieza 7b) y catálogos por defecto
+(correspondencia C1)."""
 
 from __future__ import annotations
 
@@ -8,10 +9,10 @@ from django.db import transaction
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
-from suno.core.models import Organization
+from suno.core.models import CommunicationType, Organization
 from suno.core.models.tenancy import MAX_PAYMENT_DAYS
 from suno.core.policies import can_manage_organization
-from suno.core.scoping import lock_organization
+from suno.core.scoping import lock_organization, scoped_qs
 
 
 def set_payment_days(ctx: RequestContext, days: int) -> Organization:
@@ -35,3 +36,34 @@ def set_payment_days(ctx: RequestContext, days: int) -> Organization:
             metadata={"before": before, "after": days},
         )
     return organization
+
+
+#: Tipos de comunicación de toda organización nueva (correspondencia C1, spec 1.2): nombre,
+#: requiere respuesta y días hábiles. La migración 0035 guarda una copia congelada.
+DEFAULT_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
+    ("Oficio", True, 10),
+    ("Solicitud", True, 10),
+    ("Derecho de petición", True, 15),
+    ("Notificación", False, None),
+    ("Acta", False, None),
+    ("Informe", False, None),
+    ("Otro", False, None),
+)
+
+
+def seed_communication_types(ctx: RequestContext) -> None:
+    """Crea los tipos por defecto que falten en la organización del contexto (⚑D15). Un tipo
+    con el mismo nombre (sin distinguir mayúsculas) ya existente se deja como está."""
+    scoped_qs(ctx, CommunicationType).bulk_create(
+        [
+            CommunicationType(
+                org_id=ctx.org_id,
+                name=name,
+                requires_response=requires,
+                response_days=days,
+                response_day_kind="business",
+            )
+            for name, requires, days in DEFAULT_COMMUNICATION_TYPES
+        ],
+        ignore_conflicts=True,
+    )

@@ -1,0 +1,491 @@
+"""Correspondencia, pieza C1 (spec 1): directorio y tipos de la organización; comunicaciones,
+contador del radicado, partes, respuestas y soportes de cada obra.
+
+- El estado de una comunicación no se guarda: se deriva (`correspondence.states`).
+- El radicado (`filing_number`) se calcula al crear y no se modifica nunca.
+- Un soporte no se borra ni se reemplaza; mientras falte el original se puede subir uno.
+- Las tablas de partes llevan organización (ADR-011) y se escriben directo: no hay
+  `ManyToManyField` (⚑D7).
+- La regla "un dominio en una sola entidad activa" la impone el servicio bajo el bloqueo de la
+  organización (⚑D16): la BD no la puede expresar sobre un arreglo sin extensiones.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from django.contrib.postgres.fields import ArrayField
+from django.db import models
+from django.db.models import F, Q
+from django.db.models.functions import Lower
+
+from .base import OrgScopedModel
+
+#: Tope de cualquier plazo (spec 1.1 y 1.2).
+MAX_TERM_DAYS = 120
+_KINDS = ["business", "calendar"]
+
+
+class DayKind(models.TextChoices):
+    BUSINESS = "business", "Días hábiles"
+    CALENDAR = "calendar", "Días calendario"
+
+
+class EntityRole(models.TextChoices):
+    CLIENT = "client", "Cliente"
+    SUPERVISOR = "supervisor", "Interventoría"
+    SUBCONTRACTOR = "subcontractor", "Subcontratista"
+    SUPPLIER = "supplier", "Proveedor"
+    AUTHORITY = "authority", "Entidad pública"
+    OTHER = "other", "Otro"
+
+
+class Direction(models.TextChoices):
+    IN = "IN", "Entrante"
+    OUT = "OUT", "Saliente"
+
+
+class RecipientRole(models.TextChoices):
+    TO = "to", "Para"
+    CC = "cc", "Con copia"
+
+
+class FileRole(models.TextChoices):
+    ORIGINAL = "original", "Original"
+    ATTACHMENT = "attachment", "Anexo"
+
+
+def _pair_ok(days: str, kind: str) -> Q:
+    """Spec 1.1: los dos nulos, o días entre 1 y 120 con su clase. Los `isnull=False` del segundo
+    caso no sobran: en SQL, `NULL >= 1` es `NULL` y un `CHECK` lo deja pasar."""
+    both = Q(**{f"{days}__isnull": False, f"{kind}__isnull": False})
+    return Q(**{f"{days}__isnull": True, f"{kind}__isnull": True}) | (
+        both & Q(**{f"{days}__gte": 1, f"{days}__lte": MAX_TERM_DAYS, f"{kind}__in": _KINDS})
+    )
+
+
+def _term_checks(prefix: str) -> list[models.BaseConstraint]:
+    """Spec 1.2: días nulos o entre 1 y 120; sin respuesta, sin días; clase conocida."""
+    return [
+        models.CheckConstraint(
+            condition=Q(response_days__isnull=True)
+            | Q(response_days__gte=1, response_days__lte=MAX_TERM_DAYS),
+            name=f"{prefix}_days_range",
+        ),
+        models.CheckConstraint(
+            condition=Q(requires_response=True) | Q(response_days__isnull=True),
+            name=f"{prefix}_days_need_response",
+        ),
+        models.CheckConstraint(
+            condition=Q(response_day_kind__in=_KINDS), name=f"{prefix}_day_kind"
+        ),
+    ]
+
+
+def _author(verbose: str, *, null: bool = False) -> models.ForeignKey:
+    return models.ForeignKey(
+        "core.AppUser",
+        null=null,
+        blank=null,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=verbose,
+    )
+
+
+class CorrespondenceEntity(OrgScopedModel):
+    """Entidad del directorio (spec 1.1): cliente, interventoría, proveedor… Compartida entre
+    proyectos; no se borra si tiene comunicaciones: se desactiva."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=200, verbose_name="nombre")
+    tax_id = models.CharField(max_length=40, blank=True, verbose_name="NIT")
+    role = models.CharField(
+        max_length=16, choices=EntityRole.choices, default=EntityRole.OTHER, verbose_name="tipo"
+    )
+    #: En minúscula y sin `@`; sin dominios de correo públicos (⚑D16).
+    email_domains = ArrayField(
+        models.CharField(max_length=253), default=list, blank=True, verbose_name="dominios"
+    )
+    #: Plazo para responder lo que esta entidad nos manda (lo que debemos).
+    inbound_response_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="plazo para responderle"
+    )
+    inbound_day_kind = models.CharField(
+        max_length=10, choices=DayKind.choices, null=True, blank=True, verbose_name="clase"
+    )
+    #: Plazo en que esta entidad debe respondernos (lo que nos deben).
+    outbound_response_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="plazo en que nos responde"
+    )
+    outbound_day_kind = models.CharField(
+        max_length=10, choices=DayKind.choices, null=True, blank=True, verbose_name="clase"
+    )
+    is_active = models.BooleanField(default=True, verbose_name="activa")
+    created_by = _author("creó")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = _author("editó", null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "correspondence_entity"
+        ordering = ["name"]
+        verbose_name = "entidad de correspondencia"
+        verbose_name_plural = "entidades de correspondencia"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "org", name="corr_entity_org_name_ci_uq"),
+            models.CheckConstraint(
+                condition=_pair_ok("inbound_response_days", "inbound_day_kind"),
+                name="corr_entity_inbound_term",
+            ),
+            models.CheckConstraint(
+                condition=_pair_ok("outbound_response_days", "outbound_day_kind"),
+                name="corr_entity_outbound_term",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CorrespondenceContact(OrgScopedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity = models.ForeignKey(
+        CorrespondenceEntity,
+        on_delete=models.PROTECT,
+        related_name="contacts",
+        verbose_name="entidad",
+    )
+    name = models.CharField(max_length=160, verbose_name="nombre")
+    position = models.CharField(max_length=120, blank=True, verbose_name="cargo")
+    email = models.EmailField(blank=True, verbose_name="correo")
+    phone = models.CharField(max_length=40, blank=True, verbose_name="teléfono")
+    is_active = models.BooleanField(default=True, verbose_name="activo")
+    created_by = _author("creó")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = _author("editó", null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "correspondence_contact"
+        ordering = ["name"]
+        verbose_name = "contacto de correspondencia"
+        verbose_name_plural = "contactos de correspondencia"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["org", "email"],
+                condition=Q(is_active=True) & ~Q(email=""),
+                name="corr_contact_active_email_uq",
+            ),
+            models.CheckConstraint(
+                condition=Q(email=Lower("email")), name="corr_contact_email_lower"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CommunicationType(OrgScopedModel):
+    """Tipo de comunicación de la organización (spec 1.2), con su plazo por defecto."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=80, verbose_name="nombre")
+    requires_response = models.BooleanField(default=False, verbose_name="requiere respuesta")
+    response_days = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="días")
+    response_day_kind = models.CharField(
+        max_length=10, choices=DayKind.choices, default=DayKind.BUSINESS, verbose_name="clase"
+    )
+    is_active = models.BooleanField(default=True, verbose_name="activo")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "communication_type"
+        ordering = ["name"]
+        verbose_name = "tipo de comunicación"
+        verbose_name_plural = "tipos de comunicación"
+        constraints = [
+            models.UniqueConstraint(Lower("name"), "org", name="communication_type_org_name_ci_uq"),
+            *_term_checks("communication_type"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ProjectCommunicationTerm(OrgScopedModel):
+    """Plazo de un tipo en una obra (spec 1.2). Sin fila, la obra usa el de la organización."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        "core.Project", on_delete=models.CASCADE, related_name="communication_terms"
+    )
+    type = models.ForeignKey(CommunicationType, on_delete=models.PROTECT, related_name="+")
+    requires_response = models.BooleanField(verbose_name="requiere respuesta")
+    response_days = models.PositiveSmallIntegerField(null=True, blank=True, verbose_name="días")
+    response_day_kind = models.CharField(
+        max_length=10, choices=DayKind.choices, default=DayKind.BUSINESS, verbose_name="clase"
+    )
+    updated_by = _author("editó")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "project_communication_term"
+        verbose_name = "plazo de la obra"
+        verbose_name_plural = "plazos de la obra"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "type"], name="project_communication_term_uq"
+            ),
+            *_term_checks("project_communication_term"),
+        ]
+
+
+class CorrespondenceCounter(OrgScopedModel):
+    """Consecutivo del radicado por obra, sentido y año (spec 1.3). Se toma con
+    `select_for_update` dentro de la transacción del registro."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey("core.Project", on_delete=models.PROTECT, related_name="+")
+    direction = models.CharField(max_length=3, choices=Direction.choices)
+    year = models.PositiveSmallIntegerField()
+    last_number = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        db_table = "correspondence_counter"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "direction", "year"], name="corr_counter_uq"
+            ),
+        ]
+
+
+class Communication(OrgScopedModel):
+    """Una comunicación radicada (spec 1.3)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(
+        "core.Project", on_delete=models.PROTECT, related_name="communications"
+    )
+    direction = models.CharField(max_length=3, choices=Direction.choices, verbose_name="sentido")
+    year = models.PositiveSmallIntegerField(verbose_name="año")
+    sequence = models.PositiveIntegerField(verbose_name="consecutivo")
+    #: `PREFIJO-E|S-AAAA-NNNN`. No se modifica nunca.
+    filing_number = models.CharField(max_length=40, verbose_name="radicado")
+    type = models.ForeignKey(
+        CommunicationType, on_delete=models.PROTECT, related_name="communications"
+    )
+    subject = models.CharField(max_length=300, verbose_name="asunto")
+    summary = models.TextField(blank=True, verbose_name="resumen")
+    document_date = models.DateField(verbose_name="fecha del documento")
+    #: Entrante: cuándo se recibió. Saliente: cuándo se envió. Desde aquí corre el plazo.
+    received_on = models.DateField(verbose_name="fecha de recibo o envío")
+    sender_entity = models.ForeignKey(
+        CorrespondenceEntity,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sent_communications",
+    )
+    sender_contact = models.ForeignKey(
+        CorrespondenceContact,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="sent_communications",
+    )
+    external_reference = models.CharField(
+        max_length=80, blank=True, verbose_name="referencia externa"
+    )
+    #: `Message-ID` del correo (spec 3). Para la deduplicación de C2.
+    message_id = models.CharField(max_length=998, blank=True, verbose_name="Message-ID")
+    source_url = models.URLField(max_length=2000, blank=True, verbose_name="enlace al webmail")
+    requires_response = models.BooleanField(verbose_name="requiere respuesta")
+    response_due_on = models.DateField(null=True, blank=True, verbose_name="fecha límite")
+    closed_without_response_at = models.DateTimeField(null=True, blank=True)
+    closed_without_response_by = _author("cerró sin respuesta", null=True)
+    closed_without_response_reason = models.CharField(max_length=500, blank=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = _author("anuló", null=True)
+    void_reason = models.CharField(max_length=500, blank=True)
+    registered_by = _author("radicó")
+    registered_at = models.DateTimeField(auto_now_add=True)
+    updated_by = _author("editó", null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "communication"
+        ordering = ["-registered_at", "-sequence"]
+        verbose_name = "comunicación"
+        verbose_name_plural = "comunicaciones"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "direction", "year", "sequence"],
+                name="communication_sequence_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["project", "filing_number"], name="communication_filing_uq"
+            ),
+            models.CheckConstraint(
+                condition=Q(sequence__gte=1), name="communication_sequence_positive"
+            ),
+            models.CheckConstraint(
+                condition=Q(requires_response=True, response_due_on__isnull=False)
+                | Q(requires_response=False, response_due_on__isnull=True),
+                name="communication_due_coherent",
+            ),
+            models.CheckConstraint(
+                condition=Q(direction="IN", sender_entity__isnull=False)
+                | Q(direction="OUT", sender_entity__isnull=True, sender_contact__isnull=True),
+                name="communication_sender_by_direction",
+            ),
+            models.CheckConstraint(
+                condition=Q(source_url="") | Q(source_url__startswith="https://"),
+                name="communication_source_https",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    closed_without_response_at__isnull=True,
+                    closed_without_response_by__isnull=True,
+                    closed_without_response_reason="",
+                )
+                | (
+                    Q(
+                        closed_without_response_at__isnull=False,
+                        closed_without_response_by__isnull=False,
+                    )
+                    & ~Q(closed_without_response_reason="")
+                ),
+                name="communication_closed_ok",
+            ),
+            models.CheckConstraint(
+                condition=Q(voided_at__isnull=True, voided_by__isnull=True, void_reason="")
+                | (Q(voided_at__isnull=False, voided_by__isnull=False) & ~Q(void_reason="")),
+                name="communication_void_ok",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["project", "received_on"], name="communication_received_idx"),
+            models.Index(
+                fields=["org", "message_id"],
+                condition=~Q(message_id=""),
+                name="communication_message_id_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.filing_number
+
+
+class CommunicationRecipientEntity(OrgScopedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    communication = models.ForeignKey(
+        Communication, on_delete=models.PROTECT, related_name="recipient_entity_links"
+    )
+    entity = models.ForeignKey(
+        CorrespondenceEntity, on_delete=models.PROTECT, related_name="received_links"
+    )
+    role = models.CharField(max_length=2, choices=RecipientRole.choices)
+    #: Destinatario principal de una saliente: de él sale el plazo de la entidad (⚑D7).
+    is_primary = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "communication_recipient_entity"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["communication", "entity"], name="comm_recipient_entity_uq"
+            ),
+            models.UniqueConstraint(
+                fields=["communication"],
+                condition=Q(is_primary=True),
+                name="comm_recipient_one_primary",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_primary=False) | Q(role="to"), name="comm_recipient_primary_is_to"
+            ),
+        ]
+
+
+class CommunicationRecipientContact(OrgScopedModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    communication = models.ForeignKey(
+        Communication, on_delete=models.PROTECT, related_name="recipient_contact_links"
+    )
+    contact = models.ForeignKey(
+        CorrespondenceContact, on_delete=models.PROTECT, related_name="received_links"
+    )
+    role = models.CharField(max_length=2, choices=RecipientRole.choices)
+
+    class Meta:
+        db_table = "communication_recipient_contact"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["communication", "contact"], name="comm_recipient_contact_uq"
+            ),
+        ]
+
+
+class CommunicationResponse(OrgScopedModel):
+    """`response` responde a `request` (spec 1.3). Las reglas de proyecto, sentido y respuesta
+    requerida las comprueba el servicio."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    request = models.ForeignKey(
+        Communication, on_delete=models.PROTECT, related_name="response_links"
+    )
+    response = models.ForeignKey(
+        Communication, on_delete=models.PROTECT, related_name="request_links"
+    )
+    created_by = _author("ligó")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "communication_response"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["request", "response"], name="communication_response_uq"
+            ),
+            models.CheckConstraint(
+                condition=~Q(request=F("response")), name="communication_response_not_self"
+            ),
+        ]
+
+
+class CommunicationFile(OrgScopedModel):
+    """Soporte inmutable de una comunicación (spec 1.3): el original y sus anexos."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    communication = models.ForeignKey(Communication, on_delete=models.PROTECT, related_name="files")
+    blob = models.ForeignKey("core.Blob", on_delete=models.PROTECT, related_name="+")
+    role = models.CharField(max_length=10, choices=FileRole.choices)
+    #: El nombre que traía (solo para mostrarlo; la descarga usa uno generado, ⚑D9).
+    file_name = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=120, blank=True)
+    size = models.PositiveBigIntegerField()
+    created_by = _author("subió")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "communication_file"
+        ordering = ["created_at", "file_name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["communication"],
+                condition=Q(role="original"),
+                name="communication_one_original",
+            ),
+            models.CheckConstraint(condition=Q(size__gte=1), name="communication_file_size"),
+        ]
+
+
+class CommunicationFormToken(OrgScopedModel):
+    """El `nonce` de un formulario de radicación ya usado (⚑D8, como `CostImportToken`)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    nonce = models.CharField(max_length=64, unique=True)
+    used_by = _author("radicó")
+    used_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "communication_form_token"

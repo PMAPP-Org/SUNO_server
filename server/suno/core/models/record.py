@@ -9,12 +9,12 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from .base import (
+    BLOB_MIME_CHOICES,
     LAT_MAX,
     LAT_MIN,
     LON_MAX,
     LON_MIN,
     AttachmentRole,
-    MimeType,
     OrgScopedModel,
     SyncedModel,
     finite_q,
@@ -215,11 +215,15 @@ class Blob(models.Model):
       así que la tabla no filtra nada por sí sola. La autorización de
       descarga se resuelve por `record_attachment` (Paso 10), nunca
       consultando `blob` directamente.
+
+    Desde la correspondencia C1, `mime` admite también `application/octet-stream` para los
+    soportes que no son de la lista blanca de la app (⚑D9 del plan C1); los adjuntos de campo
+    siguen limitados por `MimeType`.
     """
 
     sha256 = models.CharField(max_length=64, primary_key=True, editable=False)
     size = models.PositiveBigIntegerField(editable=False, validators=[MinValueValidator(1)])
-    mime = models.CharField(max_length=64, choices=MimeType.choices, editable=False)
+    mime = models.CharField(max_length=64, choices=BLOB_MIME_CHOICES, editable=False)
     # `blobs/{sha256[0:2]}/{sha256[2:4]}/{sha256}` (ADR-007). Se deriva del
     # hash, pero se persiste para no acoplar la lectura al esquema de rutas.
     bucket_key = models.TextField(editable=False)
