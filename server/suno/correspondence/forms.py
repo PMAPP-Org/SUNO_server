@@ -16,8 +16,11 @@ from suno.core.models import (
     CorrespondenceEntity,
     DayKind,
     Direction,
+    EntityRole,
 )
 
+from .catalog import TypeData
+from .directory import ContactData, EntityData, parse_domains
 from .files import ACCEPT_ORIGINAL
 from .services import CommunicationData
 
@@ -160,3 +163,101 @@ class TermForm(forms.Form):
     requires_response = forms.BooleanField(label="Requiere respuesta", required=False)
     days = forms.IntegerField(label="Días", required=False, min_value=1, max_value=120)
     kind = forms.ChoiceField(label="Clase", choices=DayKind.choices)
+
+
+TERM_FIELDS = ("inbound_days", "inbound_kind", "outbound_days", "outbound_kind")
+
+
+class EntityForm(forms.Form):
+    name = forms.CharField(label="Nombre", max_length=200)
+    role = forms.ChoiceField(label="Tipo", choices=EntityRole.choices)
+    tax_id = forms.CharField(label="NIT", max_length=40, required=False)
+    email_domains = forms.CharField(
+        label="Dominios de correo (separados por comas)",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    inbound_days = forms.IntegerField(
+        label="Plazo para responderle (días)", required=False, min_value=1, max_value=120
+    )
+    inbound_kind = forms.ChoiceField(label="Clase", choices=DayKind.choices, required=False)
+    outbound_days = forms.IntegerField(
+        label="Plazo en que nos responde (días)", required=False, min_value=1, max_value=120
+    )
+    outbound_kind = forms.ChoiceField(label="Clase", choices=DayKind.choices, required=False)
+    is_active = forms.BooleanField(label="Activa", required=False)
+
+    def __init__(self, *args: Any, can_set_terms: bool, editing: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not can_set_terms:
+            for name in TERM_FIELDS:
+                del self.fields[name]
+        if not editing:
+            del self.fields["is_active"]
+
+    def to_data(self) -> EntityData:
+        values = self.cleaned_data
+        return EntityData(
+            name=values["name"],
+            role=values["role"],
+            tax_id=values.get("tax_id") or "",
+            email_domains=parse_domains(values.get("email_domains") or ""),
+            inbound_days=values.get("inbound_days"),
+            inbound_kind=values.get("inbound_kind") or None,
+            outbound_days=values.get("outbound_days"),
+            outbound_kind=values.get("outbound_kind") or None,
+            is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
+        )
+
+
+class ContactForm(forms.Form):
+    entity = forms.ChoiceField(label="Entidad")
+    name = forms.CharField(label="Nombre", max_length=160)
+    position = forms.CharField(label="Cargo", max_length=120, required=False)
+    email = forms.CharField(label="Correo", max_length=254, required=False)
+    phone = forms.CharField(label="Teléfono", max_length=40, required=False)
+    is_active = forms.BooleanField(label="Activo", required=False)
+
+    def __init__(
+        self, *args: Any, entities: Iterable[CorrespondenceEntity], editing: bool, **kwargs: Any
+    ) -> None:
+        super().__init__(*args, **kwargs)
+        fields: Any = self.fields
+        fields["entity"].choices = [(str(e.pk), e.name) for e in entities]
+        if not editing:
+            del self.fields["is_active"]
+
+    def to_data(self) -> ContactData:
+        values = self.cleaned_data
+        return ContactData(
+            entity_id=UUID(values["entity"]),
+            name=values["name"],
+            position=values.get("position") or "",
+            email=values.get("email") or "",
+            phone=values.get("phone") or "",
+            is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
+        )
+
+
+class TypeForm(forms.Form):
+    name = forms.CharField(label="Nombre", max_length=80)
+    requires_response = forms.BooleanField(label="Requiere respuesta", required=False)
+    response_days = forms.IntegerField(label="Días", required=False, min_value=1, max_value=120)
+    response_day_kind = forms.ChoiceField(label="Clase", choices=DayKind.choices)
+    is_active = forms.BooleanField(label="Activo", required=False)
+
+    def __init__(self, *args: Any, editing: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not editing:
+            del self.fields["is_active"]
+
+    def to_data(self) -> TypeData:
+        values = self.cleaned_data
+        requires = bool(values.get("requires_response"))
+        return TypeData(
+            name=values["name"],
+            requires_response=requires,
+            response_days=values.get("response_days") if requires else None,
+            response_day_kind=values["response_day_kind"],
+            is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
+        )

@@ -1,0 +1,22 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{% if kind %}Editar {{ kind.name }}{% else %}Nuevo tipo{% endif %}{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:types' %}">Tipos de comunicación</a></p><h1>{% if kind %}Editar {{ kind.name }}{% else %}Nuevo tipo{% endif %}</h1></div>
+</section>
+<section class="pj-panel">
+  {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+  <form method="post" class="co-form">
+    {% csrf_token %}
+    <div class="co-grid">
+      {% include "suno/correspondence/_field.html" with field=form.name %}
+      <label class="co-check">{{ form.requires_response }} {{ form.requires_response.label }}</label>
+      {% include "suno/correspondence/_field.html" with field=form.response_days %}
+      {% include "suno/correspondence/_field.html" with field=form.response_day_kind %}
+    </div>
+    {% if form.is_active %}<label class="co-check">{{ form.is_active }} {{ form.is_active.label }}</label>{% endif %}
+    <p class="cl-note">Cambiar un plazo no toca las fechas límite ya radicadas.</p>
+    <p class="co-actions"><button class="button" type="submit">Guardar</button></p>
+  </form>
+</section>
+{% endblock %}

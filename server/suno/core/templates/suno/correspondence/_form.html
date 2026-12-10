@@ -24,6 +24,7 @@
     {% include "suno/correspondence/_field.html" with field=form.to_contacts %}
     {% include "suno/correspondence/_field.html" with field=form.cc_contacts %}
   </div>
+  <p class="cl-note">¿Falta una entidad o un contacto? <a href="{% url 'correspondence_org:directory' %}" target="_blank" rel="noopener">Abre el directorio</a>, créalo y vuelve con «Recalcular plazo», que actualiza las listas.</p>
 </fieldset>
 <fieldset>
   <legend>Respuesta</legend>

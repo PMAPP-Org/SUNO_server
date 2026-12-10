@@ -1,0 +1,44 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Directorio de correspondencia{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Directorio</h1><p>Entidades y contactos de la organización, compartidos entre las obras.</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="directory" %}</div>
+</section>
+<section class="pj-panel">
+  <form method="get" class="pj-filters" aria-label="Filtros del directorio">
+    <label>Nombre o NIT <input name="texto" value="{{ text }}" maxlength="100"></label>
+    <label>Tipo <select name="tipo"><option value="">Todos</option>{% for value, label in roles %}<option value="{{ value }}" {% if value == role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Estado <select name="estado">{% for key, label in states.items %}<option value="{{ key }}" {% if key == state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="button" type="submit">Filtrar</button>
+  </form>
+  {% if can_add %}<p class="co-actions"><a class="button" href="{% url 'correspondence_org:entity_new' %}">Nueva entidad</a></p>{% endif %}
+</section>
+<section class="pj-panel">
+  {% if page.object_list %}
+  <div class="pj-scroll">
+    <table class="pj-table">
+      <caption class="sr-only">Entidades del directorio</caption>
+      <thead><tr><th scope="col">Entidad</th><th scope="col">Tipo</th><th scope="col">NIT</th><th scope="col">Dominios</th><th scope="col" class="num">Contactos</th><th scope="col">Estado</th></tr></thead>
+      <tbody>
+      {% for e in page.object_list %}
+        <tr>
+          <td class="pj-name"><a href="{% url 'correspondence_org:entity' e.pk %}">{{ e.name }}</a></td>
+          <td>{{ e.get_role_display }}</td>
+          <td>{{ e.tax_id|default:"—" }}</td>
+          <td class="pj-wrap">{{ e.email_domains|join:", "|default:"—" }}</td>
+          <td class="num">{{ e.contact_count }}</td>
+          <td>{% if e.is_active %}Activa{% else %}<span class="pj-muted">Inactiva</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="cst-pages" aria-label="Páginas">
+    {% if page.has_previous %}<a href="?{{ query }}&amp;pagina={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} entidad{{ page.paginator.count|pluralize:"es" }}</span>
+    {% if page.has_next %}<a href="?{{ query }}&amp;pagina={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% else %}<p class="pj-empty">No hay entidades con estos filtros.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Tipos de comunicación{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Tipos de comunicación</h1><p>El plazo de cada tipo vale para todas las obras, salvo que la obra o la entidad tengan uno propio.</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="types" %}</div>
+</section>
+<section class="pj-panel">
+  {% if can_manage_directory %}<p class="co-actions"><a class="button" href="{% url 'correspondence_org:type_new' %}">Nuevo tipo</a></p>{% endif %}
+  <div class="pj-scroll">
+    <table class="pj-table">
+      <caption class="sr-only">Tipos de comunicación</caption>
+      <thead><tr><th scope="col">Tipo</th><th scope="col">Plazo</th><th scope="col">Estado</th></tr></thead>
+      <tbody>{% for kind, text in rows %}<tr><td>{% if can_manage_directory %}<a href="{% url 'correspondence_org:type_edit' kind.pk %}">{{ kind.name }}</a>{% else %}{{ kind.name }}{% endif %}</td><td>{{ text }}</td><td>{% if kind.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

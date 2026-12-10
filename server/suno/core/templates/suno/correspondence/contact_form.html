@@ -1,0 +1,22 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{% if contact %}Editar {{ contact.name }}{% else %}Nuevo contacto{% endif %}{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:directory' %}">Directorio</a>{% if entity %} · <a href="{% url 'correspondence_org:entity' entity.pk %}">{{ entity.name }}</a>{% endif %}</p><h1>{% if contact %}Editar {{ contact.name }}{% else %}Nuevo contacto{% endif %}</h1></div>
+</section>
+<section class="pj-panel">
+  {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+  <form method="post" class="co-form">
+    {% csrf_token %}
+    <div class="co-grid">
+      {% include "suno/correspondence/_field.html" with field=form.entity %}
+      {% include "suno/correspondence/_field.html" with field=form.name %}
+      {% include "suno/correspondence/_field.html" with field=form.position %}
+      {% include "suno/correspondence/_field.html" with field=form.email %}
+      {% include "suno/correspondence/_field.html" with field=form.phone %}
+    </div>
+    {% if form.is_active %}<label class="co-check">{{ form.is_active }} {{ form.is_active.label }}</label>{% endif %}
+    <p class="co-actions"><button class="button" type="submit">Guardar</button></p>
+  </form>
+</section>
+{% endblock %}
