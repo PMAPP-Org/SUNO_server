@@ -1,0 +1,70 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Correspondencia · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="co-board">
+  <div class="cl-head">
+    <h2 id="co-board">Tablero</h2>
+  </div>
+  <div class="cl-metrics co-metrics">
+    <article>
+      <span>Debemos responder</span>
+      <strong>{{ board.owe_pending }} pendiente{{ board.owe_pending|pluralize }}</strong>
+      <small{% if board.owe_overdue %} class="pj-late"{% endif %}>{{ board.owe_overdue }} vencida{{ board.owe_overdue|pluralize }}</small>
+      <small>Respuesta promedio: {% if board.owe_avg_days is not None %}{{ board.owe_avg_days|floatformat:1 }} días hábiles{% else %}—{% endif %}</small>
+    </article>
+    <article>
+      <span>Nos deben</span>
+      <strong>{{ board.owed_pending }} pendiente{{ board.owed_pending|pluralize }}</strong>
+      <small{% if board.owed_overdue %} class="pj-late"{% endif %}>{{ board.owed_overdue }} vencida{{ board.owed_overdue|pluralize }}</small>
+      <small>Respuesta promedio: {% if board.owed_avg_days is not None %}{{ board.owed_avg_days|floatformat:1 }} días hábiles{% else %}—{% endif %}</small>
+    </article>
+    <article><span>Vencen en 7 días</span><strong>{{ board.due_soon }}</strong><small>Pendientes con fecha límite hasta dentro de una semana.</small></article>
+    <article><span>Respondidas a tiempo (90 días)</span><strong>{% if board.on_time_pct is not None %}{{ board.on_time_pct|floatformat:1 }}&nbsp;%{% else %}—{% endif %}</strong><small>Solicitudes con fecha límite en los últimos 90 días.</small></article>
+  </div>
+</section>
+<section class="cl-panel" aria-labelledby="co-register">
+  <div class="cl-head">
+    <h2 id="co-register">Registro</h2>
+    {% if can_export_correspondence %}<a class="button secondary" href="{% url 'correspondence:export' project.pk %}{% if filters.query %}?{{ filters.query }}{% endif %}">Exportar (Excel)</a>{% endif %}
+  </div>
+  <form method="get" class="pj-filters" aria-label="Filtros del registro">
+    <label>Radicado, asunto o referencia <input name="texto" value="{{ filters.text }}" maxlength="100"></label>
+    <label>Sentido <select name="sentido"><option value="">Todos</option>{% for value, label in directions %}<option value="{{ value }}" {% if value == filters.direction %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Tipo <select name="tipo"><option value="">Todos</option>{% for t in types %}<option value="{{ t.pk }}" {% if t.pk == filters.type_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
+    <label>Estado <select name="estado"><option value="">Todos</option>{% for value, label in state_labels.items %}<option value="{{ value }}" {% if value == filters.state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Entidad <select name="entidad"><option value="">Todas</option>{% for e in entities %}<option value="{{ e.pk }}" {% if e.pk == filters.entity_id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></label>
+    <label>Desde <input type="date" name="desde" value="{{ filters.date_from|date:'Y-m-d' }}"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{ filters.date_to|date:'Y-m-d' }}"></label>
+    <button class="button" type="submit">Filtrar</button>
+  </form>
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="pj-table co-table">
+      <caption class="sr-only">Comunicaciones de la obra</caption>
+      <thead><tr><th scope="col">Radicado</th><th scope="col">Fecha</th><th scope="col">Sentido</th><th scope="col">Tipo</th><th scope="col">Asunto</th><th scope="col">Entidad</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
+      <tbody>
+      {% for row, party, state, state_label in rows %}
+        <tr>
+          <td>{{ row.filing_number }}</td>
+          <td>{{ row.received_on|date:"d/m/Y" }}</td>
+          <td>{{ row.get_direction_display }}</td>
+          <td>{{ row.type.name }}</td>
+          <td class="pj-name">{{ row.subject }}</td>
+          <td class="pj-wrap">{{ party|default:"—" }}</td>
+          <td><span class="co-state co-{{ state }}">{{ state_label }}</span></td>
+          <td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="cst-pages" aria-label="Páginas">
+    {% if page.has_previous %}<a href="?{{ filters.query }}&amp;pagina={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} comunicaci{{ page.paginator.count|pluralize:"ón,ones" }}</span>
+    {% if page.has_next %}<a href="?{{ filters.query }}&amp;pagina={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% else %}<p class="pj-empty">No hay comunicaciones con estos filtros.</p>{% endif %}
+</section>
+{% endblock %}

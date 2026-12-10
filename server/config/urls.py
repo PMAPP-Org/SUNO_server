@@ -60,6 +60,10 @@ urlpatterns = [
         "plataforma/proyectos/<uuid:project_id>/tareo/",
         include("suno.labor.urls"),
     ),
+    path(
+        "plataforma/proyectos/<uuid:project_id>/correspondencia/",
+        include("suno.correspondence.urls"),
+    ),
     path("admin/", admin.site.urls),
     path("v1/", api.urls),
 ]
