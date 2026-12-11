@@ -6,6 +6,7 @@ import unittest
 from importlib import import_module
 
 from django.apps import apps
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
 
 from suno.authn.tests.factories import make_org, make_user
@@ -54,5 +55,6 @@ class CorrespondenceBackfillTests(TestCase):
             [(admin.pk, SectionRole.MANAGER, AccessScope.ORGANIZATION)],
         )
         self.assertFalse(grants.filter(user=supervisor).exists())
-        MIGRATION.reverse_correspondence(apps, None)
+        with connection.schema_editor() as editor:
+            MIGRATION.reverse_correspondence(apps, editor)
         self.assertFalse(SectionGrant.objects.filter(section=Section.CORRESPONDENCE).exists())
