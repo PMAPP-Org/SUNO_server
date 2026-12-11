@@ -79,6 +79,9 @@ def reverse_correspondence(apps, schema_editor):
         grant__section="CORRESPONDENCE"
     ).delete()
     apps.get_model("core", "SectionGrant").objects.filter(section="CORRESPONDENCE").delete()
+    # Las FK diferidas dejan eventos pendientes y PostgreSQL no permite el ALTER TABLE de
+    # `section_grant` que sigue en la reversa ("pending trigger events"): se disparan ya.
+    schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
 
 
 class Migration(migrations.Migration):
