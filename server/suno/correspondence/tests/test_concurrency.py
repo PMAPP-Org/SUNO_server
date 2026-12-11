@@ -57,3 +57,23 @@ class FilingRaceTests(TransactionTestCase):
         numbers = sorted(Communication.objects.values_list("filing_number", flat=True))
         self.assertEqual(numbers, [f"OB-1-E-2026-000{n}" for n in range(1, 5)])
         self.assertEqual(CorrespondenceCounter.objects.get().last_number, 4)
+
+    def test_the_same_token_twice_at_once_files_once(self) -> None:
+        """Revisión de C1: un doble envío simultáneo del mismo formulario radica una sola vez."""
+        from suno.correspondence import files
+        from suno.correspondence.common import CorrespondenceRejected
+        from suno.correspondence.services import ALREADY_FILED
+
+        token = files.sign_upload(self.w.ctx(), self.w.project)
+        rejected: list[list[str]] = []
+
+        def file() -> object:
+            try:
+                return register(self.w, token=token)
+            except CorrespondenceRejected as exc:
+                rejected.append(exc.errors)
+                return None
+
+        self.assertEqual(self.race(file, file), ["ok", "ok"])
+        self.assertEqual(Communication.objects.count(), 1)
+        self.assertEqual(rejected, [[ALREADY_FILED]])
