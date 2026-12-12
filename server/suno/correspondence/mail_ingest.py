@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.db.models.functions import MD5
 from django.utils import timezone
 
 from suno.attachments.blobstore import BlobStore
@@ -238,8 +239,13 @@ def already_seen(ctx: RequestContext, account: MailAccount, message_id: str, sha
         return True
     if not message_id:
         return False
+    digest = hashlib.md5(message_id.encode(), usedforsecurity=False).hexdigest()
     return (
-        scoped_qs(ctx, MailMessage).filter(message_id=message_id).exists()
+        # Por el MD5, que es lo que indexa la BD (revisión de C2), y luego el valor exacto.
+        scoped_qs(ctx, MailMessage)
+        .alias(message_md5=MD5("message_id"))
+        .filter(message_md5=digest, message_id=message_id)
+        .exists()
         or scoped_qs(ctx, Communication).filter(message_id=message_id).exists()
     )
 

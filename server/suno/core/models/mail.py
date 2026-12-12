@@ -16,8 +16,8 @@ import uuid
 
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
-from django.db.models import Q
-from django.db.models.functions import Length, Lower
+from django.db.models import F, Q
+from django.db.models.functions import MD5, Length, Lower
 from django.db.models.lookups import GreaterThanOrEqual
 
 from .base import OrgScopedModel
@@ -360,8 +360,11 @@ class MailMessage(OrgScopedModel):
                 condition=~Q(sha256=""),
                 name="mail_message_sha256_uq",
             ),
+            # Sobre el MD5 (revisión de C2): un `Message-ID` de hasta 998 caracteres no ASCII
+            # pasa el límite de una fila de índice btree (2704 bytes).
             models.UniqueConstraint(
-                fields=["org", "message_id"],
+                F("org"),
+                MD5("message_id"),
                 condition=~Q(message_id=""),
                 name="mail_message_message_id_uq",
             ),

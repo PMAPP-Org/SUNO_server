@@ -491,3 +491,22 @@ class GuardedTests(unittest.TestCase):
                 with self.assertRaises(imap.ImapError) as caught:
                     imap._guarded(imap.PROTOCOL)(boom)()  # noqa: SLF001
                 self.assertEqual(caught.exception.kind, imap.PROTOCOL)
+
+
+class LongMessageIdTests(SyncTestCase):
+    def test_a_long_non_ascii_message_id_still_deduplicates(self) -> None:
+        """Regresión (revisión de C2): un `Message-ID` largo y no ASCII pasaba el límite de una
+        fila de índice btree (2704 bytes) y la deduplicación se perdía."""
+        # ~2950 bytes en UTF-8 que no se comprimen (TOAST comprimiría una repetición).
+        message_id = "<" + "".join(chr(0x4E00 + (n * 7919) % 20000) for n in range(980)) + "@x.co>"
+
+        def utf8(**values: Any) -> bytes:  # cabecera UTF-8 (RFC 6532)
+            raw = eml(message_id="<LARGO@x.co>", **values)
+            return raw.replace(b"<LARGO@x.co>", message_id.encode())
+
+        self.inbox.add(1, utf8(), MARCH)
+        self.inbox.add(2, utf8(subject="Otra copia"), MARCH)
+        report = self.run_sync()
+        self.assertEqual(report.status, "ok")
+        self.assertEqual(report.counts, {"inbox": 1, "duplicate": 1})
+        self.assertEqual(MailMessage.objects.get().message_id, message_id)

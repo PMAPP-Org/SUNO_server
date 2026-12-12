@@ -227,7 +227,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='mailmessage',
-            constraint=models.UniqueConstraint(condition=models.Q(('message_id', ''), _negated=True), fields=('org', 'message_id'), name='mail_message_message_id_uq'),
+            constraint=models.UniqueConstraint(models.F('org'), django.db.models.functions.text.MD5('message_id'), condition=models.Q(('message_id', ''), _negated=True), name='mail_message_message_id_uq'),
         ),
         migrations.AddConstraint(
             model_name='mailmessage',
