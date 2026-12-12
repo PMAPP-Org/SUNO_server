@@ -404,7 +404,10 @@ class LeaseClockTests(SyncTestCase):
         start = timezone.now()
         second = make_account(self.w.corr, address="otra@constructora.com")
         MailAccount.objects.filter(pk=second.pk).update(
-            sync_lease_owner="muerto", sync_lease_until=start + timedelta(minutes=10)
+            sync_lease_owner="muerto",
+            sync_lease_until=start + timedelta(minutes=10),
+            # Se lee después de la primera (que nunca se leyó).
+            last_sync_at=start - timedelta(days=1),
         )
         calls = iter([start] + [start + timedelta(minutes=20)] * 1000)
         with mock.patch.object(mail_sync, "_clock_now", side_effect=lambda: next(calls)):
