@@ -4,11 +4,16 @@ Siembra offline, como `seed_control_demo`: busca la organización y su administr
 contexto (por eso está en las exenciones de `core/tests/test_architecture.py`) y escribe todo con
 los servicios de la pieza, con el contexto de esa administración. En la primera obra de la
 organización deja una docena de comunicaciones en todos los estados.
+
+Con `--correo` (C2) agrega dos cuentas de correo (una con error), dos reglas y cinco correos en
+"Por clasificar", para revisar las páginas de la ingesta sin un servidor IMAP.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
+from email.message import EmailMessage
+from email.utils import format_datetime
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
@@ -20,12 +25,16 @@ from suno.core.models import (
     Communication,
     CommunicationType,
     CorrespondenceEntity,
+    MailAccount,
+    MailMessage,
     Organization,
     Project,
     Role,
 )
+from suno.core.scoping import scoped_qs
 from suno.correspondence import files, services
 from suno.correspondence.directory import ContactData, EntityData, create_contact, create_entity
+from suno.correspondence.mail_rules import RuleData, create_rule
 from suno.correspondence.services import CommunicationData
 
 DEMO_ENTITY = "Interventoría Demo"
@@ -36,6 +45,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--org-name", required=True)
+        parser.add_argument("--correo", action="store_true", help="También la ingesta (C2).")
 
     def handle(self, *args: Any, **options: Any) -> None:
         org = Organization.objects.filter(name=options["org_name"]).first()
@@ -178,6 +188,8 @@ class Command(BaseCommand):
             response_due_on=today + timedelta(days=6),
         )
         services.void_communication(ctx, project, voided.pk, "Duplicado del oficio anterior.")
+        if options.get("correo"):
+            self._mail(ctx, project, supervisor.pk, kinds)
         count = Communication.objects.filter(project=project).count()
         self.stdout.write(
             self.style.SUCCESS(
@@ -185,3 +197,72 @@ class Command(BaseCommand):
                 f"Página: /plataforma/proyectos/{project.pk}/correspondencia/"
             )
         )
+
+    def _mail(self, ctx: Any, project: Project, entity_id: Any, kinds: dict[str, Any]) -> None:
+        """C2: cuentas, reglas y bandeja de ejemplo (sin contraseña: no se conectan)."""
+        now = timezone.now()
+        today = timezone.localdate()
+        accounts = scoped_qs(ctx, MailAccount)
+        common = {"org_id": ctx.org_id, "created_by_id": ctx.user_id, "since": today}
+        office = accounts.create(
+            address="obra@constructora-demo.co", provider="hostinger",
+            host="imap.hostinger.com", username="obra@constructora-demo.co", mode="dedicated",
+            default_project=project, last_sync_at=now - timedelta(minutes=4), **common,
+        )  # fmt: skip
+        accounts.create(
+            address="gerencia.demo@gmail.com", provider="gmail", host="imap.gmail.com",
+            username="gerencia.demo@gmail.com", mode="personal", status="error",
+            last_error="El servidor rechazó el usuario o la contraseña.",
+            last_error_at=now - timedelta(hours=2), error_since=now - timedelta(hours=3),
+            failure_count=2, auth_failure_count=2, **common,
+        )  # fmt: skip
+        create_rule(ctx, RuleData(
+            name="Oficios de la interventoría", project_id=project.pk, type_id=kinds["Oficio"],
+            action="file", party_entity_id=entity_id, subject_terms=("oficio",),
+        ))  # fmt: skip
+        create_rule(ctx, RuleData(
+            name="Cotizaciones a la bandeja", project_id=project.pk,
+            type_id=kinds["Solicitud"], action="inbox", party_domain="concretos-demo.co",
+        ))  # fmt: skip
+        samples = [
+            ("inbox", "ana@interventoria-demo.co", [], "Observaciones al informe semanal",
+             "default_project", project, ""),
+            ("inbox", "ventas@concretos-demo.co", [], "Cotización de acero de refuerzo",
+             "rule", project, ""),
+            ("inbox", "vecino@gmail.com", [], "Queja por ruido en la noche", "none", None, ""),
+            ("sent", "obra@constructora-demo.co", ["compras@proveedor-demo.co"],
+             "Pedido de cemento", "none", None, ""),
+            ("inbox", "desconocido@empresa-demo.co", [], "Planos actualizados (adjuntos grandes)",
+             "none", None, "too_large"),
+        ]  # fmt: skip
+        body = "Buenos días: les escribimos en relación con la obra."
+        for number, (folder, sender, to, subject, reason, proposed, outcome) in enumerate(samples):
+            sent_at = now - timedelta(hours=number * 5)
+            stored: dict[str, Any] = {}
+            if not outcome:
+                # El `.eml` de verdad en el almacén, para probar "Radicar" desde la bandeja.
+                staged = files.stage_email(_demo_eml(sender, to, subject, body, sent_at), None)
+                blobs = files.register_staged(staged)
+                stored = {
+                    "files": [item.as_list() for item in staged],
+                    "blob": blobs[staged[0].sha256],
+                    "sha256": staged[0].sha256,
+                }
+            scoped_qs(ctx, MailMessage).create(
+                org_id=ctx.org_id, account=office, folder_role=folder, uid=number + 1,
+                uidvalidity=1, from_address=sender, to_addresses=to, subject=subject,
+                body=body, sent_at=sent_at, outcome=outcome or "inbox", reason=reason,
+                proposed_project=proposed,
+                proposed_type_id=kinds["Solicitud"] if proposed else None,
+                received_at=sent_at, **stored,
+            )  # fmt: skip
+
+
+def _demo_eml(sender: str, to: list[str], subject: str, body: str, sent_at: Any) -> bytes:
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = ", ".join(to) or "obra@constructora-demo.co"
+    message["Subject"] = subject
+    message["Date"] = format_datetime(sent_at)
+    message.set_content(body)
+    return message.as_bytes()
