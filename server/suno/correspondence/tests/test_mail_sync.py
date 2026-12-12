@@ -389,3 +389,48 @@ class StatusDuringTheRunTests(SyncTestCase):
 
                 self.run_sync(connector=connector)
                 self.assertEqual(self.account().status, status)
+
+
+class LeaseClockTests(SyncTestCase):
+    """Regresiones de la revisión de C2: el arriendo usa la hora real de cada paso y se renueva."""
+
+    def test_several_slow_accounts_use_the_real_time(self) -> None:
+        from suno.correspondence import mail_sync
+
+        from .mail_factories import make_account
+
+        # Una segunda cuenta con el arriendo de un worker muerto que vence 10 min después del
+        # inicio del periódico; la primera tarda 20 min.
+        start = timezone.now()
+        second = make_account(self.w.corr, address="otra@constructora.com")
+        MailAccount.objects.filter(pk=second.pk).update(
+            sync_lease_owner="muerto", sync_lease_until=start + timedelta(minutes=10)
+        )
+        calls = iter([start] + [start + timedelta(minutes=20)] * 1000)
+        with mock.patch.object(mail_sync, "_clock_now", side_effect=lambda: next(calls)):
+            result = sync_organization(self.w.corr.org.pk, **self.w.run_kwargs())
+        self.assertEqual(result["accounts"], 2)
+        self.assertNotIn("locked", result)
+        self.assertEqual(result["ok"], 2)
+
+    def test_the_lease_is_renewed_while_reading(self) -> None:
+        from suno.correspondence import mail_sync
+
+        for uid in range(1, 46):
+            self.inbox.add(uid, eml(message_id=f"<{uid}@x>"), MARCH)
+        with mock.patch.object(mail_sync, "_renew", wraps=mail_sync._renew) as spy:  # noqa: SLF001
+            self.assertEqual(self.run_sync(now=None).status, "ok")
+        # Al empezar Recibidos y cada 20 correos (20 y 40).
+        self.assertGreaterEqual(spy.call_count, 3)
+
+    def test_a_lost_lease_stops_the_run(self) -> None:
+        self.inbox.add(1, eml(), MARCH)
+        connect = self.w.network.connector
+
+        def steal(target: Any, timeout: float, **extra: Any) -> Any:
+            MailAccount.objects.filter(pk=self.w.account.pk).update(sync_lease_owner="otro")
+            return connect(target, timeout, **extra)
+
+        report = self.run_sync(connector=steal)
+        self.assertEqual((report.status, report.partial), ("lease_lost", True))
+        self.assertFalse(MailMessage.objects.exists())

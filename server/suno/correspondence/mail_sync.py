@@ -143,6 +143,29 @@ def _acquire(ctx: RequestContext, account_id: Any, owner: str, now: datetime) ->
     return taken == 1
 
 
+#: Cada cuántos correos se renueva el arriendo (además de al empezar cada carpeta).
+LEASE_RENEW_EVERY = 20
+
+
+class _LeaseLost(Exception):
+    """Otro proceso tomó la cuenta (el arriendo venció): esta corrida se detiene."""
+
+
+def _clock_now() -> datetime:
+    """La hora real de cada paso (revisión de C2): no la del inicio del periódico."""
+    return timezone.now()
+
+
+def _renew(ctx: RequestContext, account_id: Any, owner: str, now: datetime) -> bool:
+    until = now + timedelta(seconds=int(settings.MAIL_SYNC_LEASE_SECONDS))
+    renewed = (
+        scoped_qs(ctx, MailAccount)
+        .filter(pk=account_id, sync_lease_owner=owner)
+        .update(sync_lease_until=until)
+    )
+    return renewed == 1
+
+
 def _release(ctx: RequestContext, account_id: Any, owner: str) -> None:
     scoped_qs(ctx, MailAccount).filter(pk=account_id, sync_lease_owner=owner).update(
         sync_lease_owner="", sync_lease_until=None
@@ -267,7 +290,10 @@ def _sync_folder(
     deadline: float,
     store: BlobStore | None,
     clock: Callable[[], float],
+    renew: Callable[[], bool],
 ) -> None:
+    if not renew():
+        raise _LeaseLost
     status = session.examine(cursor.name)
     if cursor.uidvalidity != status.uidvalidity:
         cursor.uidvalidity = status.uidvalidity
@@ -282,7 +308,9 @@ def _sync_folder(
         uids, report.partial = uids[: int(settings.MAIL_SYNC_BATCH)], True
     tz = ZoneInfo(settings.TIME_ZONE)
     folder = cursor.role
-    for head in session.fetch_headers(uids):
+    for number, head in enumerate(session.fetch_headers(uids), start=1):
+        if number % LEASE_RENEW_EVERY == 0 and not renew():
+            raise _LeaseLost
         if clock() > deadline:
             report.partial = True
             return
@@ -358,19 +386,28 @@ def sync_account(
     store: BlobStore | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> SyncReport:
-    """Lee una cuenta. `force` (Sincronizar ahora) no espera a `next_sync_at`."""
-    moment = now or timezone.now()
+    """Lee una cuenta. `force` (Sincronizar ahora) no espera a `next_sync_at`. `now` fija la
+    hora (pruebas); si no, cada paso usa la hora real (revisión de C2: el arriendo y los estados
+    no se calculan con la hora del inicio del periódico)."""
+
+    def current() -> datetime:
+        return now if now is not None else _clock_now()
+
     report = SyncReport()
     if not ingest_configured():
         report.status = "not_configured"
         return report
     owner = uuid.uuid4().hex
-    if not _acquire(ctx, account_id, owner, moment):
+    if not _acquire(ctx, account_id, owner, current()):
         report.status = "locked"
         return report
+
+    def renew() -> bool:
+        return _renew(ctx, account_id, owner, current())
+
     try:
         account = scoped_qs(ctx, MailAccount).select_related("default_project").get(pk=account_id)
-        due = account.next_sync_at is None or account.next_sync_at <= moment
+        due = account.next_sync_at is None or account.next_sync_at <= current()
         if account.status not in (MailAccountStatus.ACTIVE, MailAccountStatus.ERROR) or (
             not force and not due
         ):
@@ -398,20 +435,25 @@ def sync_account(
             if sent is not None:
                 cursors.append(_cursor(ctx, account, str(MailFolderRole.SENT), sent))
             for cursor in cursors:
-                _sync_folder(ctx, session, account, cursor, rules, report, deadline, store, clock)
+                _sync_folder(
+                    ctx, session, account, cursor, rules, report, deadline, store, clock, renew
+                )
+        except _LeaseLost:
+            report.status, report.partial = "lease_lost", True
+            return report
         except MailSecretError as exc:
-            report.status = _mark_failure(ctx, account, AUTH, str(exc), moment)
+            report.status = _mark_failure(ctx, account, AUTH, str(exc), current())
             return report
         except MailTargetRejected as exc:
-            report.status = _mark_failure(ctx, account, "network", str(exc), moment)
+            report.status = _mark_failure(ctx, account, "network", str(exc), current())
             return report
         except ImapError as exc:
-            report.status = _mark_failure(ctx, account, exc.kind, exc.message, moment)
+            report.status = _mark_failure(ctx, account, exc.kind, exc.message, current())
             return report
         finally:
             if session is not None:
                 session.close()
-        _mark_success(ctx, account, moment)
+        _mark_success(ctx, account, current())
         return report
     finally:
         _release(ctx, account_id, owner)
@@ -443,8 +485,9 @@ def sync_organization(
         return totals
     ctx = ingest_context(org_id)
     for account_id in due:
+        # Sin `now=moment`: cada cuenta usa la hora real al tomarla (revisión de C2).
         report = sync_account(
-            ctx, account_id, now=moment, connector=connector, resolver=resolver, store=store
+            ctx, account_id, now=now, connector=connector, resolver=resolver, store=store
         )
         totals[report.status] = totals.get(report.status, 0) + 1
         for kind, count in report.counts.items():
