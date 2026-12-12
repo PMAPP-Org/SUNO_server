@@ -109,3 +109,14 @@ class IngestUserTests(TestCase):
         other = mail_world("Otra").corr.org
         self.assertNotEqual(mail_ingest_user(other.pk), user)
         self.assertEqual(AppUser.objects.filter(display_name=MAIL_INGEST_NAME).count(), 2)
+
+    def test_never_the_user_of_another_organization(self) -> None:
+        """Regresión (revisión de C2): la búsqueda era solo por nombre de usuario."""
+        with_mail_settings(self)
+        mine = mail_world().corr.org
+        other = mail_world("Otra").corr.org
+        AppUser.objects.create(
+            username=f"suno-ingesta-correo-{mine.pk.hex}", org=other, is_active=False
+        )
+        with self.assertRaises(AppUser.DoesNotExist):
+            mail_ingest_user(mine.pk)

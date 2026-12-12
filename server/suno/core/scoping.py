@@ -172,7 +172,8 @@ def mail_ingest_user(org_id: UUID) -> AppUser:
     accesos"."""
     username = f"suno-ingesta-correo-{org_id.hex}"
     manager = AppUser._default_manager
-    found = manager.filter(username=username).first()
+    # También por organización (revisión de C2): nunca el usuario de otra.
+    found = manager.filter(username=username, org_id=org_id).first()
     if found is not None:
         return found
     user = AppUser(username=username, org_id=org_id, display_name=MAIL_INGEST_NAME, is_active=False)
@@ -182,5 +183,5 @@ def mail_ingest_user(org_id: UUID) -> AppUser:
             user.save()
     except IntegrityError:
         # Otro proceso lo creó a la vez.
-        return manager.get(username=username)
+        return manager.get(username=username, org_id=org_id)
     return user
