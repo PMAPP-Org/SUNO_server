@@ -1,6 +1,7 @@
 <nav class="co-subnav" aria-label="Correspondencia de la obra">
   <a href="{% url 'correspondence:list' project.pk %}" {% if sub == "list" %}aria-current="page"{% endif %}>Tablero y registro</a>
   {% if can_create_correspondence %}<a href="{% url 'correspondence:new' project.pk %}" {% if sub == "new" %}aria-current="page"{% endif %}>Nueva comunicación</a>{% endif %}
+  <a href="{% url 'correspondence:inbox' project.pk %}" {% if sub == "inbox" %}aria-current="page"{% endif %}>Por clasificar{% if inbox_count %} ({{ inbox_count }}){% endif %}</a>
   {% if can_manage_terms %}<a href="{% url 'correspondence:settings' project.pk %}" {% if sub == "settings" %}aria-current="page"{% endif %}>Configuración</a>{% endif %}
   <a href="{% url 'correspondence_org:directory' %}">Directorio</a>
 </nav>

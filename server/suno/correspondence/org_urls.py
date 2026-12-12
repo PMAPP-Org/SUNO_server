@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import org_views
+from . import mail_views, org_views
 
 app_name = "correspondence_org"
 
@@ -16,4 +16,20 @@ urlpatterns = [
     path("tipos/", org_views.types, name="types"),
     path("tipos/nuevo/", org_views.type_new, name="type_new"),
     path("tipos/<uuid:type_id>/editar/", org_views.type_edit, name="type_edit"),
+    # C2: ingesta de correo.
+    path("por-clasificar/", mail_views.inbox, name="inbox"),
+    path("por-clasificar/<uuid:message_id>/radicar/", mail_views.inbox_file, name="inbox_file"),
+    path(
+        "por-clasificar/<uuid:message_id>/descartar/",
+        mail_views.inbox_discard,
+        name="inbox_discard",
+    ),
+    path("cuentas/", mail_views.accounts, name="accounts"),
+    path("cuentas/nueva/", mail_views.account_new, name="account_new"),
+    path("cuentas/<uuid:account_id>/", mail_views.account_edit, name="account_edit"),
+    path("cuentas/<uuid:account_id>/accion/", mail_views.account_action, name="account_action"),
+    path("reglas/", mail_views.rules, name="rules"),
+    path("reglas/nueva/", mail_views.rule_new, name="rule_new"),
+    path("reglas/<uuid:rule_id>/editar/", mail_views.rule_edit, name="rule_edit"),
+    path("reglas/<uuid:rule_id>/mover/", mail_views.rule_move, name="rule_move"),
 ]

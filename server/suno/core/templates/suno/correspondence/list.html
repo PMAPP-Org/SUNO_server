@@ -22,6 +22,7 @@
       <small>Respuesta promedio: {% if board.owed_avg_days is not None %}{{ board.owed_avg_days|floatformat:1 }} días hábiles{% else %}—{% endif %}</small>
     </article>
     <article><span>Vencen en 7 días</span><strong>{{ board.due_soon }}</strong><small>Pendientes con fecha límite hasta dentro de una semana.</small></article>
+    {% if inbox_count %}<article><span>Por clasificar ({{ inbox_count }})</span><strong><a href="{% url 'correspondence:inbox' project.pk %}">{{ inbox_count }} correo{{ inbox_count|pluralize }}</a></strong><small>Llegaron por correo y proponen esta obra.</small></article>{% endif %}
     <article><span>Respondidas a tiempo (90 días)</span><strong>{% if board.on_time_pct is not None %}{{ board.on_time_pct|floatformat:1 }}&nbsp;%{% else %}—{% endif %}</strong><small>Solicitudes con fecha límite en los últimos 90 días.</small></article>
   </div>
 </section>

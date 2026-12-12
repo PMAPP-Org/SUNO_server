@@ -21,6 +21,7 @@
     <dt>Fecha límite</dt><dd>{% if communication.requires_response %}{{ communication.response_due_on|date:"d/m/Y" }}{% else %}No requiere respuesta{% endif %}</dd>
     {% if communication.source_url %}<dt>Webmail</dt><dd><a href="{{ communication.source_url }}" target="_blank" rel="noopener noreferrer">Abrir el correo</a></dd>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- source_url solo admite https:// (validación del servicio con el esquema normalizado y CHECK communication_source_https en la BD), así que no puede ser javascript: ni data: #}
     <dt>Radicó</dt><dd>{{ communication.registered_by }} · {{ communication.registered_at|date:"d/m/Y H:i" }}</dd>
+    {% if mail_origin %}<dt>Llegó por correo</dt><dd>{{ mail_origin }}</dd>{% endif %}
     {% if communication.closed_without_response_at %}<dt>Cerrada sin respuesta</dt><dd>{{ communication.closed_without_response_by }} · {{ communication.closed_without_response_at|date:"d/m/Y" }} · {{ communication.closed_without_response_reason }}</dd>{% endif %}
     {% if communication.voided_at %}<dt>Anulada</dt><dd>{{ communication.voided_by }} · {{ communication.voided_at|date:"d/m/Y" }} · {{ communication.void_reason }}</dd>{% endif %}
   </dl>

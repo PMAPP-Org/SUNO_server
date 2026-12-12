@@ -1,0 +1,11 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Por clasificar · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="co-inbox">
+  <h2 id="co-inbox">Por clasificar</h2>
+  <p class="cl-note">Correos que proponen esta obra. Los que no proponen ninguna están en la <a href="{% url 'correspondence_org:inbox' %}">bandeja de la organización</a>.</p>
+  {% include "suno/correspondence/_mail_inbox_table.html" %}
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Radicar un correo{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:inbox' %}">Por clasificar</a></p><h1>Radicar «{{ message.subject|default:"(sin asunto)" }}»</h1><p>Elige la obra en la que se radica.</p></div>
+</section>
+<section class="pj-panel">
+  {% if projects %}
+  <form method="get" class="co-form">
+    <div class="co-grid"><label>Obra * <select name="obra" required><option value="">—</option>{% for p in projects %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select></label></div>
+    <p class="co-actions"><button class="button" type="submit">Continuar</button></p>
+  </form>
+  {% else %}<p class="pj-empty">No puedes radicar en ninguna obra.</p>{% endif %}
+</section>
+{% endblock %}

@@ -64,6 +64,7 @@ from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
 from .forms import CommunicationForm, LinkForm, PrefixForm, ReasonForm, TermForm, UploadForm
+from .mail_inbox import get_message, inbox_count, mail_origin, staged_from_message
 from .prefill import prefill
 from .queries import (
     ACTION_LABELS,
@@ -101,6 +102,7 @@ def _context(ctx: RequestContext, project: Project) -> dict[str, Any]:
         "can_create_correspondence": can_create_correspondence(ctx, project),
         "can_export_correspondence": can_export_correspondence(ctx, project),
         "can_manage_terms": can_manage_correspondence_terms(ctx, project),
+        "inbox_count": inbox_count(ctx, project),
     }
 
 
@@ -278,6 +280,7 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
                 (event, ACTION_LABELS.get(event.action, event.action), _event_detail(event))
                 for event in history(ctx, communication)
             ],
+            "mail_origin": mail_origin(ctx, communication),
             "can_edit": can_update_correspondence(ctx, project) and not voided,
             "can_link": (
                 can_link_correspondence(ctx, project)
@@ -599,6 +602,47 @@ def _uploaded(
     )
 
 
+def _from_mail(
+    request: HttpRequest,
+    ctx: RequestContext,
+    project: Project,
+    choices: dict[str, Any],
+    message_id: str,
+) -> HttpResponse:
+    """C2: "Radicar" desde la bandeja. El formulario de C1 prellenado con lo que guardó la
+    ingesta, el sentido de la carpeta, la propuesta y el `.eml` ya ligado (⚑D16)."""
+    try:
+        message = get_message(ctx, UUID(message_id))
+    except ValueError as exc:
+        raise Http404 from exc
+    page = {**_context(ctx, project), "sub": "new", "upload_form": UploadForm()}
+    try:
+        staged = staged_from_message(message)
+    except CorrespondenceRejected as exc:
+        return _render(request, ctx, NEW_TEMPLATE, {**page, "errors": exc.errors})
+    initial, notes = prefill(ctx, staged, readable_projects(ctx))
+    today = timezone.localdate()
+    initial.setdefault("document_date", today)
+    initial.setdefault("received_on", today)
+    initial["direction"] = INBOUND if message.folder_role == "inbox" else OUTBOUND
+    if message.proposed_type_id:
+        initial["type"] = str(message.proposed_type_id)
+    if message.folder_role == "sent":
+        # El remitente de un enviado es la propia empresa: no es una parte del directorio.
+        initial.pop("sender_entity", None)
+        initial.pop("sender_contact", None)
+        notes = [note for note in notes if not note.startswith("El remitente")]
+    initial["token"] = sign_upload(
+        ctx, project, staged.files, message_id=message.message_id, mail_message=str(message.pk)
+    )
+    folder = "Recibidos" if message.folder_role == "inbox" else "Enviados"
+    notes.insert(0, f"Viene de la bandeja: {message.account.address} · {folder}.")
+    form = CommunicationForm(initial=initial, **choices)
+    return _new_form(
+        request, ctx, project, form, notes=notes, staged=[item.name for item in staged.files]
+    )
+
+
 def _shown_baseline(form: CommunicationForm, choices: Mapping[str, Any]) -> CommunicationForm:
     """Un formulario con errores se vuelve a pintar con lo que mandó el usuario. Si todavía no
     había propuesta, lo que ve pasa a ser la referencia: cambiar la casilla o la fecha después es
@@ -623,6 +667,8 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
         raise PermissionDenied
     choices = _choices(ctx)
     if request.method == "GET":
+        if request.GET.get("correo"):
+            return _from_mail(request, ctx, project, choices, request.GET["correo"])
         if request.GET.get("blanco") != "1":
             return _render(
                 request,
