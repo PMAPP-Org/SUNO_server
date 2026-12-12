@@ -7,8 +7,11 @@ El servidor lo escribe un usuario, así que antes de cada conexión (al probar y
 - si hay lista de permitidos (`SUNO_MAIL_HOST_ALLOWLIST`), el nombre debe estar en ella;
 - solo el puerto 993 con TLS implícito o el 143 con STARTTLS obligatorio;
 - se resuelve el nombre y se rechaza si **alguna** dirección no es pública (privada, loopback,
-  link-local, multicast, reservada, CGNAT, sin especificar; también una IPv4 privada metida en
-  IPv6: mapeada, 6to4 o NAT64);
+  link-local, site-local `fec0::/10`, multicast, reservada, CGNAT, sin especificar; también una
+  IPv4 privada metida en IPv6: mapeada o 6to4). Toda dirección NAT64 (`64:ff9b::/96`,
+  `64:ff9b:1::/48`) se rechaza: la IPv4 de destino la decide un traductor de la red (revisión de
+  C2; limitación conocida);
+- se conecta a las IP ya validadas, en orden, hasta que una responda;
 - se conecta a la IP ya validada (`Target.ip`) con SNI y verificación del nombre original: un DNS
   que cambie entre la validación y la conexión (rebinding) no lleva a otra parte.
 """
@@ -41,7 +44,7 @@ __all__ = [
 PORTS = {"ssl": 993, "starttls": 143}
 _LABEL = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
 _HOST = re.compile(rf"^(?=.{{1,253}}$){_LABEL}(?:\.{_LABEL})+$")
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
 
 BAD_HOST = "Escribe el nombre del servidor IMAP (por ejemplo imap.gmail.com), no una IP."
 NOT_ALLOWED = "Ese servidor no está en la lista de servidores de correo permitidos."
@@ -61,8 +64,14 @@ class Target:
     host: str
     port: int
     security: str
-    #: La IP pública ya validada a la que se conecta el socket.
+    #: La IP pública ya validada a la que se conecta el socket (la primera).
     ip: str
+    #: Todas las validadas, en el orden del resolvedor; se prueban en orden (revisión de C2).
+    ips: tuple[str, ...] = ()
+
+    @property
+    def candidates(self) -> tuple[str, ...]:
+        return self.ips or (self.ip,)
 
 
 def clean_host(value: str) -> str:
@@ -106,8 +115,6 @@ def _embedded_ipv4(address: ipaddress.IPv6Address) -> ipaddress.IPv4Address | No
         return address.ipv4_mapped
     if address.sixtofour is not None:
         return address.sixtofour
-    if address in _NAT64:
-        return ipaddress.IPv4Address(int(address) & 0xFFFFFFFF)
     return None
 
 
@@ -119,6 +126,8 @@ def is_public_address(value: str) -> bool:
     except ValueError:
         return False
     if isinstance(address, ipaddress.IPv6Address):
+        if address.is_site_local or any(address in network for network in _NAT64):
+            return False
         inner = _embedded_ipv4(address)
         if inner is not None and not is_public_address(str(inner)):
             return False
@@ -156,7 +165,7 @@ def resolve_target(
         raise MailTargetRejected(NOT_FOUND)
     if not all(is_public_address(ip) for ip in addresses):
         raise MailTargetRejected(INTERNAL)
-    return Target(host=name, port=port, security=security, ip=addresses[0])
+    return Target(host=name, port=port, security=security, ip=addresses[0], ips=tuple(addresses))
 
 
 def tls_context() -> ssl.SSLContext:

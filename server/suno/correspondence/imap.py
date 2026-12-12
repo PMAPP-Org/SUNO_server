@@ -146,8 +146,9 @@ class _Guarded(imaplib.IMAP4):
         socket_factory: SocketFactory,
         deadline: float | None = None,
         max_bytes: int | None = None,
+        ips: Sequence[str] = (),
     ) -> None:
-        self._suno_ip = ip
+        self._suno_ips = tuple(ips) if ips else (ip,)
         self._suno_socket_factory = socket_factory
         self._suno_deadline = deadline
         self._suno_expired = False
@@ -159,13 +160,23 @@ class _Guarded(imaplib.IMAP4):
         super().__init__(host, port, timeout=timeout)
 
     def _create_socket(self, timeout: float | None) -> socket.socket:
-        sock = self._suno_socket_factory(self._suno_ip, self.port, timeout or 30.0)
+        sock = self._suno_connect(timeout or 30.0)
         if self._suno_deadline is not None:
             remaining = max(self._suno_deadline - time.monotonic(), 0.0)
             self._suno_timer = threading.Timer(remaining, self._suno_expire, args=(sock,))
             self._suno_timer.daemon = True
             self._suno_timer.start()
         return sock
+
+    def _suno_connect(self, timeout: float) -> socket.socket:
+        """Las IP validadas, en orden, hasta que una conecte (revisión de C2)."""
+        failure: OSError | None = None
+        for ip in self._suno_ips:
+            try:
+                return self._suno_socket_factory(ip, self.port, timeout)
+            except OSError as exc:
+                failure = exc
+        raise failure or OSError("sin direcciones")
 
     def _suno_expire(self, sock: socket.socket) -> None:
         self._suno_expired = True
@@ -226,11 +237,12 @@ class _TlsIMAP4(_Guarded):
         context: ssl.SSLContext,
         deadline: float | None = None,
         max_bytes: int | None = None,
+        ips: Sequence[str] = (),
     ) -> None:
         self._suno_context = context
         super().__init__(
             host, port, ip=ip, timeout=timeout, socket_factory=socket_factory,
-            deadline=deadline, max_bytes=max_bytes,
+            deadline=deadline, max_bytes=max_bytes, ips=ips,
         )  # fmt: skip
 
     def _create_socket(self, timeout: float | None) -> socket.socket:
@@ -260,10 +272,11 @@ def default_connector(
             context=tls,
             deadline=deadline,
             max_bytes=max_bytes,
+            ips=target.candidates,
         )
     conn = _Guarded(
         target.host, target.port, ip=target.ip, timeout=timeout, socket_factory=socket_factory,
-        deadline=deadline, max_bytes=max_bytes,
+        deadline=deadline, max_bytes=max_bytes, ips=target.candidates,
     )  # fmt: skip
     if "STARTTLS" not in conn.capabilities:
         _quiet_close(conn)

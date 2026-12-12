@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from datetime import date
+from typing import Any
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -98,6 +99,28 @@ class ConnectTests(SimpleTestCase):
                 ),
             )
         self.assertEqual(caught.exception.kind, imap.NETWORK)
+
+
+class FallbackAddressTests(SimpleTestCase):
+    def test_the_next_validated_ip_is_tried_when_one_fails(self) -> None:
+        """Regresión (revisión de C2): solo se probaba la primera IP validada."""
+        mailbox = FakeMailbox()
+        network = FakeNetwork(mailbox)
+        tried: list[str] = []
+
+        def factory(ip: str, port: int, timeout: float) -> Any:
+            tried.append(ip)
+            if ip == "93.184.216.34":
+                raise ConnectionRefusedError
+            return network.socket_factory(ip, port, timeout)
+
+        target = Target(
+            host="imap.example.com", port=993, security="ssl", ip="93.184.216.34",
+            ips=("93.184.216.34", "93.184.216.35"),
+        )  # fmt: skip
+        conn = imap.default_connector(target, 5, socket_factory=factory, context=network.tls)  # type: ignore[arg-type]
+        ImapSession(conn).close()
+        self.assertEqual(tried, ["93.184.216.34", "93.184.216.35"])
 
 
 class ReadTests(SimpleTestCase):

@@ -92,6 +92,18 @@ class TargetTests(SimpleTestCase):
             with self.assertRaises(MailTargetRejected):
                 resolve_target("imap.gmail.com", 993, "ssl", resolver=resolver("10.0.0.1"))
 
+    def test_site_local_and_every_nat64_address_are_rejected(self) -> None:
+        """Regresión (revisión de C2): `fec0::/10` pasaba, y una NAT64 con IPv4 pública también."""
+        for ip in ("fec0::1", "feff::1", "64:ff9b::808:808", "64:ff9b:1::1"):
+            with self.subTest(ip=ip):
+                self.assertFalse(is_public_address(ip))
+
+    def test_every_validated_address_is_kept_in_order(self) -> None:
+        target = resolve_target(
+            "imap.example.com", 993, "ssl", resolver=resolver("93.184.216.34", "93.184.216.35")
+        )
+        self.assertEqual(target.candidates, ("93.184.216.34", "93.184.216.35"))
+
     def test_public_addresses(self) -> None:
         self.assertTrue(is_public_address("8.8.8.8"))
         self.assertTrue(is_public_address("2607:f8b0:4004:c1b::6c"))
