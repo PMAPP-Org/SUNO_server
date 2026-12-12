@@ -38,7 +38,7 @@ from suno.core.models import (
 from suno.core.policies import can_manage_mail_ingest
 from suno.core.scoping import lock_organization, scoped_qs
 
-from .classify import MailContext, rule_matches
+from .classify import MailContext, normalize, rule_matches
 from .common import CorrespondenceRejected
 from .eml import Address, HeaderInfo
 from .mail_ingest import entity_parties, rule_spec
@@ -110,6 +110,10 @@ def rule_errors(data: RuleData) -> list[str]:
         errors.append(f"Una regla lleva como mucho {MAX_TERMS} términos.")
     if any(len(term) > MAX_TERM for term in terms):
         errors.append(f"Un término pasa de {MAX_TERM} caracteres.")
+    if any(not normalize(term) for term in terms):
+        # Sin tildes ni mayúsculas quedaría vacío y la regla no tendría esa condición: coincidiría
+        # con todo (revisión de C2).
+        errors.append("Un término del asunto queda vacío sin tildes: escribe letras o números.")
     if not (email or domain or data.party_entity_id or terms):
         errors.append(
             "Una regla necesita al menos una condición: correo, dominio, entidad o términos."

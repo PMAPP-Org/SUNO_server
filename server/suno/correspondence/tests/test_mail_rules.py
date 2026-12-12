@@ -68,6 +68,8 @@ class RuleServiceTests(TestCase):
             self.data(party_domain="sin punto"),
             self.data(subject_terms=tuple(f"t{n}" for n in range(21))),
             self.data(action="otra"),
+            # Regresión (revisión de C2): un término que `normalize` deja vacío (solo un acento).
+            self.data(party_domain="", subject_terms=("\u0301",)),
             self.data(project_id=self.c.org.pk),
         ]
         for data in cases:
