@@ -141,3 +141,31 @@ Referencia: ADR-0045.
 **Qué haría falta.** Radicarlo a mano desde el webmail (descargando los anexos por separado), o una descarga por partes.
 
 Referencia: ADR-0045.
+
+---
+
+## 11. Correspondencia: un servidor IMAP que solo responde por NAT64 no se puede vincular
+
+**Qué pasa.** Toda dirección NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`) se rechaza al validar el destino, aunque la IPv4 que lleva dentro sea pública.
+
+**Por qué se dejó así.** Con NAT64, la IPv4 a la que se llega la decide un traductor de la red, no la dirección validada: aceptar esas direcciones abriría un camino de SSRF (revisión de C2, defensa de la sección 4.2 de la spec).
+
+**Cómo se nota.** En una red solo IPv6 con DNS64, "Probar conexión" dice que el servidor apunta a una dirección interna. En el VPS de producción (con IPv4) no pasa.
+
+**Qué haría falta.** Si alguna vez el servidor corre en una red solo IPv6, validar la IPv4 incrustada contra la red del traductor y documentar el prefijo NAT64 del proveedor.
+
+Referencia: ADR-0045.
+
+---
+
+## 12. Correspondencia: un `Message-ID` muy largo y no ASCII no se puede radicar
+
+**Qué pasa.** C1 indexa `Communication.message_id` con un índice btree simple. Un `Message-ID` de cientos de caracteres no ASCII que no se comprimen pasa el límite de una fila de índice (2704 bytes) y la inserción falla.
+
+**Por qué se dejó así.** En C2 la tabla nueva (`mail_message`) ya deduplica sobre el MD5 del `Message-ID` (revisión de C2). Cambiar el índice de `communication` necesita una migración sobre una tabla ya publicada (0035), fuera del alcance de la pieza. Estos identificadores son rarísimos: RFC 5322 los define en ASCII y los servidores los generan cortos.
+
+**Cómo se nota.** La ingesta deja ese correo en la bandeja como "no se pudo leer" (⚑D18) y radicarlo a mano da un error.
+
+**Qué haría falta.** Una migración que cambie `communication_message_id_idx` por un índice sobre `md5(message_id)` y las búsquedas por el MD5, como en `mail_message`.
+
+Referencia: ADR-0045.
