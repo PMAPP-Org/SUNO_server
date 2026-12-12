@@ -62,6 +62,7 @@ __all__ = [
     "original_kind",
     "register_staged",
     "sign_upload",
+    "stage_email",
     "stage_original",
     "verify_staged",
 ]
@@ -128,6 +129,8 @@ class UploadToken:
     nonce: str
     files: tuple[StagedFile, ...]
     message_id: str
+    #: C2: el `MailMessage` de la bandeja que se está radicando ("" si no viene de ella).
+    mail_message: str = ""
 
 
 def _read(upload: Upload, limit: int) -> bytes:
@@ -177,6 +180,34 @@ def _stage(data: bytes, *, role: str, name: str, content_type: str, store: BlobS
     )
 
 
+def stage_email(
+    data: bytes, parsed: ParsedEmail | None, *, store: BlobStore | None = None
+) -> tuple[StagedFile, ...]:
+    """C2: el `.eml` leído por IMAP (y, si se pudo analizar, sus anexos) al almacén, sin fila
+    `Blob` todavía: la ingesta la crea dentro de la transacción del correo."""
+    blob_store = store or get_blob_store()
+    staged = [
+        _stage(
+            data,
+            role=str(FileRole.ORIGINAL),
+            name="correo.eml",
+            content_type=ORIGINAL_CONTENT_TYPES[KIND_EML],
+            store=blob_store,
+        )
+    ]
+    for attachment in parsed.attachments if parsed is not None else ():
+        staged.append(
+            _stage(
+                attachment.data,
+                role=str(FileRole.ATTACHMENT),
+                name=attachment.name,
+                content_type=attachment.content_type,
+                store=blob_store,
+            )
+        )
+    return tuple(staged)
+
+
 def stage_original(upload: Upload, name: str, *, store: BlobStore | None = None) -> Staged:
     """Paso 1: el original (y, si es un `.eml`, sus anexos) queda en el almacén sin `Blob`."""
     data = _read(upload, MAX_EML_BYTES)
@@ -216,8 +247,10 @@ def sign_upload(
     staged: Sequence[StagedFile] = (),
     *,
     message_id: str = "",
+    mail_message: str = "",
 ) -> str:
-    """El token del formulario de radicación, también al empezar en blanco (⚑D8)."""
+    """El token del formulario de radicación, también al empezar en blanco (⚑D8). Desde la
+    bandeja de C2 lleva además el `MailMessage` que se radica."""
     payload = {
         "org": str(ctx.org_id),
         "user": str(ctx.user_id),
@@ -225,6 +258,7 @@ def sign_upload(
         "nonce": secrets.token_urlsafe(24),
         "files": [item.as_list() for item in staged],
         "message_id": message_id,
+        "mail": mail_message,
     }
     return signing.dumps(payload, salt=TOKEN_SALT, compress=True)
 
@@ -245,7 +279,12 @@ def load_upload(ctx: RequestContext, project: Project, token: str) -> UploadToke
         rows = tuple(StagedFile.from_list(row) for row in payload.get("files", []))
     except (TypeError, ValueError) as exc:
         raise CorrespondenceRejected([BAD_TOKEN]) from exc
-    return UploadToken(nonce=nonce, files=rows, message_id=str(payload.get("message_id", ""))[:998])
+    return UploadToken(
+        nonce=nonce,
+        files=rows,
+        message_id=str(payload.get("message_id", ""))[:998],
+        mail_message=str(payload.get("mail", ""))[:36],
+    )
 
 
 def verify_staged(staged: Sequence[StagedFile], *, store: BlobStore | None = None) -> None:

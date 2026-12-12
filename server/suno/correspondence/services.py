@@ -6,6 +6,11 @@
 - El radicado se calcula al crear y no cambia nunca; el consecutivo es por obra, sentido y año
   de la radicación (⚑D6), sin huecos ni repetidos (el contador se toma bajo el bloqueo).
 - Nunca se editan el radicado, el sentido ni el proyecto.
+- C2: la ingesta de correo radica con `file_from_mail` y completa un original reservado con
+  `attach_mail_original`, con el usuario de servicio "Ingesta de correo" y **sin política**: la
+  autoriza la configuración que hizo el Gestor (cuenta y reglas, ⚑D3). Radicar desde la bandeja
+  es `register_communication` con el `MailMessage` en el token, que se marca radicado en la misma
+  transacción (proyecto → `nonce` → contador → comunicaciones → correo).
 """
 
 from __future__ import annotations
@@ -37,6 +42,8 @@ from suno.core.models import (
     CorrespondenceContact,
     CorrespondenceCounter,
     CorrespondenceEntity,
+    MailMessage,
+    MailOutcome,
     Project,
 )
 from suno.core.policies import (
@@ -55,7 +62,9 @@ from .files import StagedFile, load_upload, register_staged, verify_staged
 from .states import INBOUND, OPEN_STATES, OUTBOUND, derive_state
 
 __all__ = [
+    "attach_mail_original",
     "attach_original",
+    "file_from_mail",
     "close_without_response",
     "link_response",
     "locked_communication",
@@ -77,6 +86,7 @@ MAX_REFERENCE = 80
 MAX_URL = 2000
 MAX_RESPONDS_TO = 20
 ALREADY_FILED = "Esta comunicación ya se radicó: el formulario se envió dos veces."
+MAIL_TAKEN = "Este correo ya se radicó o se descartó desde la bandeja."
 _https = URLValidator(schemes=["https"])
 _SCHEME = re.compile(r"^\s*([A-Za-z][A-Za-z0-9+.-]*):")
 
@@ -447,59 +457,136 @@ def _link(ctx: RequestContext, request: Communication, response: Communication) 
     )
 
 
+def _create(
+    ctx: RequestContext,
+    project: Project,
+    data: CommunicationData,
+    *,
+    files: Sequence[StagedFile],
+    message_id: str,
+    nonce: str | None,
+    extra: dict[str, Any] | None = None,
+) -> Communication:
+    """El registro, dentro de la transacción de quien llama: proyecto → `nonce` → contador →
+    comunicaciones citadas (⚑D24)."""
+    today = timezone.localdate()
+    lock_project(ctx, project)
+    if nonce is not None:
+        _spend(ctx, nonce)
+    kind, parties = _checked(ctx, data, None)
+    prefix = _fixed_prefix(ctx, project)
+    year = today.year
+    sequence = _next_sequence(ctx, project, data.direction, year)
+    requests = _locked_by_number(ctx, project, data.responds_to)
+    inbound = data.direction == INBOUND
+    communication = scoped_qs(ctx, Communication).create(
+        org_id=ctx.org_id,
+        project=project,
+        direction=data.direction,
+        year=year,
+        sequence=sequence,
+        filing_number=filing_number(prefix, data.direction, year, sequence),
+        type=kind,
+        subject=data.subject.strip(),
+        summary=data.summary.strip(),
+        document_date=data.document_date,
+        received_on=data.received_on,
+        sender_entity_id=data.sender_entity_id if inbound else None,
+        sender_contact_id=data.sender_contact_id if inbound else None,
+        external_reference=data.external_reference.strip(),
+        message_id=message_id,
+        source_url=clean_source_url(data.source_url),
+        requires_response=data.requires_response,
+        response_due_on=data.response_due_on if data.requires_response else None,
+        registered_by_id=ctx.user_id,
+    )
+    _write_recipients(ctx, communication, data, parties)
+    _write_files(ctx, communication, files)
+    for request in requests:
+        _link(ctx, request, communication)
+    audit.record(
+        ctx,
+        action=AuditAction.COMMUNICATION_REGISTERED,
+        target=f"communication:{communication.pk}",
+        metadata={**_metadata(communication), "files": len(files), **(extra or {})},
+    )
+    return communication
+
+
+def _claim_mail(ctx: RequestContext, mail_message_id: str, communication: Communication) -> None:
+    """C2: el correo de la bandeja queda radicado con esta comunicación (lo último que se
+    bloquea)."""
+    try:
+        pk = UUID(mail_message_id)
+    except ValueError as exc:
+        raise CorrespondenceRejected([MAIL_TAKEN]) from exc
+    message = scoped_qs(ctx, MailMessage).select_for_update().filter(pk=pk).first()
+    if message is None or message.outcome != MailOutcome.INBOX:
+        raise CorrespondenceRejected([MAIL_TAKEN])
+    message.outcome = str(MailOutcome.FILED)
+    message.communication = communication
+    message.filed_by_id = ctx.user_id
+    message.filed_at = timezone.now()
+    message.save(update_fields=["outcome", "communication", "filed_by", "filed_at"])
+    audit.record(
+        ctx,
+        action=AuditAction.MAIL_MESSAGE_FILED,
+        target=f"mail_message:{message.pk}",
+        metadata={
+            "communication": str(communication.pk),
+            "filing_number": communication.filing_number,
+            "project": str(communication.project_id),
+        },
+    )
+
+
 def register_communication(
     ctx: RequestContext, project: Project, data: CommunicationData, token: str
 ) -> Communication:
     """Radica: asigna el consecutivo, guarda partes y soportes y liga "Responde a"."""
     if not can_create_correspondence(ctx, project):
         raise PermissionDenied
-    today = timezone.localdate()
-    errors = data_errors(data, today)
+    errors = data_errors(data, timezone.localdate())
     if errors:
         raise CorrespondenceRejected(errors)
     upload = load_upload(ctx, project, token)
     verify_staged(upload.files)
     with transaction.atomic():
-        lock_project(ctx, project)
-        _spend(ctx, upload.nonce)
-        kind, parties = _checked(ctx, data, None)
-        prefix = _fixed_prefix(ctx, project)
-        year = today.year
-        sequence = _next_sequence(ctx, project, data.direction, year)
-        requests = _locked_by_number(ctx, project, data.responds_to)
-        inbound = data.direction == INBOUND
-        communication = scoped_qs(ctx, Communication).create(
-            org_id=ctx.org_id,
-            project=project,
-            direction=data.direction,
-            year=year,
-            sequence=sequence,
-            filing_number=filing_number(prefix, data.direction, year, sequence),
-            type=kind,
-            subject=data.subject.strip(),
-            summary=data.summary.strip(),
-            document_date=data.document_date,
-            received_on=data.received_on,
-            sender_entity_id=data.sender_entity_id if inbound else None,
-            sender_contact_id=data.sender_contact_id if inbound else None,
-            external_reference=data.external_reference.strip(),
-            message_id=upload.message_id,
-            source_url=clean_source_url(data.source_url),
-            requires_response=data.requires_response,
-            response_due_on=data.response_due_on if data.requires_response else None,
-            registered_by_id=ctx.user_id,
-        )
-        _write_recipients(ctx, communication, data, parties)
-        _write_files(ctx, communication, upload.files)
-        for request in requests:
-            _link(ctx, request, communication)
-        audit.record(
+        communication = _create(
             ctx,
-            action=AuditAction.COMMUNICATION_REGISTERED,
-            target=f"communication:{communication.pk}",
-            metadata={**_metadata(communication), "files": len(upload.files)},
+            project,
+            data,
+            files=upload.files,
+            message_id=upload.message_id,
+            nonce=upload.nonce,
+            extra={"source": "mail", "mail_message": upload.mail_message}
+            if upload.mail_message
+            else None,
         )
+        if upload.mail_message:
+            _claim_mail(ctx, upload.mail_message, communication)
     return communication
+
+
+def file_from_mail(
+    ctx: RequestContext,
+    project: Project,
+    data: CommunicationData,
+    files: Sequence[StagedFile],
+    *,
+    message_id: str,
+    extra: dict[str, Any],
+) -> Communication:
+    """C2: radicación automática de la ingesta. Sin política (⚑D3) y sin `nonce`; las filas
+    `Blob` las registra `_write_files`. Corre en un punto de guardado de la transacción del
+    correo: si se rechaza, no queda nada de la comunicación."""
+    errors = data_errors(data, timezone.localdate())
+    if errors:
+        raise CorrespondenceRejected(errors)
+    with transaction.atomic():
+        return _create(
+            ctx, project, data, files=files, message_id=message_id, nonce=None, extra=extra
+        )
 
 
 def locked_communication(
@@ -701,6 +788,38 @@ def void_communication(
     return communication
 
 
+def _attach(
+    ctx: RequestContext,
+    project: Project,
+    communication_id: UUID,
+    staged: Sequence[StagedFile],
+    extra: dict[str, Any] | None = None,
+) -> Communication:
+    lock_project(ctx, project)
+    communication = locked_communication(ctx, project, communication_id)
+    if communication.voided_at is not None:
+        raise CorrespondenceRejected(["Una comunicación anulada no recibe soportes."])
+    if extra is not None and communication.direction != OUTBOUND:
+        raise CorrespondenceRejected(["Solo una saliente recibe el correo enviado."])
+    has_original = (
+        scoped_qs(ctx, CommunicationFile)
+        .filter(communication=communication, role="original")
+        .exists()
+    )
+    if has_original:
+        raise CorrespondenceRejected(
+            ["La comunicación ya tiene original: un soporte no se reemplaza."]
+        )
+    _write_files(ctx, communication, staged)
+    audit.record(
+        ctx,
+        action=AuditAction.COMMUNICATION_ORIGINAL_ADDED,
+        target=f"communication:{communication.pk}",
+        metadata={**_metadata(communication), "files": len(staged), **(extra or {})},
+    )
+    return communication
+
+
 def attach_original(
     ctx: RequestContext,
     project: Project,
@@ -712,24 +831,18 @@ def attach_original(
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
     with transaction.atomic():
-        lock_project(ctx, project)
-        communication = locked_communication(ctx, project, communication_id)
-        if communication.voided_at is not None:
-            raise CorrespondenceRejected(["Una comunicación anulada no recibe soportes."])
-        has_original = (
-            scoped_qs(ctx, CommunicationFile)
-            .filter(communication=communication, role="original")
-            .exists()
-        )
-        if has_original:
-            raise CorrespondenceRejected(
-                ["La comunicación ya tiene original: un soporte no se reemplaza."]
-            )
-        _write_files(ctx, communication, staged)
-        audit.record(
-            ctx,
-            action=AuditAction.COMMUNICATION_ORIGINAL_ADDED,
-            target=f"communication:{communication.pk}",
-            metadata={**_metadata(communication), "files": len(staged)},
-        )
-    return communication
+        return _attach(ctx, project, communication_id, staged)
+
+
+def attach_mail_original(
+    ctx: RequestContext,
+    project: Project,
+    communication_id: UUID,
+    staged: Sequence[StagedFile],
+    *,
+    extra: dict[str, Any],
+) -> Communication:
+    """C2, radicado reservado (spec 3, paso 2): el correo enviado pasa a ser el original de una
+    saliente que no lo tenía. Sin política (⚑D3); en un punto de guardado."""
+    with transaction.atomic():
+        return _attach(ctx, project, communication_id, staged, extra)
