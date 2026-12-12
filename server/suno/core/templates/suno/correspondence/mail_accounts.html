@@ -12,20 +12,15 @@
   <div class="pj-scroll">
     <table class="pj-table co-table">
       <caption class="sr-only">Cuentas de correo</caption>
-      <thead><tr><th scope="col">Cuenta</th><th scope="col">Proveedor</th><th scope="col">Modo</th><th scope="col">Obra por defecto</th><th scope="col">Estado</th><th scope="col">Última lectura</th><th scope="col">Último error</th><th scope="col" class="num">Radicados (7 días)</th><th scope="col" class="num">En bandeja</th><th scope="col" class="num">Descartados</th><th scope="col">Acciones</th></tr></thead>
+      <thead><tr><th scope="col">Cuenta</th><th scope="col">Obra por defecto</th><th scope="col">Estado</th><th scope="col">Último error</th><th scope="col">Últimos 7 días</th><th scope="col">Acciones</th></tr></thead>
       <tbody>
       {% for account, counts in rows %}
         <tr>
-          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a></td>
-          <td>{{ account.get_provider_display }}</td>
-          <td>{% if account.mode == "dedicated" %}Dedicada{% else %}Personal{% endif %}</td>
+          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small></td>
           <td class="pj-wrap">{{ account.default_project.name|default:"—" }}</td>
-          <td>{{ account.get_status_display }}</td>
-          <td>{{ account.last_sync_at|date:"d/m/Y H:i"|default:"—" }}</td>
+          <td>{% if account.status == "error" or account.status == "paused" %}<span class="pj-late">{{ account.get_status_display }}</span>{% else %}{{ account.get_status_display }}{% endif %}<br><small class="cl-note">Última lectura: {{ account.last_sync_at|date:"d/m/Y H:i"|default:"nunca" }}</small></td>
           <td class="pj-wrap">{% if account.last_error %}<span class="pj-late">{{ account.last_error }}</span><br><small class="cl-note">{{ account.last_error_at|date:"d/m/Y H:i" }}</small>{% else %}—{% endif %}</td>
-          <td class="num">{{ counts.filed }}</td>
-          <td class="num">{{ counts.inbox }}</td>
-          <td class="num">{{ counts.discarded }}</td>
+          <td>{{ counts.filed }} radicado{{ counts.filed|pluralize }}<br><small class="cl-note">{{ counts.inbox }} en bandeja · {{ counts.discarded }} descartado{{ counts.discarded|pluralize }}</small></td>
           <td class="pj-wrap">
             <form method="post" action="{% url 'correspondence_org:account_action' account.pk %}" class="co-inline-form">
               {% csrf_token %}
