@@ -452,3 +452,39 @@ class SentFolderChangeTests(SyncTestCase):
         cursor = self.cursor("sent")
         self.assertEqual((cursor.name, cursor.last_uid), ("Sent Items", 2))
         self.assertTrue(MailMessage.objects.filter(message_id="<nuevo@x>").exists())
+
+
+class UnexpectedFailureTests(SyncTestCase):
+    def test_an_unexpected_error_is_a_protocol_failure_with_backoff_and_pause(self) -> None:
+        """Regresión (revisión de C2): una excepción inesperada fuera de un correo hacía fallar
+        el job sin dejar error, sin espera y sin pausa."""
+        from suno.correspondence import mail_sync
+
+        start = timezone.now()
+        with (
+            mock.patch.object(mail_sync, "load_rules", side_effect=RuntimeError("x")),
+            self.assertLogs("suno.correspondence.mail_sync", logging.ERROR),
+        ):
+            report = self.run_sync(now=start)
+            self.assertEqual(report.status, "error")
+            account = self.account()
+            self.assertEqual(account.last_error, mail_sync.UNEXPECTED)
+            self.assertEqual(account.failure_count, 1)
+            self.assertIsNotNone(account.next_sync_at)
+            later = self.run_sync(now=start + timedelta(hours=24))
+        self.assertEqual(later.status, "paused")
+
+
+class GuardedTests(unittest.TestCase):
+    def test_unicode_and_value_errors_are_protocol_errors(self) -> None:
+        from suno.correspondence import imap
+
+        for error in (ValueError("x"), UnicodeDecodeError("utf-8", b"\xff", 0, 1, "x")):
+            with self.subTest(error=type(error).__name__):
+
+                def boom(_e: Exception = error) -> None:
+                    raise _e
+
+                with self.assertRaises(imap.ImapError) as caught:
+                    imap._guarded(imap.PROTOCOL)(boom)()  # noqa: SLF001
+                self.assertEqual(caught.exception.kind, imap.PROTOCOL)

@@ -352,6 +352,10 @@ def _guarded(kind: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
                 raise ImapError(NETWORK) from exc
             except imaplib.IMAP4.error as exc:
                 raise ImapError(kind) from exc
+            except (UnicodeError, ValueError) as exc:
+                # Una respuesta que no se entiende (bytes inválidos, un número que no lo es):
+                # falla de protocolo, no un error inesperado (revisión de C2).
+                raise ImapError(PROTOCOL) from exc
 
         return wrapper
 

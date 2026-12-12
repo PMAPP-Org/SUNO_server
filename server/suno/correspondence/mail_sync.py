@@ -51,7 +51,7 @@ from suno.core.scoping import mail_ingest_user, scoped_qs
 
 from .classify import IGNORE
 from .eml import MAX_EML_BYTES, HeaderInfo, parse_headers
-from .imap import AUTH, MAX_LITERAL, Connector, Folder, ImapError, ImapSession
+from .imap import AUTH, MAX_LITERAL, PROTOCOL, Connector, Folder, ImapError, ImapSession
 from .mail_ingest import (
     DUPLICATE,
     IGNORED,
@@ -98,6 +98,7 @@ SENT_NAMES = (
 QUARANTINED = "No se pudo procesar este correo: ábrelo en el webmail."
 PAUSED_24H = "Lleva 24 horas fallando: la cuenta quedó en pausa. Revisa y reanúdala."
 PAUSED_AUTH = "El servidor rechazó la contraseña tres veces: la cuenta quedó en pausa."
+UNEXPECTED = "La lectura falló por un error inesperado; se reintentará."
 
 
 @dataclass
@@ -453,6 +454,11 @@ def sync_account(
             return report
         except ImapError as exc:
             report.status = _mark_failure(ctx, account, exc.kind, exc.message, current())
+            return report
+        except Exception:  # noqa: BLE001 — revisión de C2: una falla inesperada no revienta el job
+            # Cuenta como falla de protocolo: espera creciente, error visible y pausa a las 24 h.
+            logger.exception("La lectura de la cuenta %s falló sin esperarlo.", account.pk)
+            report.status = _mark_failure(ctx, account, PROTOCOL, UNEXPECTED, current())
             return report
         finally:
             if session is not None:
