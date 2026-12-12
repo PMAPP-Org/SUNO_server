@@ -1,0 +1,337 @@
+"""Correspondencia C2, spec 2 y 7 "Sincronización": cursor, UIDVALIDITY, lote, deduplicación,
+PEEK, correos grandes, errores con espera creciente y pausa, carpeta de enviados, arriendo."""
+
+from __future__ import annotations
+
+import logging
+import unittest
+from datetime import date, timedelta
+from typing import Any
+from unittest import mock
+
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from suno.core.models import Blob, MailAccount, MailFolderCursor, MailMessage
+from suno.core.tests.dbsupport import (
+    SKIP_REASON,
+    setup_test_database,
+    teardown_test_database,
+)
+from suno.correspondence import files
+from suno.correspondence.mail_sync import (
+    SyncReport,
+    ingest_context,
+    pick_sent_folder,
+    sync_account,
+    sync_organization,
+)
+
+from .factories import data, register
+from .mail_factories import PASSWORD, mail_world, with_mail_settings
+from .mail_samples import eml
+
+setUpModule = setup_test_database
+tearDownModule = teardown_test_database
+skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
+
+MARCH = date(2026, 3, 17)
+
+
+class SentFolderTests(unittest.TestCase):
+    def test_special_use_then_chosen_then_known_names(self) -> None:
+        from suno.correspondence.imap import Folder
+
+        sent = Folder("Elementos enviados", frozenset({"\\sent"}))
+        mine = Folder("Mis enviados", frozenset())
+        known = Folder("Sent", frozenset())
+        hidden = Folder("[Gmail]", frozenset({"\\noselect", "\\sent"}))
+        self.assertEqual(
+            pick_sent_folder([mine, sent, known], "Mis enviados"), "Elementos enviados"
+        )
+        self.assertEqual(pick_sent_folder([mine, known], "Mis enviados"), "Mis enviados")
+        self.assertEqual(pick_sent_folder([mine, known], ""), "Sent")
+        self.assertIsNone(pick_sent_folder([mine, hidden], "No existe"))
+
+
+@skip_without_db
+class SyncTestCase(TestCase):
+    def setUp(self) -> None:
+        with_mail_settings(self)
+        self.w = mail_world()
+        self.inbox = self.w.mailbox.folders["INBOX"]
+        self.inbox.uidvalidity = 10
+
+    def run_sync(self, **kwargs: Any) -> SyncReport:
+        ctx = ingest_context(self.w.corr.org.pk)
+        options = {"force": True, **self.w.run_kwargs(), **kwargs}
+        return sync_account(ctx, self.w.account.pk, **options)
+
+    def cursor(self, role: str = "inbox") -> MailFolderCursor:
+        return MailFolderCursor.objects.get(account=self.w.account, role=role)
+
+    def account(self) -> MailAccount:
+        return MailAccount.objects.get(pk=self.w.account.pk)
+
+
+class CursorTests(SyncTestCase):
+    def test_reads_new_mail_once_and_advances_the_cursor(self) -> None:
+        self.inbox.add(1, eml(message_id="<viejo@x>"), date(2026, 2, 1))  # antes de `since`
+        self.inbox.add(2, eml(message_id="<a@x>"), MARCH)
+        self.inbox.add(3, eml(message_id="<b@x>", subject="Otra"), MARCH)
+        report = self.run_sync()
+        self.assertEqual((report.status, report.counts), ("ok", {"inbox": 2}))
+        self.assertEqual((self.cursor().uidvalidity, self.cursor().last_uid), (10, 3))
+        message = MailMessage.objects.get(message_id="<a@x>")
+        self.assertEqual(
+            (message.outcome, message.reason, message.folder_role), ("inbox", "none", "inbox")
+        )
+        self.assertEqual([row[0] for row in message.files], ["original", "attachment"])
+        self.assertTrue(Blob.objects.filter(pk=message.blob_id).exists())
+        self.assertIn("Solicitamos", message.body)
+        account = self.account()
+        self.assertEqual(account.status, "active")
+        self.assertIsNotNone(account.last_sync_at)
+        commands = len(self.w.mailbox.commands)
+        self.assertEqual(self.run_sync().counts, {})
+        # Sin correo nuevo (UIDNEXT) ni siquiera se busca.
+        self.assertFalse(any("SEARCH" in c for c in self.w.mailbox.commands[commands:]))
+        self.assertEqual(MailMessage.objects.count(), 2)
+
+    def test_uidvalidity_change_rereads_from_since_without_repeating(self) -> None:
+        raw = eml(message_id="<a@x>")
+        self.inbox.add(1, raw, MARCH)
+        self.run_sync()
+        self.inbox.uidvalidity = 11
+        self.inbox.messages.clear()
+        self.inbox.add(1, raw, MARCH)
+        self.inbox.add(2, eml(message_id="<nuevo@x>"), MARCH)
+        report = self.run_sync()
+        self.assertEqual(report.counts, {"duplicate": 1, "inbox": 1})
+        self.assertEqual((self.cursor().uidvalidity, self.cursor().last_uid), (11, 2))
+        self.assertEqual(MailMessage.objects.count(), 2)
+
+    @override_settings(MAIL_SYNC_BATCH=2)
+    def test_at_most_a_batch_per_folder_and_run(self) -> None:
+        for uid in (1, 2, 3):
+            self.inbox.add(uid, eml(message_id=f"<{uid}@x>"), MARCH)
+        first = self.run_sync()
+        self.assertTrue(first.partial)
+        self.assertEqual((first.counts, self.cursor().last_uid), ({"inbox": 2}, 2))
+        second = self.run_sync()
+        self.assertEqual(
+            (second.counts, second.partial, self.cursor().last_uid), ({"inbox": 1}, False, 3)
+        )
+
+    def test_a_time_budget_leaves_the_rest_for_the_next_run(self) -> None:
+        for uid in (1, 2):
+            self.inbox.add(uid, eml(message_id=f"<{uid}@x>"), MARCH)
+        ticks = iter([0.0, 0.0, 10_000.0, 10_000.0])
+        report = self.run_sync(clock=lambda: next(ticks))
+        self.assertTrue(report.partial)
+        self.assertEqual(self.cursor().last_uid, 1)
+
+    def test_never_marks_as_read(self) -> None:
+        self.inbox.add(1, eml(), MARCH)
+        self.run_sync()
+        self.assertEqual(self.inbox.messages[1].flags, set())
+        fetches = [c for c in self.w.mailbox.commands if "FETCH" in c]
+        self.assertTrue(fetches and all("PEEK" in c for c in fetches))
+        self.assertTrue(any(c.startswith("EXAMINE") for c in self.w.mailbox.commands))
+
+
+class DedupTests(SyncTestCase):
+    def test_same_message_id_in_two_folders_is_read_once(self) -> None:
+        self.inbox.add(1, eml(message_id="<a@x>"), MARCH)
+        sent = self.w.mailbox.folder("Enviados", flags=("\\Sent",))
+        sent.add(1, eml(message_id="<a@x>"), MARCH)
+        report = self.run_sync()
+        self.assertEqual(report.counts, {"inbox": 1, "duplicate": 1})
+        self.assertEqual((self.cursor("sent").name, self.cursor("sent").last_uid), ("Enviados", 1))
+
+    def test_same_bytes_without_message_id(self) -> None:
+        raw = eml(message_id="")
+        self.inbox.add(1, raw, MARCH)
+        self.inbox.add(2, raw, MARCH)
+        self.assertEqual(self.run_sync().counts, {"inbox": 1, "duplicate": 1})
+
+    def test_already_filed_by_hand_in_c1(self) -> None:
+        ctx = self.w.ctx()
+        token = files.sign_upload(ctx, self.w.corr.project, message_id="<a@x>")
+        register(self.w.corr, data(self.w.corr), token=token)
+        self.inbox.add(1, eml(message_id="<a@x>"), MARCH)
+        report = self.run_sync()
+        self.assertEqual(report.counts, {"duplicate": 1})
+        self.assertFalse(MailMessage.objects.exists())
+        self.assertEqual(self.cursor().last_uid, 1)
+        # No se descargó el cuerpo: se decidió con las cabeceras.
+        self.assertFalse(any("BODY.PEEK[]" in c for c in self.w.mailbox.commands))
+
+
+class SizeAndContentTests(SyncTestCase):
+    def test_too_large_keeps_only_the_headers(self) -> None:
+        self.inbox.add(1, eml(), MARCH, size=26 * 1024 * 1024)
+        self.assertEqual(self.run_sync().counts, {"too_large": 1})
+        message = MailMessage.objects.get()
+        self.assertEqual(
+            (message.outcome, message.sha256, message.blob_id), ("too_large", "", None)
+        )
+        self.assertEqual(message.subject, "Solicitud de información")
+        self.assertFalse(any("BODY.PEEK[]" in c for c in self.w.mailbox.commands))
+
+    def test_unreadable_goes_to_the_inbox_and_keeps_the_eml(self) -> None:
+        self.inbox.add(1, b"Subject: sin remitente\r\nMessage-ID: <r@x>\r\n\r\nhola\r\n", MARCH)
+        self.assertEqual(self.run_sync().counts, {"inbox": 1})
+        message = MailMessage.objects.get()
+        self.assertEqual((message.reason, message.outcome), ("unreadable", "inbox"))
+        self.assertIn("No se pudo leer", message.note)
+        self.assertIsNotNone(message.blob_id)
+
+    def test_an_unexpected_error_quarantines_the_message_and_the_account_goes_on(self) -> None:
+        self.inbox.add(1, eml(message_id="<a@x>"), MARCH)
+        self.inbox.add(2, eml(message_id="<b@x>"), MARCH)
+        real = __import__(
+            "suno.correspondence.mail_sync", fromlist=["ingest_message"]
+        ).ingest_message
+        calls: list[int] = []
+
+        def flaky(*args: Any, **kwargs: Any) -> Any:
+            calls.append(args[5])
+            if args[5] == 1:
+                raise RuntimeError("fallo inesperado")
+            return real(*args, **kwargs)
+
+        with mock.patch("suno.correspondence.mail_sync.ingest_message", side_effect=flaky):
+            report = self.run_sync()
+        self.assertEqual(report.counts, {"unreadable": 1, "inbox": 1})
+        quarantined = MailMessage.objects.get(uid=1)
+        self.assertEqual((quarantined.reason, quarantined.blob_id), ("unreadable", None))
+        self.assertEqual((self.cursor().last_uid, self.account().status), (2, "active"))
+
+
+class PersonalModeTests(SyncTestCase):
+    def test_strangers_are_not_downloaded(self) -> None:
+        MailAccount.objects.filter(pk=self.w.account.pk).update(mode="personal")
+        self.inbox.add(1, eml(sender="x@desconocido.co", message_id="<x@x>"), MARCH)
+        self.inbox.add(2, eml(message_id="<ana@x>"), MARCH)
+        self.assertEqual(self.run_sync().counts, {"ignored": 1, "inbox": 1})
+        self.assertEqual(
+            list(MailMessage.objects.values_list("message_id", flat=True)), ["<ana@x>"]
+        )
+        bodies = [c for c in self.w.mailbox.commands if "BODY.PEEK[]" in c]
+        self.assertEqual(bodies, ["UID FETCH 2 (UID BODY.PEEK[])"])
+        self.assertEqual(self.cursor().last_uid, 2)
+
+
+class ErrorTests(SyncTestCase):
+    def test_backoff_doubles_up_to_an_hour_and_pauses_after_24_hours(self) -> None:
+        self.w.mailbox.password = "otra"  # el servidor ya no acepta la guardada
+        self.w.mailbox.login_error = "[UNAVAILABLE] Temporal"  # temporal: no cuenta como auth
+        start = timezone.now()
+        waits = []
+        for hours in (0, 1, 2, 3, 4, 5, 6):
+            moment = start + timedelta(hours=hours)
+            report = self.run_sync(now=moment)
+            account = self.account()
+            waits.append(int((account.next_sync_at - moment).total_seconds()))
+            self.assertEqual(report.status, "error")
+        self.assertEqual(waits, [300, 600, 1200, 2400, 3600, 3600, 3600])
+        self.assertEqual(self.account().error_since, start)
+        self.assertNotIn("otra", self.account().last_error)
+        report = self.run_sync(now=start + timedelta(hours=24))
+        self.assertEqual((report.status, self.account().status), ("paused", "paused"))
+        self.assertIn("24 horas", self.account().last_error)
+        self.assertEqual(self.run_sync(now=start + timedelta(hours=25)).status, "skipped")
+
+    def test_three_authentication_failures_pause_the_account(self) -> None:
+        self.w.mailbox.password = "otra"
+        statuses = [self.run_sync().status for _ in range(3)]
+        self.assertEqual(statuses, ["error", "error", "paused"])
+        self.assertIn("tres veces", self.account().last_error)
+
+    def test_a_good_run_clears_the_error(self) -> None:
+        self.w.mailbox.password = "otra"
+        self.run_sync()
+        self.w.mailbox.password = "clave-de-aplicacion"
+        self.assertEqual(self.run_sync().status, "ok")
+        account = self.account()
+        self.assertEqual(
+            (account.status, account.last_error, account.failure_count, account.next_sync_at),
+            ("active", "", 0, None),
+        )
+
+    def test_a_private_address_is_an_error_and_nothing_connects(self) -> None:
+        report = self.run_sync(resolver=lambda host, port, **_: [(2, 1, 6, "", ("10.0.0.1", port))])
+        self.assertEqual(report.status, "error")
+        self.assertEqual(self.w.network.connections, [])
+        self.assertIn("dirección interna", self.account().last_error)
+
+    def test_without_a_key_nothing_happens(self) -> None:
+        with override_settings(SUNO_MAIL_SECRET_KEYS=""):
+            self.assertEqual(self.run_sync().status, "not_configured")
+            self.assertEqual(sync_organization(self.w.corr.org.pk), {"configured": False})
+        self.assertEqual(self.w.network.connections, [])
+
+    def test_the_password_never_reaches_the_logs(self) -> None:
+        records: list[logging.LogRecord] = []
+
+        class Keep(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                records.append(record)
+
+        handler = Keep(level=logging.DEBUG)
+        # "suno" no propaga a la raíz (config/settings/base.py): se escucha en los dos.
+        for logger in (logging.getLogger(), logging.getLogger("suno")):
+            logger.addHandler(handler)
+            self.addCleanup(logger.removeHandler, handler)
+        self.w.mailbox.password = "otra"
+        self.run_sync()
+        self.w.mailbox.password = PASSWORD
+        self.inbox.add(1, eml(), MARCH)
+        with mock.patch(
+            "suno.correspondence.mail_sync.ingest_message", side_effect=RuntimeError("fallo")
+        ):
+            self.run_sync()
+        self.assertTrue(records)  # la cuarentena sí deja rastro
+        for record in records:
+            self.assertNotIn(PASSWORD, record.getMessage())
+            self.assertNotIn(PASSWORD, str(record.exc_info))
+
+    def test_a_secret_that_cannot_be_decrypted(self) -> None:
+        MailAccount.objects.filter(pk=self.w.account.pk).update(secret=b"basura")
+        self.assertEqual(self.run_sync().status, "error")
+        self.assertIn("escríbela de nuevo", self.account().last_error)
+
+
+class LeaseAndScheduleTests(SyncTestCase):
+    def test_a_leased_account_is_not_read_twice(self) -> None:
+        MailAccount.objects.filter(pk=self.w.account.pk).update(
+            sync_lease_owner="otro", sync_lease_until=timezone.now() + timedelta(minutes=5)
+        )
+        self.assertEqual(self.run_sync().status, "locked")
+        self.assertEqual(self.w.network.connections, [])
+
+    def test_an_expired_lease_is_taken_and_released(self) -> None:
+        MailAccount.objects.filter(pk=self.w.account.pk).update(
+            sync_lease_owner="muerto", sync_lease_until=timezone.now() - timedelta(minutes=1)
+        )
+        self.assertEqual(self.run_sync().status, "ok")
+        self.assertEqual(
+            (self.account().sync_lease_owner, self.account().sync_lease_until), ("", None)
+        )
+
+    def test_the_periodic_reads_only_due_accounts(self) -> None:
+        later = timezone.now() + timedelta(minutes=30)
+        MailAccount.objects.filter(pk=self.w.account.pk).update(next_sync_at=later)
+        result = sync_organization(self.w.corr.org.pk, **self.w.run_kwargs())
+        self.assertEqual(result, {"accounts": 0})
+        MailAccount.objects.filter(pk=self.w.account.pk).update(
+            next_sync_at=None, status="disabled"
+        )
+        self.assertEqual(
+            sync_organization(self.w.corr.org.pk, **self.w.run_kwargs()), {"accounts": 0}
+        )
+        MailAccount.objects.filter(pk=self.w.account.pk).update(status="active")
+        self.inbox.add(1, eml(), MARCH)
+        result = sync_organization(self.w.corr.org.pk, **self.w.run_kwargs())
+        self.assertEqual(result, {"accounts": 1, "ok": 1, "inbox": 1})
