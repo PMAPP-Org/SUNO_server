@@ -434,3 +434,21 @@ class LeaseClockTests(SyncTestCase):
         report = self.run_sync(connector=steal)
         self.assertEqual((report.status, report.partial), ("lease_lost", True))
         self.assertFalse(MailMessage.objects.exists())
+
+
+class SentFolderChangeTests(SyncTestCase):
+    def test_another_sent_folder_with_the_same_uidvalidity_is_read_from_the_start(self) -> None:
+        """Regresión (revisión de C2): al cambiar la carpeta de enviados se conservaba
+        `last_uid` y, con el mismo UIDVALIDITY, se saltaban los correos de la carpeta nueva."""
+        old = self.w.mailbox.folder("Enviados", flags=("\\Sent",), uidvalidity=5)
+        for uid in range(1, 6):
+            old.add(uid, eml(message_id=f"<viejo{uid}@x>", sender="obra@constructora.com"), MARCH)
+        self.run_sync()
+        self.assertEqual(self.cursor("sent").last_uid, 5)
+        del self.w.mailbox.folders["Enviados"]
+        new = self.w.mailbox.folder("Sent Items", flags=("\\Sent",), uidvalidity=5)
+        new.add(2, eml(message_id="<nuevo@x>", sender="obra@constructora.com"), MARCH)
+        self.run_sync()
+        cursor = self.cursor("sent")
+        self.assertEqual((cursor.name, cursor.last_uid), ("Sent Items", 2))
+        self.assertTrue(MailMessage.objects.filter(message_id="<nuevo@x>").exists())

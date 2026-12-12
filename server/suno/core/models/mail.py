@@ -276,6 +276,9 @@ class MailMessage(OrgScopedModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(MailAccount, on_delete=models.PROTECT, related_name="messages")
     folder_role = models.CharField(max_length=5, choices=MailFolderRole.choices)
+    #: Nombre real de la carpeta al leerlo: con el UIDVALIDITY y el UID identifica el correo en
+    #: el servidor (dos carpetas de enviados pueden compartir UIDVALIDITY; revisión de C2).
+    folder_name = models.CharField(max_length=300, default="")
     uid = models.BigIntegerField()
     uidvalidity = models.BigIntegerField()
     message_id = models.CharField(max_length=998, blank=True)
@@ -337,7 +340,7 @@ class MailMessage(OrgScopedModel):
         verbose_name_plural = "correos recibidos"
         constraints = [
             models.UniqueConstraint(
-                fields=["account", "folder_role", "uidvalidity", "uid"],
+                fields=["account", "folder_role", "folder_name", "uidvalidity", "uid"],
                 name="mail_message_uid_uq",
             ),
             models.UniqueConstraint(

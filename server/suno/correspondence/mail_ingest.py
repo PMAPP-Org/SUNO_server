@@ -415,6 +415,7 @@ def record_too_large(
                 ctx,
                 account=account,
                 folder_role=folder,
+                folder_name=cursor.name,
                 uid=uid,
                 uidvalidity=uidvalidity,
                 size=size,
@@ -502,7 +503,7 @@ def ingest_message(
                 return Outcome(DUPLICATE)
             outcome = _apply(
                 ctx, account, folder, uidvalidity, uid, sha256, len(raw), headers, parsed,
-                note, decision, index, staged, arrival,
+                note, decision, index, staged, arrival, folder_name=cursor.name,
             )  # fmt: skip
             cursor.last_uid = uid
             cursor.save(update_fields=["last_uid"])
@@ -527,6 +528,8 @@ def _apply(
     index: Index,
     staged: Sequence[StagedFile],
     arrival: datetime,
+    *,
+    folder_name: str = "",
 ) -> Outcome:
     with transaction.atomic():
         blobs = register_staged(staged)
@@ -545,6 +548,7 @@ def _apply(
             ctx,
             account=account,
             folder_role=folder,
+            folder_name=folder_name,
             uid=uid,
             uidvalidity=uidvalidity,
             sha256=sha256,

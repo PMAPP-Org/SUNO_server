@@ -240,9 +240,12 @@ def _cursor(ctx: RequestContext, account: MailAccount, role: str, name: str) -> 
         account=account, role=role, defaults={"org_id": ctx.org_id, "name": name}
     )
     if not created and cursor.name != name:
-        # Otra carpeta: su UIDVALIDITY será distinto y se vuelve a leer desde `since`.
+        # Otra carpeta: se vuelve a leer desde `since` (la deduplicación evita repetir). No basta
+        # con esperar otro UIDVALIDITY: dos carpetas pueden tenerlo igual (revisión de C2).
         cursor.name = name
-        cursor.save(update_fields=["name"])
+        cursor.uidvalidity = None
+        cursor.last_uid = 0
+        cursor.save(update_fields=["name", "uidvalidity", "last_uid"])
     return cursor
 
 
@@ -264,6 +267,7 @@ def _quarantine(
             org_id=ctx.org_id,
             account=account,
             folder_role=folder,
+            folder_name=locked.name,
             uid=uid,
             uidvalidity=uidvalidity,
             size=size,
