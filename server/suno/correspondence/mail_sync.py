@@ -51,7 +51,7 @@ from suno.core.scoping import mail_ingest_user, scoped_qs
 
 from .classify import IGNORE
 from .eml import MAX_EML_BYTES, HeaderInfo, parse_headers
-from .imap import AUTH, Connector, Folder, ImapError, ImapSession
+from .imap import AUTH, MAX_LITERAL, Connector, Folder, ImapError, ImapSession
 from .mail_ingest import (
     DUPLICATE,
     IGNORED,
@@ -282,6 +282,10 @@ def _sync_folder(
         if clock() > deadline:
             report.partial = True
             return
+        if session.bytes_read + min(head.size, MAX_EML_BYTES) > int(settings.MAIL_SYNC_MAX_BYTES):
+            # Tope de bytes por corrida (revisión de C2): lo demás, en la siguiente.
+            report.partial = True
+            return
         headers = parse_headers(head.header, tz=tz)
         try:
             outcome = _one(
@@ -378,6 +382,10 @@ def sync_account(
                 password,
                 timeout=float(settings.MAIL_SOCKET_TIMEOUT_SECONDS),
                 connector=connector,
+                # Plazo absoluto real (no el reloj de las pruebas): un servidor que gotea no
+                # retiene el worker (revisión de C2).
+                deadline=time.monotonic() + float(settings.MAIL_SYNC_HARD_LIMIT_SECONDS),
+                max_bytes=int(settings.MAIL_SYNC_MAX_BYTES) + MAX_LITERAL,
             )
             deadline = clock() + float(settings.MAIL_SYNC_BUDGET_SECONDS)
             rules = load_rules(ctx, account)

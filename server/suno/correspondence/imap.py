@@ -9,6 +9,11 @@ estándar.
   (⚑D13).
 - Ningún literal del servidor pasa de `MAX_LITERAL` (25 MB y un margen): un servidor que mienta
   sobre el tamaño no agota la memoria del worker (⚑D8).
+- Servidor hostil (revisión de C2): las cabeceras se piden con una lectura parcial
+  (`BODY.PEEK[HEADER]<0.256K>`) y su literal no pasa de `MAX_HEADER`; cada respuesta no pasa de
+  `MAX_RESPONSE` bytes y la sesión lleva la cuenta de lo leído (`bytes_read`), con un tope
+  duro. Con `deadline`, un temporizador cierra el socket al vencer el plazo absoluto: un
+  servidor que manda un byte cada 25 s no retiene el worker más allá de ese plazo.
 - Los errores salen como `ImapError` con un **tipo** (`auth`, `network`, `tls`, `protocol`) y un
   mensaje fijo y seguro: nunca la respuesta cruda del servidor ni la contraseña.
 """
@@ -19,6 +24,8 @@ import imaplib
 import re
 import socket
 import ssl
+import threading
+import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -29,7 +36,9 @@ from .mail_net import Target, tls_context
 
 __all__ = [
     "AUTH",
+    "MAX_HEADER",
     "MAX_LITERAL",
+    "MAX_RESPONSE",
     "NETWORK",
     "PROTOCOL",
     "TLS",
@@ -49,6 +58,10 @@ NETWORK = "network"
 TLS = "tls"
 PROTOCOL = "protocol"
 MAX_LITERAL = MAX_EML_BYTES + 256 * 1024
+#: Lo que se lee de las cabeceras de un correo (lectura parcial de IMAP).
+MAX_HEADER = 256 * 1024
+#: Bytes de una respuesta (todas las líneas y literales de un comando).
+MAX_RESPONSE = 32 * 1024 * 1024
 FETCH_CHUNK = 50
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LIST = re.compile(
@@ -70,6 +83,7 @@ NO_STARTTLS = "El servidor no ofrece STARTTLS: SUNO no se conecta sin cifrado."
 LOGIN_DISABLED = "El servidor no permite iniciar sesión."
 NO_FOLDER = "No se pudo abrir la carpeta en el servidor."
 TOO_BIG = "El servidor mandó una respuesta demasiado grande."
+TOO_SLOW = "El servidor tardó más que el tiempo máximo de una lectura: se cortó la conexión."
 
 
 class ImapError(Exception):
@@ -82,6 +96,10 @@ class ImapError(Exception):
 
 
 class _LiteralTooLarge(Exception):
+    pass
+
+
+class _DeadlineExceeded(Exception):
     pass
 
 
@@ -107,7 +125,8 @@ class HeaderFetch:
 
 
 SocketFactory = Callable[[str, int, float], socket.socket]
-Connector = Callable[[Target, float], imaplib.IMAP4]
+#: `(target, timeout, deadline=None)`; `deadline` es un instante de `time.monotonic()`.
+Connector = Callable[..., imaplib.IMAP4]
 
 
 def _open_socket(ip: str, port: int, timeout: float) -> socket.socket:
@@ -115,22 +134,82 @@ def _open_socket(ip: str, port: int, timeout: float) -> socket.socket:
 
 
 class _Guarded(imaplib.IMAP4):
-    """Socket a la IP validada y tope de tamaño de los literales."""
+    """Socket a la IP validada, topes de tamaño (literal, respuesta y sesión) y plazo absoluto."""
 
     def __init__(
-        self, host: str, port: int, *, ip: str, timeout: float, socket_factory: SocketFactory
+        self,
+        host: str,
+        port: int,
+        *,
+        ip: str,
+        timeout: float,
+        socket_factory: SocketFactory,
+        deadline: float | None = None,
+        max_bytes: int | None = None,
     ) -> None:
         self._suno_ip = ip
         self._suno_socket_factory = socket_factory
+        self._suno_deadline = deadline
+        self._suno_expired = False
+        self._suno_timer: threading.Timer | None = None
+        self._suno_literal_cap = MAX_LITERAL
+        self._suno_response = 0
+        self._suno_total = 0
+        self._suno_max_total = max_bytes
         super().__init__(host, port, timeout=timeout)
 
     def _create_socket(self, timeout: float | None) -> socket.socket:
-        return self._suno_socket_factory(self._suno_ip, self.port, timeout or 30.0)
+        sock = self._suno_socket_factory(self._suno_ip, self.port, timeout or 30.0)
+        if self._suno_deadline is not None:
+            remaining = max(self._suno_deadline - time.monotonic(), 0.0)
+            self._suno_timer = threading.Timer(remaining, self._suno_expire, args=(sock,))
+            self._suno_timer.daemon = True
+            self._suno_timer.start()
+        return sock
+
+    def _suno_expire(self, sock: socket.socket) -> None:
+        self._suno_expired = True
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def suno_cancel_deadline(self) -> None:
+        if self._suno_timer is not None:
+            self._suno_timer.cancel()
+
+    def suno_begin(self, literal_cap: int | None = None) -> None:
+        """Antes de cada comando: el tope del literal y la cuenta de la respuesta."""
+        self._suno_literal_cap = MAX_LITERAL if literal_cap is None else literal_cap
+        self._suno_response = 0
+        # Las respuestas sin pedir (EXISTS, FLAGS…) no se acumulan de un comando a otro.
+        self.untagged_responses.clear()
+
+    def _suno_check(self, received: int) -> None:
+        if self._suno_expired or (
+            self._suno_deadline is not None and time.monotonic() > self._suno_deadline
+        ):
+            raise _DeadlineExceeded
+        self._suno_response += received
+        self._suno_total += received
+        if self._suno_response > MAX_RESPONSE or (
+            self._suno_max_total is not None and self._suno_total > self._suno_max_total
+        ):
+            raise _LiteralTooLarge(self._suno_response)
 
     def read(self, size: int) -> bytes:
-        if size > MAX_LITERAL:
+        if size > min(self._suno_literal_cap, MAX_LITERAL):
             raise _LiteralTooLarge(size)
-        return super().read(size)
+        self._suno_check(0)
+        data = super().read(size)
+        self._suno_check(len(data))
+        return data
+
+    def readline(self) -> bytes:
+        self._suno_check(0)
+        line = super().readline()
+        self._suno_check(len(line))
+        return line
 
 
 class _TlsIMAP4(_Guarded):
@@ -145,9 +224,14 @@ class _TlsIMAP4(_Guarded):
         timeout: float,
         socket_factory: SocketFactory,
         context: ssl.SSLContext,
+        deadline: float | None = None,
+        max_bytes: int | None = None,
     ) -> None:
         self._suno_context = context
-        super().__init__(host, port, ip=ip, timeout=timeout, socket_factory=socket_factory)
+        super().__init__(
+            host, port, ip=ip, timeout=timeout, socket_factory=socket_factory,
+            deadline=deadline, max_bytes=max_bytes,
+        )  # fmt: skip
 
     def _create_socket(self, timeout: float | None) -> socket.socket:
         sock = super()._create_socket(timeout)
@@ -160,6 +244,8 @@ def default_connector(
     *,
     socket_factory: SocketFactory = _open_socket,
     context: ssl.SSLContext | None = None,
+    deadline: float | None = None,
+    max_bytes: int | None = None,
 ) -> imaplib.IMAP4:
     """Conexión cifrada y verificada; con `starttls`, el `STARTTLS` antes de cualquier otra
     cosa."""
@@ -172,10 +258,13 @@ def default_connector(
             timeout=timeout,
             socket_factory=socket_factory,
             context=tls,
+            deadline=deadline,
+            max_bytes=max_bytes,
         )
     conn = _Guarded(
-        target.host, target.port, ip=target.ip, timeout=timeout, socket_factory=socket_factory
-    )
+        target.host, target.port, ip=target.ip, timeout=timeout, socket_factory=socket_factory,
+        deadline=deadline, max_bytes=max_bytes,
+    )  # fmt: skip
     if "STARTTLS" not in conn.capabilities:
         _quiet_close(conn)
         raise ImapError(TLS, NO_STARTTLS)
@@ -255,6 +344,8 @@ def _guarded(kind: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
                 raise
             except _LiteralTooLarge as exc:
                 raise ImapError(PROTOCOL, TOO_BIG) from exc
+            except _DeadlineExceeded as exc:
+                raise ImapError(NETWORK, TOO_SLOW) from exc
             except ssl.SSLError as exc:
                 raise ImapError(TLS) from exc
             except (OSError, EOFError, imaplib.IMAP4.abort) as exc:
@@ -283,8 +374,17 @@ class ImapSession:
         *,
         timeout: float,
         connector: Connector | None = None,
+        deadline: float | None = None,
+        max_bytes: int | None = None,
     ) -> ImapSession:
-        conn = (connector or default_connector)(target, timeout)
+        """`deadline` (de `time.monotonic()`) corta la conexión al vencer; `max_bytes` es el
+        tope duro de lo leído en la sesión."""
+        extra: dict[str, Any] = {}
+        if deadline is not None:
+            extra["deadline"] = deadline
+        if max_bytes is not None:
+            extra["max_bytes"] = max_bytes
+        conn = (connector or default_connector)(target, timeout, **extra)
         session = cls(conn)
         try:
             session._login(username, password)
@@ -314,6 +414,7 @@ class ImapSession:
 
     @_guarded(PROTOCOL)
     def folders(self) -> list[Folder]:
+        self._begin()
         typ, data = self.conn.list()
         if typ != "OK":
             raise ImapError(PROTOCOL)
@@ -321,6 +422,7 @@ class ImapSession:
 
     @_guarded(PROTOCOL)
     def examine(self, name: str) -> FolderStatus:
+        self._begin()
         typ, data = self.conn.select(quote_mailbox(name), readonly=True)
         if typ != "OK":
             raise ImapError(PROTOCOL, NO_FOLDER)
@@ -336,6 +438,7 @@ class ImapSession:
     def search(self, after_uid: int, since: date) -> list[int]:
         """UIDs mayores que `after_uid` desde `since`. El filtro `> after_uid` se repite aquí:
         en IMAP `n:*` incluye siempre el último correo aunque su UID sea menor que `n`."""
+        self._begin()
         typ, data = self.conn.uid("SEARCH", "UID", f"{after_uid + 1}:*", "SINCE", imap_date(since))
         if typ != "OK":
             raise ImapError(PROTOCOL)
@@ -350,8 +453,13 @@ class ImapSession:
         found: dict[int, HeaderFetch] = {}
         for start in range(0, len(uids), FETCH_CHUNK):
             chunk = uids[start : start + FETCH_CHUNK]
+            # Lectura parcial: un servidor no manda más de MAX_HEADER de cabeceras por correo; si
+            # ignora el límite, el literal se rechaza (`_LiteralTooLarge`).
+            self._begin(MAX_HEADER + 1024)
             typ, data = self.conn.uid(
-                "FETCH", ",".join(str(uid) for uid in chunk), "(UID RFC822.SIZE BODY.PEEK[HEADER])"
+                "FETCH",
+                ",".join(str(uid) for uid in chunk),
+                f"(UID RFC822.SIZE BODY.PEEK[HEADER]<0.{MAX_HEADER}>)",
             )
             if typ != "OK":
                 raise ImapError(PROTOCOL)
@@ -367,6 +475,7 @@ class ImapSession:
     @_guarded(PROTOCOL)
     def fetch_message(self, uid: int) -> bytes | None:
         """El `.eml` completo, sin marcarlo como leído. `None` si ya no está."""
+        self._begin()
         typ, data = self.conn.uid("FETCH", str(uid), "(UID BODY.PEEK[])")
         if typ != "OK":
             raise ImapError(PROTOCOL)
@@ -376,11 +485,22 @@ class ImapSession:
                 return literal
         return None
 
+    @property
+    def bytes_read(self) -> int:
+        return int(getattr(self.conn, "_suno_total", 0))
+
+    def _begin(self, literal_cap: int | None = None) -> None:
+        if isinstance(self.conn, _Guarded):
+            self.conn.suno_begin(literal_cap)
+
     def close(self) -> None:
         try:
             self.conn.logout()
-        except (OSError, EOFError, imaplib.IMAP4.error, _LiteralTooLarge):
+        except (OSError, EOFError, imaplib.IMAP4.error, _LiteralTooLarge, _DeadlineExceeded):
             _quiet_close(self.conn)
+        finally:
+            if isinstance(self.conn, _Guarded):
+                self.conn.suno_cancel_deadline()
 
 
 def _auth_kind(exc: Exception) -> str:

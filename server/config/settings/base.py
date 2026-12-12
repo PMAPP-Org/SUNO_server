@@ -435,6 +435,10 @@ MAIL_SOCKET_TIMEOUT_SECONDS = 30
 MAIL_TEST_TIMEOUT_SECONDS = 10
 MAIL_SYNC_BUDGET_SECONDS = 240
 MAIL_SYNC_LEASE_SECONDS = 900
+# Revisión de C2 (servidor hostil): plazo absoluto de la conexión de una corrida (un temporizador
+# cierra el socket al vencer; menor que el arriendo) y tope de bytes leídos por corrida.
+MAIL_SYNC_HARD_LIMIT_SECONDS = 300
+MAIL_SYNC_MAX_BYTES = 256 * 1024 * 1024
 
 # --- Retención de trazas de seguridad (docs/seguridad/retencion.md) --------
 # AuditEvent: un año, lo bastante para investigar un incidente y para la

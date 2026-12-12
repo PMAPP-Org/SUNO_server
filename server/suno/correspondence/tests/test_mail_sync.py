@@ -335,3 +335,39 @@ class LeaseAndScheduleTests(SyncTestCase):
         self.inbox.add(1, eml(), MARCH)
         result = sync_organization(self.w.corr.org.pk, **self.w.run_kwargs())
         self.assertEqual(result, {"accounts": 1, "ok": 1, "inbox": 1})
+
+
+class HostileServerSyncTests(SyncTestCase):
+    """Regresiones de la revisión de C2: plazo absoluto y tope de bytes por corrida."""
+
+    @override_settings(MAIL_SYNC_HARD_LIMIT_SECONDS=1)
+    def test_a_dripping_server_does_not_hold_the_worker(self) -> None:
+        import time
+
+        self.w.mailbox.drip = 0.05
+        self.inbox.add(1, eml(), MARCH)
+        started = time.monotonic()
+        report = self.run_sync()
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual(report.status, "error")
+        self.assertIn("tiempo máximo", self.account().last_error)
+        self.assertEqual(self.cursor().last_uid, 0)
+
+    def test_a_byte_cap_per_run_leaves_the_rest_for_the_next(self) -> None:
+        for uid in (1, 2, 3):
+            self.inbox.add(uid, eml(message_id=f"<{uid}@x>"), MARCH)
+        size = len(eml(message_id="<1@x>"))
+        with override_settings(MAIL_SYNC_MAX_BYTES=size * 2):
+            first = self.run_sync()
+        self.assertTrue(first.partial)
+        self.assertLess(self.cursor().last_uid, 3)
+        self.assertEqual(self.run_sync().status, "ok")
+        self.assertEqual(self.cursor().last_uid, 3)
+
+    def test_huge_headers_still_come_in(self) -> None:
+        from .test_imap import huge_header_eml
+
+        self.inbox.add(1, huge_header_eml(), MARCH)
+        report = self.run_sync()
+        self.assertEqual(report.status, "ok")
+        self.assertEqual(MailMessage.objects.get().message_id, "<grande@x>")

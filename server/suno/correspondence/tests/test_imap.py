@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import date
 from unittest import mock
 
@@ -195,3 +196,87 @@ class LiteralLimitTests(SimpleTestCase):
         with mock.patch.object(imap, "MAX_LITERAL", 100), self.assertRaises(ImapError) as caught:
             opened.fetch_message(1)
         self.assertEqual(caught.exception.message, imap.TOO_BIG)
+
+
+def huge_header_eml(lines: int = 5000) -> bytes:
+    """Un correo con ~1 MB de cabeceras (después de `Message-ID`)."""
+    head, body = eml(message_id="<grande@x>").split(b"\r\n\r\n", 1)
+    padding = b"".join(b"X-Relleno: " + b"a" * 200 + b"\r\n" for _ in range(lines))
+    return head + b"\r\n" + padding + b"\r\n" + body
+
+
+class HostileServerTests(SimpleTestCase):
+    """Regresiones de la revisión de C2: un servidor hostil no agota la memoria ni el tiempo."""
+
+    def test_huge_headers_are_read_partially(self) -> None:
+        mailbox = FakeMailbox()
+        mailbox.folders["INBOX"].add(1, huge_header_eml(), date(2026, 3, 10))
+        opened, _ = session(mailbox)
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        [head] = opened.fetch_headers([1])
+        self.assertLessEqual(len(head.header), imap.MAX_HEADER)
+        self.assertIn(b"Message-ID: <grande@x>", head.header)
+        self.assertTrue(any(f"HEADER]<0.{imap.MAX_HEADER}>" in c for c in mailbox.commands))
+
+    def test_a_server_that_ignores_the_partial_fetch_is_cut(self) -> None:
+        mailbox = FakeMailbox(ignore_partial=True)
+        mailbox.folders["INBOX"].add(1, huge_header_eml(), date(2026, 3, 10))
+        opened, _ = session(mailbox)
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        with self.assertRaises(ImapError) as caught:
+            opened.fetch_headers([1])
+        self.assertEqual(caught.exception.message, imap.TOO_BIG)
+
+    def test_a_response_cap(self) -> None:
+        mailbox = FakeMailbox()
+        mailbox.folders["INBOX"].add(1, eml(), date(2026, 3, 10))
+        opened, _ = session(mailbox)
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        with mock.patch.object(imap, "MAX_RESPONSE", 500), self.assertRaises(ImapError) as caught:
+            opened.fetch_message(1)
+        self.assertEqual(caught.exception.message, imap.TOO_BIG)
+
+    def test_a_session_byte_cap(self) -> None:
+        mailbox = FakeMailbox()
+        mailbox.folders["INBOX"].add(1, eml(), date(2026, 3, 10))
+        network = FakeNetwork(mailbox)
+        opened = ImapSession.open(
+            TLS, mailbox.username, mailbox.password, timeout=5, connector=network.connector,
+            max_bytes=600,
+        )  # fmt: skip
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        with self.assertRaises(ImapError):
+            opened.fetch_message(1)
+        self.assertGreater(opened.bytes_read, 0)
+
+    def test_a_dripping_server_is_cut_at_the_deadline(self) -> None:
+        mailbox = FakeMailbox(drip=0.05)  # ~1 KB de cabeceras: más de 50 s sin el plazo
+        mailbox.folders["INBOX"].add(1, eml(), date(2026, 3, 10))
+        network = FakeNetwork(mailbox)
+        opened = ImapSession.open(
+            TLS, mailbox.username, mailbox.password, timeout=5, connector=network.connector,
+            deadline=time.monotonic() + 1.0,
+        )  # fmt: skip
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        started = time.monotonic()
+        with self.assertRaises(ImapError) as caught:
+            opened.fetch_headers([1])
+        self.assertLess(time.monotonic() - started, 8)
+        self.assertEqual(
+            (caught.exception.kind, caught.exception.message), (imap.NETWORK, imap.TOO_SLOW)
+        )
+
+    def test_unsolicited_responses_do_not_pile_up(self) -> None:
+        mailbox = FakeMailbox(unsolicited=True)
+        mailbox.folders["INBOX"].add(7, eml(), date(2026, 3, 10))
+        opened, _ = session(mailbox)
+        self.addCleanup(opened.close)
+        opened.examine("INBOX")
+        opened.fetch_headers([7])
+        opened.search(0, date(2026, 3, 1))
+        self.assertNotIn("FETCH", opened.conn.untagged_responses)

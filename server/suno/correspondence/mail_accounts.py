@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -457,6 +458,7 @@ def probe_connection(
             password,
             timeout=float(settings.MAIL_TEST_TIMEOUT_SECONDS),
             connector=connector,
+            deadline=time.monotonic() + 3 * float(settings.MAIL_TEST_TIMEOUT_SECONDS),
         )
     except (MailTargetRejected, ImapError) as exc:
         return ConnectionResult(ok=False, error=str(exc))

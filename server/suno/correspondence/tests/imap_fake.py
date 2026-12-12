@@ -17,6 +17,7 @@ import base64
 import re
 import socket
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -58,6 +59,10 @@ class FakeMailbox:
     uid_after_literal: bool = False
     #: Manda un `FETCH (FLAGS …)` sin pedirlo antes de cada respuesta de `UID FETCH`.
     unsolicited: bool = False
+    #: Servidor hostil: segundos entre byte y byte de cada respuesta de `UID FETCH`.
+    drip: float = 0.0
+    #: Servidor hostil: ignora la lectura parcial `BODY.PEEK[HEADER]<0.N>` y manda todo.
+    ignore_partial: bool = False
     commands: list[str] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -109,6 +114,14 @@ class FakeImapServer(threading.Thread):
 
     def send(self, data: bytes) -> None:
         self.sock.sendall(data)
+
+    def send_fetch(self, data: bytes) -> None:
+        if not self.mailbox.drip:
+            self.send(data)
+            return
+        for index in range(len(data)):
+            self.sock.sendall(data[index : index + 1])
+            time.sleep(self.mailbox.drip)
 
     def line(self, text: str) -> None:
         self.send(text.encode() + b"\r\n")
@@ -218,9 +231,13 @@ class FakeImapServer(threading.Thread):
             if "RFC822.SIZE" in items:
                 parts.append(f"RFC822.SIZE {message.size or len(message.data)}".encode())
             literal: tuple[bytes, bytes] | None
+            partial = re.search(r"BODY\.PEEK\[HEADER\]<0\.(\d+)>", items)
             if "BODY.PEEK[HEADER]" in items:
                 header = message.data.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n"
-                literal = (b"BODY[HEADER]", header)
+                if partial is not None and not self.mailbox.ignore_partial:
+                    literal = (b"BODY[HEADER]<0>", header[: int(partial.group(1))])
+                else:
+                    literal = (b"BODY[HEADER]", header)
             elif "BODY.PEEK[]" in items or "BODY[]" in items:
                 literal = (b"BODY[]", message.data)
             else:
@@ -229,10 +246,10 @@ class FakeImapServer(threading.Thread):
             first: list[bytes] = [] if self.mailbox.uid_after_literal else [uid_part]
             head = b" ".join(first + parts)
             if literal is None:
-                self.send(f"* {number} FETCH (".encode() + head + b")\r\n")
+                self.send_fetch(f"* {number} FETCH (".encode() + head + b")\r\n")
                 continue
             prefix = (head + b" " if head else b"") + literal[0]
-            self.send(
+            self.send_fetch(
                 f"* {number} FETCH (".encode()
                 + prefix
                 + b" {"
@@ -241,7 +258,7 @@ class FakeImapServer(threading.Thread):
                 + literal[1]
             )
             tail_part = b" " + uid_part if self.mailbox.uid_after_literal else b""
-            self.send(tail_part + b")\r\n")
+            self.send_fetch(tail_part + b")\r\n")
         self.line(f"{tag} OK FETCH listo")
 
 
@@ -271,12 +288,13 @@ class FakeNetwork:
         FakeImapServer(self.mailbox, server).start()
         return client
 
-    def connector(self, target: Target, timeout: float) -> Any:
+    def connector(self, target: Target, timeout: float, **extra: Any) -> Any:
         return imap.default_connector(
             target,
             timeout,
             socket_factory=self.socket_factory,
             context=self.tls,  # type: ignore[arg-type]
+            **extra,
         )
 
 
