@@ -262,6 +262,19 @@ class AuditAction:
     CORRESPONDENCE_CONTACT_UPDATED = "correspondence_contact.updated"
     COMMUNICATION_TYPE_CREATED = "communication_type.created"
     COMMUNICATION_TYPE_UPDATED = "communication_type.updated"
+    # Correspondencia (pieza C2): ingesta de correo. Lo que radica la ingesta usa los códigos de
+    # C1 (`communication.registered`, `communication.original_added`) con `source = mail`.
+    MAIL_ACCOUNT_CREATED = "mail_account.created"
+    MAIL_ACCOUNT_UPDATED = "mail_account.updated"
+    MAIL_ACCOUNT_CREDENTIAL_CHANGED = "mail_account.credential_changed"
+    MAIL_ACCOUNT_STATUS_CHANGED = "mail_account.status_changed"
+    MAIL_ACCOUNT_SYNC_REQUESTED = "mail_account.sync_requested"
+    MAIL_ACCOUNT_KEYS_ROTATED = "mail_account.keys_rotated"
+    MAIL_RULE_CREATED = "mail_rule.created"
+    MAIL_RULE_UPDATED = "mail_rule.updated"
+    MAIL_RULE_MOVED = "mail_rule.moved"
+    MAIL_MESSAGE_FILED = "mail_message.filed"
+    MAIL_MESSAGE_DISCARDED = "mail_message.discarded"
 
 
 def hash_ip(ip: str | None) -> str | None:

@@ -453,6 +453,11 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_read_correspondence_directory": ORG,
             "can_add_correspondence_contacts": ORG,
             "can_manage_correspondence_directory": ORG,
+            # Correspondencia C2: cuentas y reglas (organización) y la bandeja.
+            "can_manage_mail_ingest": ORG,
+            "can_read_unassigned_mail": ORG,
+            "can_discard_mail": project(),
+            "can_discard_unassigned_mail": ORG,
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -908,3 +913,35 @@ class CorrespondencePolicyTests(SimpleTestCase):
         )
         self.assertFalse(policies.can_read_correspondence(actor, project()))
         self.assertFalse(policies.can_read_correspondence_directory(actor, ORG))
+
+    def test_mail_ingest(self) -> None:
+        """C2, spec 5: cuentas y reglas, el Gestor de toda la organización; la bandeja sin obra,
+        alcance de organización; descartar, el Gestor (en la obra o en toda la organización)."""
+        site = project()
+        cases = {
+            SectionRole.MANAGER: (True, True, True, True),
+            SectionRole.CONTRIBUTOR: (False, True, False, False),
+            SectionRole.VIEWER: (False, True, False, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(
+                    (
+                        policies.can_manage_mail_ingest(actor, ORG),
+                        policies.can_read_unassigned_mail(actor, ORG),
+                        policies.can_discard_mail(actor, site),
+                        policies.can_discard_unassigned_mail(actor, ORG),
+                    ),
+                    expected,
+                )
+        limited = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({site.id})
+        )
+        self.assertFalse(policies.can_manage_mail_ingest(limited, ORG))
+        self.assertFalse(policies.can_read_unassigned_mail(limited, ORG))
+        self.assertTrue(policies.can_discard_mail(limited, site))
+        self.assertFalse(policies.can_discard_mail(limited, project()))
+        self.assertFalse(policies.can_discard_unassigned_mail(limited, ORG))
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_manage_mail_ingest(self.actor(SectionRole.CONTRIBUTOR), ORG)
