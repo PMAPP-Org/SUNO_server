@@ -414,9 +414,11 @@ class ImapSession:
     def _login(self, username: str, password: str) -> None:
         capabilities = set(self.conn.capabilities)
         if "AUTH=PLAIN" in capabilities:
-            plain = f"\0{username}\0{password}".encode()
             try:
-                self.conn.authenticate("PLAIN", lambda _challenge: plain)
+                # Sin una variable local con la contraseña en claro (revisión de C2).
+                self.conn.authenticate(
+                    "PLAIN", lambda _challenge: f"\0{username}\0{password}".encode()
+                )
             except imaplib.IMAP4.error as exc:
                 raise ImapError(_auth_kind(exc)) from exc
             return

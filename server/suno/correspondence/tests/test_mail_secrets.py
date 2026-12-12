@@ -22,6 +22,35 @@ OLD = Fernet.generate_key().decode()
 ACCOUNT = uuid.uuid4()
 
 
+class SecretReprTests(SimpleTestCase):
+    def test_the_password_does_not_show_in_repr_or_frame_dumps(self) -> None:
+        """Regresión (revisión de C2): la contraseña descifrada viajaba en los volcados de
+        variables de un error (Sentry)."""
+        import traceback
+
+        from suno.correspondence.mail_secrets import Secret
+
+        with override_settings(SUNO_MAIL_SECRET_KEYS=NEW, SUNO_MAIL_SECRET_KEYS_FILE=""):
+            secret = decrypt_secret(ACCOUNT, encrypt_secret(ACCOUNT, "Clave-Muy-Secreta"))
+        self.assertIsInstance(secret, Secret)
+        self.assertEqual(secret, "Clave-Muy-Secreta")
+        self.assertEqual(f"{secret}", "Clave-Muy-Secreta")
+        self.assertNotIn("Clave-Muy-Secreta", repr(secret))
+        self.assertNotIn("Clave-Muy-Secreta", repr({"password": secret}))
+
+        def fails(password: str) -> None:
+            raise RuntimeError("x")
+
+        try:
+            fails(secret)
+        except RuntimeError as exc:
+            dump = "".join(
+                traceback.TracebackException.from_exception(exc, capture_locals=True).format()
+            )
+        self.assertIn("Secret(***)", dump)
+        self.assertNotIn("Clave-Muy-Secreta", dump)
+
+
 class MailSecretTests(SimpleTestCase):
     @override_settings(SUNO_MAIL_SECRET_KEYS=NEW, SUNO_MAIL_SECRET_KEYS_FILE="")
     def test_round_trip_and_the_text_is_not_the_password(self) -> None:

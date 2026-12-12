@@ -19,6 +19,7 @@ from django.conf import settings
 
 __all__ = [
     "MailSecretError",
+    "Secret",
     "decrypt_secret",
     "encrypt_secret",
     "ingest_configured",
@@ -70,18 +71,29 @@ def encrypt_secret(account_id: UUID, password: str) -> bytes:
     return _fernet().encrypt(f"{account_id}:{password}".encode())
 
 
-def decrypt_secret(account_id: UUID, token: bytes | memoryview) -> str:
+class Secret(str):
+    """Una contraseña: se usa como `str`, pero su `repr` no la muestra. Así no viaja en los
+    volcados de variables de un error (Sentry, `traceback` con `capture_locals`; revisión
+    de C2)."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "Secret(***)"
+
+
+def decrypt_secret(account_id: UUID, token: bytes | memoryview) -> Secret:
     data = bytes(token)
     if not data:
         raise MailSecretError(NO_SECRET)
     try:
-        plain = _fernet().decrypt(data).decode()
+        plain = Secret(_fernet().decrypt(data).decode())
     except (InvalidToken, UnicodeDecodeError) as exc:
         raise MailSecretError(CANNOT_DECRYPT) from exc
     prefix = f"{account_id}:"
     if not plain.startswith(prefix):
         raise MailSecretError(CANNOT_DECRYPT)
-    return plain[len(prefix) :]
+    return Secret(plain[len(prefix) :])
 
 
 def rotate_secret(token: bytes | memoryview) -> bytes:

@@ -61,7 +61,7 @@ from .mail_inbox import (
     inbox_rows,
 )
 from .mail_rules import create_rule, move_rule, rule_from_message, sample_matches, update_rule
-from .mail_secrets import ingest_configured
+from .mail_secrets import Secret, ingest_configured
 from .org_views import _ctx, _page
 from .views import _context
 
@@ -126,7 +126,7 @@ def _account_form(
             form.is_valid()
         elif form.is_valid():
             data_obj = form.to_data()
-            password = form.cleaned_data.get("password") or ""
+            password: str = Secret(form.cleaned_data.get("password") or "")
             try:
                 if action == "probar":
                     if not password and account is not None:

@@ -49,6 +49,7 @@ from .mail_net import PORTS, MailTargetRejected, Resolver, clean_host, resolve_t
 from .mail_secrets import (
     NOT_CONFIGURED,
     MailSecretError,
+    Secret,
     decrypt_secret,
     encrypt_secret,
     ingest_configured,
@@ -483,7 +484,7 @@ def probe_connection(
     )
 
 
-def stored_password(ctx: RequestContext, account: MailAccount, data: AccountData) -> str:
+def stored_password(ctx: RequestContext, account: MailAccount, data: AccountData) -> Secret:
     """Para "Probar conexión" de una cuenta guardada. Solo lo usa el servidor, y solo con el
     servidor, la seguridad y el usuario guardados (revisión de C2): con otros, la contraseña
     guardada iría a un servidor que eligió quien prueba."""
