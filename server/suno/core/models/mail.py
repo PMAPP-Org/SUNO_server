@@ -1,0 +1,410 @@
+"""Correspondencia, pieza C2 (spec 1): cuentas de correo, puntos de lectura por carpeta, correos
+leídos por la ingesta y reglas de clasificación.
+
+- La contraseña de una cuenta va cifrada en `MailAccount.secret` (`correspondence.mail_secrets`)
+  y no sale nunca: ni en vistas, ni en el Admin, ni en la auditoría.
+- Un `MailMessage` no se borra: el descarte guarda quién, cuándo y por qué.
+- La unicidad de `MailMessage` por `(organización, Message-ID)` hace que la deduplicación sea
+  segura con dos cuentas leyendo a la vez el mismo correo (⚑D5).
+- `MailRule.priority` es única por organización y **diferida**: así se intercambian dos
+  prioridades dentro de una transacción (⚑D19).
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from django.contrib.postgres.fields import ArrayField
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Length, Lower
+from django.db.models.lookups import GreaterThanOrEqual
+
+from .base import OrgScopedModel
+
+
+class MailProvider(models.TextChoices):
+    HOSTINGER = "hostinger", "Hostinger"
+    GMAIL = "gmail", "Gmail"
+    WORKSPACE = "workspace", "Google Workspace"
+    OTHER = "other", "Otro servidor IMAP"
+
+
+class MailSecurity(models.TextChoices):
+    SSL = "ssl", "TLS (puerto 993)"
+    STARTTLS = "starttls", "STARTTLS obligatorio (puerto 143)"
+
+
+class MailMode(models.TextChoices):
+    DEDICATED = "dedicated", "Dedicada: entra todo"
+    PERSONAL = "personal", "Personal: solo lo del directorio, hilos y reglas"
+
+
+class MailAccountStatus(models.TextChoices):
+    ACTIVE = "active", "Activa"
+    ERROR = "error", "Con error"
+    PAUSED = "paused", "En pausa"
+    DISABLED = "disabled", "Desactivada"
+
+
+class MailFolderRole(models.TextChoices):
+    INBOX = "inbox", "Recibidos"
+    SENT = "sent", "Enviados"
+
+
+class MailOutcome(models.TextChoices):
+    FILED = "filed", "Radicado"
+    INBOX = "inbox", "Por clasificar"
+    DISCARDED = "discarded", "Descartado"
+    TOO_LARGE = "too_large", "Demasiado grande"
+
+
+class MailReason(models.TextChoices):
+    THREAD = "thread", "Hilo"
+    RESERVED_NUMBER = "reserved_number", "Radicado reservado"
+    RULE = "rule", "Regla"
+    DEFAULT_PROJECT = "default_project", "Obra por defecto"
+    NONE = "none", "Sin coincidencia"
+    UNREADABLE = "unreadable", "No se pudo leer"
+
+
+class RuleFolder(models.TextChoices):
+    INBOX = "inbox", "Recibidos"
+    SENT = "sent", "Enviados"
+    ANY = "any", "Las dos"
+
+
+class RuleAction(models.TextChoices):
+    FILE = "file", "Radicar sola"
+    INBOX = "inbox", "Mandar a «Por clasificar»"
+
+
+def _author(verbose: str, *, null: bool = False) -> models.ForeignKey:
+    return models.ForeignKey(
+        "core.AppUser",
+        null=null,
+        blank=null,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name=verbose,
+    )
+
+
+class MailAccount(OrgScopedModel):
+    """Una cuenta de correo de la organización (spec 1.1)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    address = models.EmailField(verbose_name="correo")
+    provider = models.CharField(
+        max_length=12, choices=MailProvider.choices, verbose_name="proveedor"
+    )
+    host = models.CharField(max_length=253, verbose_name="servidor IMAP")
+    port = models.PositiveSmallIntegerField(default=993, verbose_name="puerto")
+    security = models.CharField(
+        max_length=10, choices=MailSecurity.choices, default=MailSecurity.SSL
+    )
+    username = models.CharField(max_length=254, verbose_name="usuario")
+    #: Contraseña cifrada (`mail_secrets.encrypt_secret`). Vacía: no hay contraseña guardada
+    #: (por ejemplo, tras desactivar la cuenta, ⚑D12).
+    secret = models.BinaryField(default=b"", editable=False)
+    mode = models.CharField(max_length=10, choices=MailMode.choices, verbose_name="modo")
+    default_project = models.ForeignKey(
+        "core.Project",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="obra por defecto",
+    )
+    since = models.DateField(verbose_name="leer desde")
+    #: Nombre de la carpeta de enviados que elige el gestor si el servidor no marca `\Sent`.
+    sent_folder = models.CharField(max_length=300, blank=True, verbose_name="carpeta de enviados")
+    status = models.CharField(
+        max_length=10, choices=MailAccountStatus.choices, default=MailAccountStatus.ACTIVE
+    )
+    last_error = models.CharField(max_length=300, blank=True)
+    last_error_at = models.DateTimeField(null=True, blank=True)
+    #: Inicio de la racha de fallos (spec 2): a las 24 h la cuenta pasa a pausa.
+    error_since = models.DateTimeField(null=True, blank=True)
+    #: Fallos seguidos (espera creciente) y, de ellos, de autenticación (⚑D10).
+    failure_count = models.PositiveSmallIntegerField(default=0)
+    auth_failure_count = models.PositiveSmallIntegerField(default=0)
+    #: Antes de esta hora el periódico no la lee (espera tras un fallo).
+    next_sync_at = models.DateTimeField(null=True, blank=True)
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    #: Arriendo de la lectura (⚑D4): una cuenta la lee un solo proceso a la vez.
+    sync_lease_owner = models.CharField(max_length=64, blank=True)
+    sync_lease_until = models.DateTimeField(null=True, blank=True)
+    created_by = _author("creó")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = _author("editó", null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "mail_account"
+        ordering = ["address"]
+        verbose_name = "cuenta de correo"
+        verbose_name_plural = "cuentas de correo"
+        constraints = [
+            models.UniqueConstraint(fields=["org", "address"], name="mail_account_org_address_uq"),
+            models.CheckConstraint(
+                condition=Q(address=Lower("address")), name="mail_account_address_lower"
+            ),
+            models.CheckConstraint(
+                condition=Q(security="ssl", port=993) | Q(security="starttls", port=143),
+                name="mail_account_port_security",
+            ),
+            models.CheckConstraint(
+                condition=Q(provider__in=["hostinger", "gmail", "workspace", "other"]),
+                name="mail_account_provider",
+            ),
+            models.CheckConstraint(
+                condition=Q(mode__in=["dedicated", "personal"]), name="mail_account_mode"
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["active", "error", "paused", "disabled"]),
+                name="mail_account_status",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.address
+
+
+class MailFolderCursor(OrgScopedModel):
+    """Hasta dónde se leyó una carpeta (spec 1.2)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(MailAccount, on_delete=models.CASCADE, related_name="cursors")
+    role = models.CharField(max_length=5, choices=MailFolderRole.choices)
+    #: Nombre real en el servidor (UTF-7 modificado, tal como lo da `LIST`).
+    name = models.CharField(max_length=300)
+    uidvalidity = models.BigIntegerField(null=True, blank=True)
+    last_uid = models.BigIntegerField(default=0)
+
+    class Meta:
+        db_table = "mail_folder_cursor"
+        constraints = [
+            models.UniqueConstraint(fields=["account", "role"], name="mail_cursor_account_role_uq"),
+            models.CheckConstraint(condition=Q(last_uid__gte=0), name="mail_cursor_last_uid"),
+        ]
+
+
+class MailRule(OrgScopedModel):
+    """Regla de clasificación (spec 1.4). Las condiciones llenas se combinan con Y."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=120, verbose_name="nombre")
+    priority = models.PositiveSmallIntegerField(verbose_name="prioridad")
+    is_active = models.BooleanField(default=True, verbose_name="activa")
+    account = models.ForeignKey(
+        MailAccount,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="rules",
+        verbose_name="cuenta",
+    )
+    folder = models.CharField(max_length=5, choices=RuleFolder.choices, default=RuleFolder.ANY)
+    party_email = models.EmailField(blank=True, verbose_name="correo de la parte")
+    party_domain = models.CharField(max_length=253, blank=True, verbose_name="dominio")
+    party_entity = models.ForeignKey(
+        "core.CorrespondenceEntity",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="entidad",
+    )
+    subject_terms = ArrayField(
+        models.CharField(max_length=120), default=list, blank=True, verbose_name="asunto"
+    )
+    project = models.ForeignKey(
+        "core.Project", on_delete=models.PROTECT, related_name="+", verbose_name="obra"
+    )
+    type = models.ForeignKey(
+        "core.CommunicationType", on_delete=models.PROTECT, related_name="+", verbose_name="tipo"
+    )
+    requires_response = models.BooleanField(
+        null=True, blank=True, verbose_name="requiere respuesta"
+    )
+    action = models.CharField(max_length=5, choices=RuleAction.choices, verbose_name="acción")
+    created_by = _author("creó")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_by = _author("editó", null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "mail_rule"
+        ordering = ["priority"]
+        verbose_name = "regla de clasificación"
+        verbose_name_plural = "reglas de clasificación"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["org", "priority"],
+                name="mail_rule_org_priority_uq",
+                deferrable=models.Deferrable.DEFERRED,
+            ),
+            models.CheckConstraint(condition=Q(priority__gte=1), name="mail_rule_priority"),
+            models.CheckConstraint(
+                condition=~Q(party_email="")
+                | ~Q(party_domain="")
+                | Q(party_entity__isnull=False)
+                | ~Q(subject_terms=[]),
+                name="mail_rule_has_condition",
+            ),
+            models.CheckConstraint(
+                condition=Q(party_email=Lower("party_email"))
+                & Q(party_domain=Lower("party_domain")),
+                name="mail_rule_party_lower",
+            ),
+            models.CheckConstraint(
+                condition=Q(folder__in=["inbox", "sent", "any"]), name="mail_rule_folder"
+            ),
+            models.CheckConstraint(
+                condition=Q(action__in=["file", "inbox"]), name="mail_rule_action"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class MailMessage(OrgScopedModel):
+    """Un correo que leyó la ingesta (spec 1.3). Lo ignorado en modo personal no crea fila."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(MailAccount, on_delete=models.PROTECT, related_name="messages")
+    folder_role = models.CharField(max_length=5, choices=MailFolderRole.choices)
+    uid = models.BigIntegerField()
+    uidvalidity = models.BigIntegerField()
+    message_id = models.CharField(max_length=998, blank=True)
+    #: Huella del `.eml`; vacía si no se descargó (demasiado grande).
+    sha256 = models.CharField(max_length=64, blank=True)
+    size = models.PositiveBigIntegerField(default=0)
+    blob = models.ForeignKey(
+        "core.Blob", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    #: Original y anexos ya registrados como `Blob` (`StagedFile.as_list()`), para radicar desde
+    #: la bandeja sin volver a leer el almacén (⚑D16).
+    files = models.JSONField(default=list, blank=True)
+    from_address = models.CharField(max_length=254, blank=True)
+    from_name = models.CharField(max_length=200, blank=True)
+    to_addresses = ArrayField(models.CharField(max_length=254), default=list, blank=True)
+    cc_addresses = ArrayField(models.CharField(max_length=254), default=list, blank=True)
+    subject = models.CharField(max_length=300, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    #: Resumen en texto plano (el lector de C1, máx. 5000); nunca HTML.
+    body = models.TextField(blank=True)
+    outcome = models.CharField(max_length=10, choices=MailOutcome.choices)
+    reason = models.CharField(max_length=16, choices=MailReason.choices)
+    #: Por qué no se radicó solo (falla de validación, hilo ambiguo…), para la bandeja.
+    note = models.CharField(max_length=300, blank=True)
+    rule = models.ForeignKey(
+        MailRule, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_project = models.ForeignKey(
+        "core.Project", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_type = models.ForeignKey(
+        "core.CommunicationType", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_entity = models.ForeignKey(
+        "core.CorrespondenceEntity",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    communication = models.ForeignKey(
+        "core.Communication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mail_messages",
+    )
+    filed_by = _author("radicó desde la bandeja", null=True)
+    filed_at = models.DateTimeField(null=True, blank=True)
+    discarded_by = _author("descartó", null=True)
+    discarded_at = models.DateTimeField(null=True, blank=True)
+    discard_reason = models.CharField(max_length=500, blank=True)
+    received_at = models.DateTimeField(verbose_name="leído por SUNO")
+
+    class Meta:
+        db_table = "mail_message"
+        ordering = ["-received_at"]
+        verbose_name = "correo recibido"
+        verbose_name_plural = "correos recibidos"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "folder_role", "uidvalidity", "uid"],
+                name="mail_message_uid_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["account", "sha256"],
+                condition=~Q(sha256=""),
+                name="mail_message_sha256_uq",
+            ),
+            models.UniqueConstraint(
+                fields=["org", "message_id"],
+                condition=~Q(message_id=""),
+                name="mail_message_message_id_uq",
+            ),
+            models.CheckConstraint(
+                condition=Q(outcome__in=["filed", "inbox", "discarded", "too_large"]),
+                name="mail_message_outcome",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    reason__in=[
+                        "thread",
+                        "reserved_number",
+                        "rule",
+                        "default_project",
+                        "none",
+                        "unreadable",
+                    ]
+                ),
+                name="mail_message_reason",
+            ),
+            models.CheckConstraint(
+                condition=Q(outcome="filed", communication__isnull=False)
+                | (~Q(outcome="filed") & Q(communication__isnull=True)),
+                name="mail_message_filed_has_communication",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    ~Q(outcome="discarded"),
+                    discarded_at__isnull=True,
+                    discarded_by__isnull=True,
+                    discard_reason="",
+                )
+                | Q(
+                    GreaterThanOrEqual(Length("discard_reason"), 5),
+                    outcome="discarded",
+                    discarded_at__isnull=False,
+                    discarded_by__isnull=False,
+                ),
+                name="mail_message_discard_ok",
+            ),
+            models.CheckConstraint(
+                condition=~Q(outcome="too_large") | Q(blob__isnull=True, sha256=""),
+                name="mail_message_too_large_no_blob",
+            ),
+            models.CheckConstraint(
+                condition=Q(sha256="") | Q(sha256__regex=r"^[0-9a-f]{64}$"),
+                name="mail_message_sha256_hex",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["org", "outcome", "received_at"], name="mail_message_outcome_idx"),
+            models.Index(
+                fields=["org", "proposed_project"],
+                condition=Q(outcome__in=["inbox", "too_large"]),
+                name="mail_message_inbox_project_idx",
+            ),
+            models.Index(fields=["communication"], name="mail_message_communication_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.subject or self.message_id or str(self.pk)

@@ -78,6 +78,9 @@ from suno.core.models import (
     FormTemplateVersion,
     Job,
     LocationNode,
+    MailAccount,
+    MailMessage,
+    MailRule,
     Membership,
     Organization,
     PeriodClose,
@@ -1036,3 +1039,26 @@ class CommunicationTypeAdmin(ReadOnlyAdmin):
 class CommunicationAdmin(ReadOnlyAdmin):
     list_display = ("filing_number", "project", "direction", "subject", "received_on", "org")
     list_filter = ("direction",)
+
+
+@admin.register(MailAccount)
+class MailAccountAdmin(ReadOnlyAdmin):
+    """Correspondencia C2: se gestiona en la web. La contraseña cifrada y el arriendo no se
+    muestran nunca (spec 4.1)."""
+
+    list_display = ("address", "provider", "mode", "status", "last_sync_at", "org")
+    list_filter = ("status", "provider", "mode")
+    exclude = ("secret", "sync_lease_owner", "sync_lease_until")
+
+
+@admin.register(MailRule)
+class MailRuleAdmin(ReadOnlyAdmin):
+    list_display = ("name", "priority", "is_active", "action", "project", "org")
+    list_filter = ("is_active", "action")
+
+
+@admin.register(MailMessage)
+class MailMessageAdmin(ReadOnlyAdmin):
+    list_display = ("subject", "account", "folder_role", "outcome", "reason", "received_at", "org")
+    list_filter = ("outcome", "reason", "folder_role")
+    exclude = ("body", "files")
