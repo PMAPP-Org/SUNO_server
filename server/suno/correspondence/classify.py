@@ -3,10 +3,11 @@ cabeceras ya analizadas, la cuenta, la carpeta y un índice en memoria, y devuel
 
 Orden (gana el primero que aplica):
 
-1. **Hilo** por `In-Reply-To` y `References` contra `Communication.message_id`.
-2. **Radicado reservado** (solo en Enviados): el asunto trae el radicado de una saliente sin
-   original. Va **antes** del hilo por radicado en el asunto: si no, ese mismo radicado lo
-   tomaría el paso 3 como seguimiento y el paso 2 no ocurriría nunca (⚑D15).
+1. **Radicado reservado** (solo en Enviados): el asunto trae el radicado de una saliente sin
+   original. Va **antes** de todo hilo, también del de `In-Reply-To`/`References`: el correo
+   que la empresa manda con un radicado reservado es ese original, aunque responda a otro
+   (⚑D15, ampliado en la revisión de C2).
+2. **Hilo** por `In-Reply-To` y `References` contra `Communication.message_id`.
 3. **Hilo** por radicado en el asunto contra `filing_number`.
 4. **Reglas** activas por prioridad.
 5. En modo personal, lo que no viene de una parte del directorio se **ignora**.
@@ -14,6 +15,12 @@ Orden (gana el primero que aplica):
 7. **Ninguna**: a la bandeja sin propuesta.
 
 Un hilo que apunta a comunicaciones de **dos obras** es ambiguo y no decide (⚑D14).
+
+Un hilo solo **radica** si la parte está verificada (revisión de C2): el remitente (en Enviados,
+algún destinatario) es un contacto de la entidad contraparte del hilo o es de uno de sus
+dominios. Si no, el correo va a la bandeja con la propuesta del hilo: el `From` se falsifica
+fácil y los radicados son predecibles, así que cualquiera podría colar un correo como
+respuesta de la interventoría.
 """
 
 from __future__ import annotations
@@ -43,6 +50,7 @@ __all__ = [
     "normalize",
     "parties",
     "rule_matches",
+    "verified_party",
 ]
 
 FILE = "file"
@@ -52,6 +60,10 @@ IGNORE = "ignore"
 #: Radicado de C1 (`PREFIJO-E|S-AAAA-NNNN`), buscado en el asunto en mayúsculas.
 _NUMBER = re.compile(r"[A-Z0-9][A-Z0-9-]*-[ES]-\d{4}-\d{4,}")
 AMBIGUOUS = "El hilo apunta a comunicaciones de varias obras: elige la obra a mano."
+UNVERIFIED = (
+    "Parece del hilo, pero el remitente no es un contacto ni un dominio de la entidad del hilo: "
+    "revísalo antes de radicar."
+)
 
 
 @dataclass(frozen=True)
@@ -210,32 +222,39 @@ def _one_project(refs: Iterable[ThreadRef]) -> tuple[ThreadRef | None, bool]:
     return found[0], False
 
 
-def _thread_decision(ref: ThreadRef, context: MailContext, main: Party | None) -> Decision:
+def verified_party(ref: ThreadRef, headers: HeaderInfo, context: MailContext, index: Index) -> bool:
+    """¿La parte del correo es de la entidad contraparte del hilo (contacto o dominio)?"""
+    if ref.counterpart_id is None:
+        return False
+    for address in parties(headers, context.folder):
+        found = index.parties.get(address.email)
+        if found is not None and found.entity_id == ref.counterpart_id:
+            return True
+    return False
+
+
+def _thread_decision(
+    ref: ThreadRef, context: MailContext, main: Party | None, headers: HeaderInfo, index: Index
+) -> Decision:
     direction = "IN" if context.folder == "inbox" else "OUT"
+    verified = verified_party(ref, headers, context, index)
     return Decision(
-        action=FILE,
+        action=FILE if verified else INBOX,
         reason="thread",
         project_id=ref.project_id,
         type_id=ref.type_id,
         entity_id=main.entity_id if main is not None else ref.counterpart_id,
         thread=ref,
         responds=ref.requires_response and ref.direction != direction,
+        note="" if verified else UNVERIFIED,
     )
 
 
 def classify(headers: HeaderInfo, context: MailContext, index: Index) -> Decision:
     main = _main_party(headers, context.folder, index)
     note = ""
-    # 1. Hilo por Message-ID.
-    for message_id in headers.thread_ids:
-        ref, ambiguous = _one_project(index.threads.get(message_id, ()))
-        if ref is not None:
-            return _thread_decision(ref, context, main)
-        if ambiguous:
-            note = AMBIGUOUS
-            break
     numbers = filing_candidates(headers.subject)
-    # 2. Radicado reservado (Enviados).
+    # 1. Radicado reservado (Enviados), antes de todo hilo.
     if context.folder == "sent":
         for number in numbers:
             reserved = list(index.reserved.get(number, ()))
@@ -247,12 +266,20 @@ def classify(headers: HeaderInfo, context: MailContext, index: Index) -> Decisio
                     reserved=reserved[0],
                     entity_id=main.entity_id if main is not None else None,
                 )
+    # 2. Hilo por Message-ID.
+    for message_id in headers.thread_ids:
+        ref, ambiguous = _one_project(index.threads.get(message_id, ()))
+        if ref is not None:
+            return _thread_decision(ref, context, main, headers, index)
+        if ambiguous:
+            note = AMBIGUOUS
+            break
     # 3. Hilo por radicado en el asunto.
     if not note:
         for number in numbers:
             ref, ambiguous = _one_project(index.numbers.get(number, ()))
             if ref is not None:
-                return _thread_decision(ref, context, main)
+                return _thread_decision(ref, context, main, headers, index)
             if ambiguous:
                 note = AMBIGUOUS
                 break

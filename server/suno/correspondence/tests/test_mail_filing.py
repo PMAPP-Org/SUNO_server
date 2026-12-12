@@ -111,6 +111,56 @@ class FilingTests(TestCase):
         self.assertEqual((event.metadata["reason"], event.metadata["folder"]), ("thread", "inbox"))
         self.assertEqual(event.actor, mail_ingest_user(self.c.org.pk))
 
+    def test_an_unverified_reply_waits_in_the_inbox_and_links_when_filed(self) -> None:
+        """Regresión (revisión de C2): un `From` falso con el `In-Reply-To` de nuestra solicitud
+        se radicaba solo y la cerraba. Ahora espera en la bandeja con la propuesta del hilo y, al
+        radicarlo desde allí, la respuesta queda ligada."""
+        from suno.correspondence.mail_inbox import staged_from_message
+        from suno.correspondence.services import register_communication
+
+        token = files.sign_upload(self.c.ctx(), self.c.project, message_id="<s1@constructora.com>")
+        request = register(
+            self.c,
+            outbound(self.c, type_id=self.c.oficio.pk, requires_response=True,
+                     received_on=date(2026, 3, 16), document_date=date(2026, 3, 16),
+                     response_due_on=date(2026, 4, 8)),
+            token=token,
+        )  # fmt: skip
+        self.inbox.add(
+            1,
+            eml(sender="Ana <ana@interventoria-falsa.com>", in_reply_to="<s1@constructora.com>",
+                message_id="<r1@x>"),
+            MARCH,
+        )  # fmt: skip
+        self.assertEqual(self.run_sync().counts, {"inbox": 1})
+        message = MailMessage.objects.get()
+        self.assertEqual((message.outcome, message.reason), ("inbox", "thread"))
+        self.assertEqual(
+            (message.proposed_project_id, message.proposed_type_id, message.proposed_entity_id),
+            (self.c.project.pk, self.c.oficio.pk, self.c.supervisor.pk),
+        )
+        self.assertEqual(message.proposed_response_to_id, request.pk)
+        self.assertIn("remitente", message.note)
+        self.assertFalse(CommunicationResponse.objects.exists())
+        # El formulario de C1 llega con "Responde a" prellenado.
+        self.client.force_login(self.c.admin)
+        page = self.client.get(
+            f"/plataforma/proyectos/{self.c.project.pk}/correspondencia/nueva/?correo={message.pk}"
+        )
+        self.assertContains(page, f'value="{request.filing_number}"')
+        ctx = self.c.ctx()
+        staged = staged_from_message(message)
+        reply = register_communication(
+            ctx, self.c.project,
+            data(self.c, received_on=MARCH, document_date=MARCH, requires_response=False,
+                 response_due_on=None, responds_to=(request.filing_number,)),
+            files.sign_upload(ctx, self.c.project, staged.files, message_id=message.message_id,
+                              mail_message=str(message.pk)),
+        )  # fmt: skip
+        self.assertTrue(
+            CommunicationResponse.objects.filter(request=request, response=reply).exists()
+        )
+
     def test_a_rule_files_by_itself(self) -> None:
         rule = self.rule(party_domain="interventoria.com", subject_terms=["informe"])
         self.inbox.add(1, eml(subject="Informe semanal"), MARCH)

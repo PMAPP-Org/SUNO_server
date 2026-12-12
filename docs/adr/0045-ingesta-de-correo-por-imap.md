@@ -19,7 +19,7 @@ La ingesta abre conexiones salientes a servidores que escribe un usuario, guarda
 
 **4. Una cuenta la lee un proceso a la vez** con un arriendo en la fila (`UPDATE` condicionado, 15 min), no con un bloqueo de la BD abierto durante la red.
 
-**5. Clasificación en orden fijo, pura** (`correspondence/classify.py`): hilo por `In-Reply-To`/`References`; en Enviados, radicado reservado; hilo por radicado en el asunto; reglas por prioridad; en modo personal se ignora lo que no viene del directorio; obra por defecto; bandeja. Un hilo que apunta a dos obras no decide. Las reglas combinan sus condiciones con "y".
+**5. Clasificación en orden fijo, pura** (`correspondence/classify.py`): en Enviados, radicado reservado (antes de todo hilo); hilo por `In-Reply-To`/`References`; hilo por radicado en el asunto; reglas por prioridad; en modo personal se ignora lo que no viene del directorio; obra por defecto; bandeja. Un hilo que apunta a dos obras no decide. Un hilo solo radica si el remitente (en Enviados, algún destinatario) es un contacto o un dominio de la entidad contraparte: el `From` se falsifica fácil y los radicados son predecibles, así que lo demás espera en la bandeja con la propuesta del hilo. Las reglas combinan sus condiciones con "y".
 
 **6. La ingesta radica con el servicio de C1** y un usuario de servicio por organización ("Ingesta de correo": `AppUser` inactivo, sin contraseña utilizable y sin membresía), sin política: la autoriza la configuración que solo crea el Gestor de toda la organización. La auditoría lleva `source = mail`, la regla y la razón. Lo que no pasa la validación de C1 va a la bandeja con el motivo.
 

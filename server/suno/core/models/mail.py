@@ -319,6 +319,15 @@ class MailMessage(OrgScopedModel):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    #: La comunicación del hilo a la que el correo responde, cuando no se radicó solo (remitente
+    #: sin verificar; revisión de C2): al radicarlo desde la bandeja queda ligado.
+    proposed_response_to = models.ForeignKey(
+        "core.Communication",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     communication = models.ForeignKey(
         "core.Communication",
         null=True,

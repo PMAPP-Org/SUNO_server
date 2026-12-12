@@ -83,7 +83,12 @@ def inbox_rows(ctx: RequestContext, project: Project | None = None) -> QuerySet[
     if project is not None:
         rows = rows.filter(proposed_project=project)
     return rows.select_related(
-        "account", "rule", "proposed_project", "proposed_type", "proposed_entity"
+        "account",
+        "rule",
+        "proposed_project",
+        "proposed_type",
+        "proposed_entity",
+        "proposed_response_to",
     ).order_by("-received_at")
 
 
@@ -94,7 +99,9 @@ def inbox_count(ctx: RequestContext, project: Project) -> int:
 def get_message(ctx: RequestContext, message_id: UUID) -> MailMessage:
     found = (
         visible_messages(ctx)
-        .select_related("account", "rule", "proposed_project", "proposed_type")
+        .select_related(
+            "account", "rule", "proposed_project", "proposed_type", "proposed_response_to"
+        )
         .filter(pk=message_id)
         .first()
     )

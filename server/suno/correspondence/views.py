@@ -627,6 +627,13 @@ def _from_mail(
     initial["direction"] = INBOUND if message.folder_role == "inbox" else OUTBOUND
     if message.proposed_type_id:
         initial["type"] = str(message.proposed_type_id)
+    if message.proposed_response_to_id:
+        # El hilo que no se radicó solo (remitente sin verificar): la respuesta queda ligada al
+        # radicarlo (revisión de C2).
+        answered = message.proposed_response_to
+        if answered is not None and answered.project_id == project.pk:
+            initial["responds_to"] = answered.filing_number
+            notes.insert(0, f"Responde a {answered.filing_number}: revisa el remitente.")
     if message.folder_role == "sent":
         # El remitente de un enviado es la propia empresa: no es una parte del directorio.
         initial.pop("sender_entity", None)

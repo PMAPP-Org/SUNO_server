@@ -10,7 +10,7 @@
         <td class="pj-wrap">{{ m.get_folder_role_display }}<br><small class="cl-note">{{ m.account.address }}</small></td>
         <td class="pj-wrap">{{ row.parties|default:"—" }}</td>
         <td class="pj-name">{{ m.subject|default:"(sin asunto)" }}{% if m.body %}<br><small class="cl-note">{{ m.body|truncatechars:140 }}</small>{% endif %}</td>
-        <td class="pj-wrap">{% if m.proposed_project %}{{ m.proposed_project.name }}{% if m.proposed_type %}<br><small class="cl-note">{{ m.proposed_type.name }}</small>{% endif %}{% else %}—{% endif %}</td>
+        <td class="pj-wrap">{% if m.proposed_project %}{{ m.proposed_project.name }}{% if m.proposed_type %}<br><small class="cl-note">{{ m.proposed_type.name }}</small>{% endif %}{% if m.proposed_response_to %}<br><small class="cl-note">Responde a {{ m.proposed_response_to.filing_number }}</small>{% endif %}{% else %}—{% endif %}</td>
         <td class="pj-wrap">{{ row.reason }}{% if m.rule %} «{{ m.rule.name }}»{% endif %}{% if m.outcome == "too_large" %}<br><strong>Demasiado grande</strong>{% endif %}{% if m.note %}<br><small class="cl-note">{{ m.note }}</small>{% endif %}</td>
         <td class="pj-wrap">
           <div class="co-actions">

@@ -362,6 +362,11 @@ def _proposal(decision: Decision) -> dict[str, Any]:
         "proposed_project_id": decision.project_id,
         "proposed_type_id": decision.type_id,
         "proposed_entity_id": decision.entity_id,
+        "proposed_response_to_id": (
+            decision.thread.communication_id
+            if decision.thread is not None and decision.responds
+            else None
+        ),
         "note": decision.note[:MAX_NOTE],
     }
 

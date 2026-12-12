@@ -93,6 +93,7 @@ KNOWN = {"ana@interventoria.com": Party(SUPERVISOR, ANA)}
 
 class ThreadTests(SimpleTestCase):
     def test_in_reply_to_a_request_of_the_other_direction_files_a_linked_response(self) -> None:
+        # Ana es contacto de la interventoría, la contraparte del hilo: remitente verificado.
         request = ref()
         index = Index(parties=KNOWN, threads={"<s1@c.co>": [request]})
         found = classify(headers(in_reply_to="<s1@c.co>"), context(), index)
@@ -115,7 +116,7 @@ class ThreadTests(SimpleTestCase):
     def test_same_direction_or_without_response_files_without_linking(self) -> None:
         for thread in (ref(direction="IN"), ref(requires=False)):
             with self.subTest(thread=thread):
-                index = Index(threads={"<s1@c.co>": [thread]})
+                index = Index(parties=KNOWN, threads={"<s1@c.co>": [thread]})
                 found = classify(headers(in_reply_to="<s1@c.co>"), context(), index)
                 self.assertEqual((found.action, found.responds), (FILE, False))
 
@@ -123,6 +124,47 @@ class ThreadTests(SimpleTestCase):
         index = Index(threads={"<s1@c.co>": [ref()]})
         found = classify(headers(in_reply_to="<s1@c.co>"), context(), index)
         self.assertEqual(found.entity_id, SUPERVISOR)
+
+    def test_an_unverified_sender_goes_to_the_inbox_with_the_thread_proposal(self) -> None:
+        """Regresión (revisión de C2): un `From` falso con el `In-Reply-To` o el radicado de un
+        hilo se radicaba solo y cerraba la pendiente."""
+        request = ref()
+        for index in (
+            Index(threads={"<s1@c.co>": [request]}),
+            # Un contacto de otra entidad tampoco basta.
+            Index(
+                parties={"ana@interventoria.com": Party(SUPPLIER)}, threads={"<s1@c.co>": [request]}
+            ),
+        ):
+            with self.subTest(index=index):
+                found = classify(headers(in_reply_to="<s1@c.co>"), context(), index)
+                self.assertEqual((found.action, found.reason), (INBOX, "thread"))
+                self.assertEqual((found.project_id, found.type_id), (PROJECT, OFICIO))
+                self.assertTrue(found.responds)
+                self.assertIs(found.thread, request)
+                self.assertIn("remitente", found.note)
+        found = classify(
+            headers(subject="RE: OB-1-S-2026-0001"),
+            context(),
+            Index(numbers={"OB-1-S-2026-0001": [request]}),
+        )
+        self.assertEqual(found.action, INBOX)
+
+    def test_in_sent_a_recipient_of_the_counterpart_verifies(self) -> None:
+        index = Index(parties=KNOWN, threads={"<e1@c.co>": [ref(direction="IN")]})
+        sent = headers(
+            sender=Address("", "obra@constructora.com"),
+            to=(Address("", "ana@interventoria.com"),),
+            in_reply_to="<e1@c.co>",
+        )
+        found = classify(sent, context("sent"), index)
+        self.assertEqual((found.action, found.responds), (FILE, True))
+        stranger = headers(
+            sender=Address("", "obra@constructora.com"),
+            to=(Address("", "x@otra.co"),),
+            in_reply_to="<e1@c.co>",
+        )
+        self.assertEqual(classify(stranger, context("sent"), index).action, INBOX)
 
     def test_a_thread_in_two_projects_is_ambiguous(self) -> None:
         index = Index(threads={"<s1@c.co>": [ref(), ref(project=OTHER_PROJECT)]})
@@ -158,16 +200,27 @@ class ReservedTests(SimpleTestCase):
         found = classify(headers(subject="OB-1-S-2026-0007"), context("inbox"), index)
         self.assertNotEqual(found.action, ATTACH)
 
-    def test_message_id_thread_still_wins(self) -> None:
+    def test_the_reserved_number_beats_every_thread(self) -> None:
+        """Revisión de C2 (⚑D15 ampliado): en Enviados el radicado reservado gana también sobre
+        el hilo por `In-Reply-To`/`References`."""
         reserved = ReservedRef(uuid.uuid4(), PROJECT, "OB-1-S-2026-0007")
         index = Index(
+            parties=KNOWN,
             threads={"<s1@c.co>": [ref(direction="IN")]},
             reserved={"OB-1-S-2026-0007": [reserved]},
         )
-        found = classify(
-            headers(subject="OB-1-S-2026-0007", in_reply_to="<s1@c.co>"), context("sent"), index
-        )
-        self.assertEqual(found.reason, "thread")
+        for thread in ({"in_reply_to": "<s1@c.co>"}, {"references": ("<s1@c.co>",)}):
+            with self.subTest(thread=thread):
+                found = classify(
+                    headers(
+                        subject="OB-1-S-2026-0007",
+                        to=(Address("", "ana@interventoria.com"),),
+                        **thread,
+                    ),
+                    context("sent"),
+                    index,
+                )
+                self.assertEqual((found.action, found.reason), (ATTACH, "reserved_number"))
 
 
 class RuleTests(SimpleTestCase):
@@ -233,7 +286,11 @@ class RuleTests(SimpleTestCase):
         self.assertTrue(classify(headers(), context(), Index(rules=[spec])).requires_response)
 
     def test_a_thread_beats_a_rule(self) -> None:
-        index = Index(rules=[rule(party_domain="interventoria.com")], threads={"<s@c>": [ref()]})
+        index = Index(
+            parties=KNOWN,
+            rules=[rule(party_domain="interventoria.com")],
+            threads={"<s@c>": [ref()]},
+        )
         self.assertEqual(classify(headers(in_reply_to="<s@c>"), context(), index).reason, "thread")
 
 
