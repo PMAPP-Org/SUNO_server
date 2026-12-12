@@ -187,6 +187,9 @@ class MailFolderCursor(OrgScopedModel):
         constraints = [
             models.UniqueConstraint(fields=["account", "role"], name="mail_cursor_account_role_uq"),
             models.CheckConstraint(condition=Q(last_uid__gte=0), name="mail_cursor_last_uid"),
+            models.CheckConstraint(
+                condition=Q(role__in=["inbox", "sent"]), name="mail_cursor_role"
+            ),
         ]
 
 
@@ -366,6 +369,10 @@ class MailMessage(OrgScopedModel):
                 condition=Q(outcome__in=["filed", "inbox", "discarded", "too_large"]),
                 name="mail_message_outcome",
             ),
+            models.CheckConstraint(
+                condition=Q(folder_role__in=["inbox", "sent"]), name="mail_message_folder_role"
+            ),
+            models.CheckConstraint(condition=Q(uid__gt=0), name="mail_message_uid_positive"),
             models.CheckConstraint(
                 condition=Q(
                     reason__in=[

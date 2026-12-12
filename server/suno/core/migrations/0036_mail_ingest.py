@@ -178,6 +178,10 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(condition=models.Q(('last_uid__gte', 0)), name='mail_cursor_last_uid'),
         ),
         migrations.AddConstraint(
+            model_name='mailfoldercursor',
+            constraint=models.CheckConstraint(condition=models.Q(('role__in', ['inbox', 'sent'])), name='mail_cursor_role'),
+        ),
+        migrations.AddConstraint(
             model_name='mailrule',
             constraint=models.UniqueConstraint(deferrable=django.db.models.constraints.Deferrable['DEFERRED'], fields=('org', 'priority'), name='mail_rule_org_priority_uq'),
         ),
@@ -228,6 +232,14 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='mailmessage',
             constraint=models.CheckConstraint(condition=models.Q(('outcome__in', ['filed', 'inbox', 'discarded', 'too_large'])), name='mail_message_outcome'),
+        ),
+        migrations.AddConstraint(
+            model_name='mailmessage',
+            constraint=models.CheckConstraint(condition=models.Q(('folder_role__in', ['inbox', 'sent'])), name='mail_message_folder_role'),
+        ),
+        migrations.AddConstraint(
+            model_name='mailmessage',
+            constraint=models.CheckConstraint(condition=models.Q(('uid__gt', 0)), name='mail_message_uid_positive'),
         ),
         migrations.AddConstraint(
             model_name='mailmessage',

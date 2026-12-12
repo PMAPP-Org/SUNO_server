@@ -53,6 +53,8 @@ class MailConstraintTests(TestCase):
         }
         MailFolderCursor.objects.create(**values)
         self.rejects(lambda: MailFolderCursor.objects.create(**values))
+        # Regresión (revisión de C2): la carpeta solo es inbox o sent.
+        self.rejects(lambda: MailFolderCursor.objects.create(**{**values, "role": "spam"}))
 
     def test_rule_needs_a_condition_and_a_unique_priority(self) -> None:
         corr = self.w.corr
@@ -86,6 +88,9 @@ class MailConstraintTests(TestCase):
             )
         )  # fmt: skip
         self.rejects(lambda: inbox_message(corr, account, reason="otra"))
+        # Regresión (revisión de C2): carpeta conocida y UID positivo.
+        self.rejects(lambda: inbox_message(corr, account, folder_role="spam"))
+        self.rejects(lambda: inbox_message(corr, account, uid=0))
         inbox_message(
             corr, account, outcome="discarded", discarded_by=corr.admin,
             discarded_at=first.received_at, discard_reason="Publicidad",
