@@ -109,6 +109,8 @@ class FilingTests(TestCase):
         )
         self.assertEqual(event.metadata["source"], "mail")
         self.assertEqual((event.metadata["reason"], event.metadata["folder"]), ("thread", "inbox"))
+        # Regresión (revisión de C2): el evento dice qué correo de la ingesta se radicó.
+        self.assertEqual(event.metadata["mail_message"], str(message.pk))
         self.assertEqual(event.actor, mail_ingest_user(self.c.org.pk))
 
     def test_an_unverified_reply_waits_in_the_inbox_and_links_when_filed(self) -> None:

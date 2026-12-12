@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -446,6 +447,7 @@ def _file(
     index: Index,
     staged: Sequence[StagedFile],
     arrival: datetime,
+    message_pk: Any = None,
 ) -> tuple[Communication | None, str]:
     """Radica solo (o completa el original reservado). Devuelve la comunicación o el motivo por
     el que no se pudo, para la bandeja."""
@@ -458,6 +460,8 @@ def _file(
         "folder": folder,
         "reason": decision.reason,
         "rule": str(decision.rule_id) if decision.rule_id else None,
+        # El correo de la ingesta que se radicó (revisión de C2).
+        "mail_message": str(message_pk) if message_pk is not None else None,
     }
     try:
         if decision.action == ATTACH and decision.reserved is not None:
@@ -536,6 +540,7 @@ def _apply(
     *,
     folder_name: str = "",
 ) -> Outcome:
+    message_pk = uuid.uuid4()
     with transaction.atomic():
         blobs = register_staged(staged)
         communication: Communication | None = None
@@ -544,13 +549,15 @@ def _apply(
             reason = "unreadable"
         elif decision.action in (FILE, ATTACH):
             communication, problem = _file(
-                ctx, account, folder, decision, headers, parsed, index, staged, arrival
-            )
+                ctx, account, folder, decision, headers, parsed, index, staged, arrival,
+                message_pk,
+            )  # fmt: skip
             note = problem or decision.note
         else:
             note = decision.note
         message = _create_message(
             ctx,
+            id=message_pk,
             account=account,
             folder_role=folder,
             folder_name=folder_name,
