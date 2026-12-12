@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -34,6 +35,7 @@ from suno.control.earned_value import (
     PricedItem,
     TaskWindow,
     compute,
+    planned_by_period,
     worst_cost_first,
 )
 from suno.control.periods import WEEK
@@ -83,35 +85,43 @@ def control(
     admin: Sequence[AdminLine] = (AdminLine(B1, "Contrato", D("0.1")),),
     pending: tuple[int, str] = (0, "0"),
 ) -> ControlResult:
+    return compute(control_input(lines, cut=cut, admin=admin, pending=pending))
+
+
+def control_input(
+    lines: Sequence[CostLine],
+    *,
+    cut: date = CUT,
+    admin: Sequence[AdminLine] = (AdminLine(B1, "Contrato", D("0.1")),),
+    pending: tuple[int, str] = (0, "0"),
+) -> ControlInput:
     tasks = {
         T1: TaskWindow(T1, "1.1 Excavación", "Tramo 1", MON, FRI, True, False, 1),
         T2: TaskWindow(T2, "2.1 Columnas", "", MON, FRI, True, False, 2),
     }
-    return compute(
-        ControlInput(
-            cut=cut,
-            kind=WEEK,
-            calendar=WorkCalendar(),
-            tasks=tasks,
-            items=ITEMS,
-            item_labels=LABELS,
-            plans=[
-                PlanPair(T1, EXC, D("100")),
-                PlanPair(T2, CONC, D("10")),
-                PlanPair(T2, STEEL, D("800")),
-            ],
-            executions=[
-                Execution(T1, EXC, date(2026, 3, 5), D("50")),
-                Execution(T2, CONC, date(2026, 3, 5), D("2")),
-            ],
-            costs=CostInput(
-                lines=list(lines),
-                chapters=CHAPTERS,
-                admin=list(admin),
-                pending_count=pending[0],
-                pending_amount=D(pending[1]),
-            ),
-        )
+    return ControlInput(
+        cut=cut,
+        kind=WEEK,
+        calendar=WorkCalendar(),
+        tasks=tasks,
+        items=ITEMS,
+        item_labels=LABELS,
+        plans=[
+            PlanPair(T1, EXC, D("100")),
+            PlanPair(T2, CONC, D("10")),
+            PlanPair(T2, STEEL, D("800")),
+        ],
+        executions=[
+            Execution(T1, EXC, date(2026, 3, 5), D("50")),
+            Execution(T2, CONC, date(2026, 3, 5), D("2")),
+        ],
+        costs=CostInput(
+            lines=list(lines),
+            chapters=CHAPTERS,
+            admin=list(admin),
+            pending_count=pending[0],
+            pending_amount=D(pending[1]),
+        ),
     )
 
 
@@ -386,3 +396,36 @@ class RetiredTests(SimpleTestCase):
         self.assertIsNone(cost.cpi)
         self.assertIsNone(cost.eac)
         self.assertIsNone(cost.tcpi)
+
+
+class TotalsOnlyTests(SimpleTestCase):
+    """Issue #170: el flujo de caja pide `compute(..., breakdowns=False)` y `planned_by_period`;
+    los totales, periodos y avisos son los del cálculo completo."""
+
+    LINES = [
+        *BASIC,
+        line(date(2026, 3, 6), "1000000", CHAPTER, chapter=CH2, task=T2),
+        line(date(2026, 3, 9), "250000", CHAPTER, chapter=CH2, task=T2),
+        line(date(2026, 3, 10), "70000", CHAPTER, chapter=CH21),
+        line(date(2026, 3, 9), "100000", SELECTION, items=(CONC, STEEL), chapter=CH21),
+        line(date(2026, 3, 12), "90000", SELECTION, items=(CONC, RETIRED), chapter=CH21),
+        line(date(2026, 3, 6), "300", items=(RETIRED,), chapter=CH2),
+    ]
+
+    def test_totals_only_matches_the_full_result(self) -> None:
+        data = control_input(self.LINES)
+        full, light = compute(data), compute(data, breakdowns=False)
+        self.assertTrue(full.by_item and full.by_task and full.by_chapter)
+        self.assertEqual(
+            (light.by_chapter, light.by_task, light.by_location, light.by_item), ((),) * 4
+        )
+        for name in ("indicators", "periods", "warnings", "cost", "cost_warnings", "has_plan"):
+            self.assertEqual(getattr(light, name), getattr(full, name), name)
+
+    def test_planned_by_period_matches_the_full_result(self) -> None:
+        for data in (control_input(self.LINES), replace(control_input(()), costs=None)):
+            self.assertEqual(
+                planned_by_period(data),
+                tuple((row.period, row.pv) for row in compute(data).periods),
+            )
+        self.assertEqual(planned_by_period(replace(control_input(()), plans=[])), ())

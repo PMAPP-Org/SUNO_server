@@ -10,6 +10,7 @@ import unittest
 from datetime import date, timedelta
 from unittest import mock
 
+from django.db import connection
 from django.db.models import F
 from django.test import TestCase
 
@@ -47,6 +48,15 @@ class CashflowLoadTests(TestCase):
         Task.objects.filter(project=cls.world.project, uid__gte=1000).update(
             finish=F("finish") + timedelta(days=180)
         )
+        # Lo cargado en la transacción de la prueba no tiene estadísticas (en producción las pone
+        # el autovacuum), como en contratos, materiales y tareo: sin ellas el planificador estima
+        # un movimiento por obra y cruza cada vínculo de ítem con el índice de la organización
+        # (0,3-0,46 s solo esa consulta, issue #170).
+        with connection.cursor() as cursor:
+            for table in ("budget", "budget_version", "budget_item", "budget_item_version",
+                          "project_task", "quantity_plan", "record", "record_review",
+                          "cost_entry", "cost_entry_item"):  # fmt: skip
+                cursor.execute(f"ANALYZE {table}")
 
     def test_page_with_5000_items_and_24_months_under_a_second(self) -> None:
         self.client.force_login(self.world.admin)

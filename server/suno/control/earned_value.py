@@ -380,13 +380,33 @@ def worst_cost_first(rows: Iterable[BreakdownRow]) -> tuple[BreakdownRow, ...]:
     return tuple(sorted(rows, key=key))
 
 
-def compute(data: ControlInput) -> ControlResult:
+def compute(data: ControlInput, *, breakdowns: bool = True) -> ControlResult:
+    """`breakdowns=False`: los desgloses (`by_chapter`, `by_task`, `by_location`, `by_item`)
+    vacíos y sin la unión de grupos del costo; indicadores, periodos y avisos iguales. Para
+    quien solo lee los totales, como el flujo de caja (issue #170)."""
     with localcontext() as context:
         context.prec = WIDE_PRECISION
-        return _compute(data)
+        return _compute(data, breakdowns=breakdowns)
 
 
-def _compute(data: ControlInput) -> ControlResult:
+def planned_by_period(data: ControlInput) -> tuple[tuple[Period, Decimal], ...]:
+    """El PV de cada periodo, igual que `(row.period, row.pv)` de `compute(data).periods`, sin
+    el valor ganado, el costo ni los desgloses: el flujo de caja solo usa esto de su segundo
+    cálculo (costos, pieza 7b, ⚑D6; issue #170). Lanza `PeriodRangeError` como `compute`."""
+    with localcontext() as context:
+        context.prec = WIDE_PRECISION
+        pairs = _plan_pairs(data)[0]
+        if not pairs:
+            return ()
+        _spreads, periods, planned = _schedule(data, pairs, _executions(data))
+        return tuple((period, money(planned[i])) for i, period in enumerate(periods))
+
+
+def _plan_pairs(
+    data: ControlInput,
+) -> tuple[dict[Pair, _Pair], set[Pair], list[PlanPair], dict[UUID, TaskWindow]]:
+    """Los pares que miden, todas las llaves del plan en tareas vigentes, los pares sin precio
+    vigente y las tareas sin fechas."""
     pairs: dict[Pair, _Pair] = {}
     planned_keys: set[Pair] = set()
     unpriced: list[PlanPair] = []
@@ -404,11 +424,60 @@ def _compute(data: ControlInput) -> ControlResult:
             undated[task.task_id] = task
         else:
             pairs[key] = _Pair(task, item, plan.planned)
+    return pairs, planned_keys, unpriced, undated
 
+
+def _executions(data: ControlInput) -> dict[Pair, list[Execution]]:
+    """Lo validado hasta el corte en tareas vigentes, por par."""
     executions: dict[Pair, list[Execution]] = defaultdict(list)
     for execution in data.executions:
         if execution.day <= data.cut and execution.task_id in data.tasks:
             executions[(execution.task_id, execution.item_id)].append(execution)
+    return executions
+
+
+def _schedule(
+    data: ControlInput, pairs: Mapping[Pair, _Pair], executions: Mapping[Pair, list[Execution]]
+) -> tuple[dict[UUID, _Spread], list[Period], list[Decimal]]:
+    """El reparto de cada tarea, los periodos y el PV de cada periodo (sin redondear). `pairs`
+    no puede estar vacío."""
+    # Un reparto por tarea, no por par: contar los días laborables de la ventana es lo caro.
+    spreads: dict[UUID, _Spread] = {}
+    for p in pairs.values():
+        if p.task.task_id not in spreads:
+            spreads[p.task.task_id] = _Spread(p.task, data.calendar)
+    counted_days = [e.day for key in pairs for e in executions.get(key, ())]
+    cost_days = (
+        [line.day for line in data.costs.lines if line.day <= data.cut and line.scope != INDIRECT]
+        if data.costs is not None
+        else []
+    )
+    first = min([s.start for s in spreads.values()] + counted_days + cost_days)
+    last = max(s.finish for s in spreads.values())
+    periods = build_periods(first, last, data.cut, data.kind)
+    starts = [p.start for p in periods]
+
+    def index(day: date) -> int:
+        return bisect_right(starts, day) - 1
+
+    # PV: el valor de cada tarea, repartido por periodos.
+    task_value: dict[UUID, Decimal] = defaultdict(Decimal)
+    for pair in pairs.values():
+        task_value[pair.task.task_id] += pair.value
+    planned = [ZERO] * len(periods)
+    for task_id, value in task_value.items():
+        spread = spreads[task_id]
+        before = ZERO
+        for i in range(index(spread.start), index(spread.finish) + 1):
+            share = spread.share(periods[i].end)
+            planned[i] += value * (share - before)
+            before = share
+    return spreads, periods, planned
+
+
+def _compute(data: ControlInput, *, breakdowns: bool) -> ControlResult:
+    pairs, planned_keys, unpriced, undated = _plan_pairs(data)
+    executions = _executions(data)
 
     def executed(key: Pair) -> Decimal:
         return sum((e.quantity for e in executions.get(key, ())), ZERO)
@@ -447,6 +516,7 @@ def _compute(data: ControlInput) -> ControlResult:
                 bac=money(ZERO),
                 ev=money(ZERO),
                 tasks=data.tasks,
+                groups=breakdowns,
             )
             if data.costs is not None
             else None
@@ -472,33 +542,11 @@ def _compute(data: ControlInput) -> ControlResult:
             cost_warnings=no_plan_cost.warnings if no_plan_cost else None,
         )
 
-    spreads = {p.task.task_id: _Spread(p.task, data.calendar) for p in pairs.values()}
-    counted_days = [e.day for key in pairs for e in executions.get(key, ())]
-    cost_days = (
-        [line.day for line in data.costs.lines if line.day <= data.cut and line.scope != INDIRECT]
-        if data.costs is not None
-        else []
-    )
-    first = min([s.start for s in spreads.values()] + counted_days + cost_days)
-    last = max(s.finish for s in spreads.values())
-    periods = build_periods(first, last, data.cut, data.kind)
+    spreads, periods, planned = _schedule(data, pairs, executions)
     starts = [p.start for p in periods]
 
     def index(day: date) -> int:
         return bisect_right(starts, day) - 1
-
-    # PV: el valor de cada tarea, repartido por periodos.
-    task_value: dict[UUID, Decimal] = defaultdict(Decimal)
-    for pair in pairs.values():
-        task_value[pair.task.task_id] += pair.value
-    planned = [ZERO] * len(periods)
-    for task_id, value in task_value.items():
-        spread = spreads[task_id]
-        before = ZERO
-        for i in range(index(spread.start), index(spread.finish) + 1):
-            share = spread.share(periods[i].end)
-            planned[i] += value * (share - before)
-            before = share
 
     # EV: lo validado de cada par, acotado a [0, planeada], en el periodo del registro.
     earned = [ZERO] * len(periods)
@@ -559,6 +607,7 @@ def _compute(data: ControlInput) -> ControlResult:
             bac=money(total.bac),
             ev=money(total.ev),
             tasks=data.tasks,
+            groups=breakdowns,
         )
         if data.costs is not None
         else None
@@ -603,9 +652,34 @@ def _compute(data: ControlInput) -> ControlResult:
             measure = CostMeasure(own, row.measure.ev)
         return replace(row, cost=measure)
 
-    chapter_labels = set(chapters) | (set(cost.by_chapter) if cost else set())
-    task_ids = set(tasks) | ({t for t in cost.by_task if t in data.tasks} if cost else set())
-    item_ids = set(by_item) | ({i for i in cost.by_item if i in data.items} if cost else set())
+    by_chapter_rows: tuple[BreakdownRow, ...] = ()
+    by_task_rows: tuple[BreakdownRow, ...] = ()
+    by_location_rows: tuple[BreakdownRow, ...] = ()
+    by_item_rows: tuple[BreakdownRow, ...] = ()
+    if breakdowns:
+        chapter_labels = set(chapters) | (set(cost.by_chapter) if cost else set())
+        task_ids = set(tasks) | ({t for t in cost.by_task if t in data.tasks} if cost else set())
+        item_ids = set(by_item) | ({i for i in cost.by_item if i in data.items} if cost else set())
+        by_chapter_rows = _worst_first(
+            costed(chapters[label].row(label), cost.by_chapter.get(label) if cost else None)
+            for label in chapter_labels
+        )
+        by_task_rows = _worst_first(
+            costed(
+                tasks[task_id].row(data.tasks[task_id].label, task_id),
+                cost.by_task.get(task_id) if cost else None,
+            )
+            for task_id in task_ids
+        )
+        by_location_rows = _worst_first(t.row(label) for label, t in locations.items())
+        by_item_rows = _worst_first(
+            costed(
+                by_item[item_id].row(data.items[item_id].label, item_id=item_id),
+                None,
+                cost.by_item.get(item_id) if cost else None,
+            )
+            for item_id in item_ids
+        )
     return ControlResult(
         cut=data.cut,
         kind=data.kind,
@@ -619,26 +693,10 @@ def _compute(data: ControlInput) -> ControlResult:
             data.applied_budgets,
         ),
         periods=tuple(rows),
-        by_chapter=_worst_first(
-            costed(chapters[label].row(label), cost.by_chapter.get(label) if cost else None)
-            for label in chapter_labels
-        ),
-        by_task=_worst_first(
-            costed(
-                tasks[task_id].row(data.tasks[task_id].label, task_id),
-                cost.by_task.get(task_id) if cost else None,
-            )
-            for task_id in task_ids
-        ),
-        by_location=_worst_first(t.row(label) for label, t in locations.items()),
-        by_item=_worst_first(
-            costed(
-                by_item[item_id].row(data.items[item_id].label, item_id=item_id),
-                None,
-                cost.by_item.get(item_id) if cost else None,
-            )
-            for item_id in item_ids
-        ),
+        by_chapter=by_chapter_rows,
+        by_task=by_task_rows,
+        by_location=by_location_rows,
+        by_item=by_item_rows,
         warnings=Warnings(
             no_baseline=base_warnings.no_baseline,
             undated=base_warnings.undated,
