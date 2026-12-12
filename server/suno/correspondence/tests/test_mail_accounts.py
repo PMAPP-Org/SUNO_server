@@ -28,6 +28,7 @@ from suno.correspondence.mail_accounts import (
     request_sync,
     resume_account,
     set_password,
+    stored_password,
     update_account,
 )
 from suno.correspondence.mail_secrets import decrypt_secret
@@ -107,19 +108,50 @@ class AccountServiceTests(TestCase):
         with override_settings(SUNO_MAIL_SECRET_KEYS=""), self.assertRaises(CorrespondenceRejected):
             create_account(self.ctx, account_data(), SECRET)
 
-    def test_update_does_not_touch_the_password_and_clears_the_error(self) -> None:
+    def test_update_without_connection_changes_keeps_the_password(self) -> None:
+        account = create_account(self.ctx, account_data(), SECRET)
+        updated = update_account(self.ctx, account.pk, account_data(mode="personal"))
+        self.assertEqual(updated.mode, "personal")
+        self.assertEqual(decrypt_secret(account.pk, updated.secret), SECRET)
+        event = AuditEvent.objects.get(action=AuditAction.MAIL_ACCOUNT_UPDATED)
+        self.assertEqual(event.metadata["changed"], ["mode"])
+
+    def test_a_new_connection_needs_a_new_password(self) -> None:
+        """Regresión (revisión de C2, crítico): cambiar el servidor o el usuario sin escribir la
+        contraseña dejaba la guardada lista para salir hacia el servidor nuevo."""
         account = create_account(self.ctx, account_data(), SECRET)
         MailAccount.objects.filter(pk=account.pk).update(
             status="error", last_error="x", failure_count=3
         )
-        updated = update_account(self.ctx, account.pk, account_data(host="mail.constructora.com"))
+        for change in (
+            {"host": "mail.atacante.com"},
+            {"username": "otro@constructora.com"},
+            {"security": "starttls"},
+        ):
+            with self.subTest(change=change), self.assertRaises(CorrespondenceRejected):
+                update_account(self.ctx, account.pk, account_data(**change))
+        unchanged = MailAccount.objects.get(pk=account.pk)
+        self.assertEqual((unchanged.host, unchanged.status), ("imap.hostinger.com", "error"))
+        updated = update_account(
+            self.ctx, account.pk, account_data(host="mail.constructora.com"), "Otra-Clave"
+        )
         self.assertEqual(
             (updated.host, updated.status, updated.failure_count),
             ("mail.constructora.com", "active", 0),
         )
-        self.assertEqual(decrypt_secret(account.pk, updated.secret), SECRET)
-        event = AuditEvent.objects.get(action=AuditAction.MAIL_ACCOUNT_UPDATED)
-        self.assertEqual(event.metadata["changed"], ["host"])
+        self.assertEqual(decrypt_secret(account.pk, updated.secret), "Otra-Clave")
+        self.assertEqual(
+            AuditEvent.objects.filter(action=AuditAction.MAIL_ACCOUNT_CREDENTIAL_CHANGED).count(),
+            1,
+        )
+
+    def test_the_stored_password_only_for_the_stored_connection(self) -> None:
+        account = create_account(self.ctx, account_data(), SECRET)
+        self.assertEqual(stored_password(self.ctx, account, account_data()), SECRET)
+        with self.assertRaises(CorrespondenceRejected):
+            stored_password(self.ctx, account, account_data(host="mail.atacante.com"))
+        with self.assertRaises(CorrespondenceRejected):
+            stored_password(self.ctx, account, account_data(username="otro"))
 
     def test_change_password_reactivates_a_paused_account(self) -> None:
         account = create_account(self.ctx, account_data(), SECRET)

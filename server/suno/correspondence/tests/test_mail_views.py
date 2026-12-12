@@ -133,6 +133,36 @@ class MailPagesTests(TestCase):
         self.assertEqual(used, [PASSWORD])
         self.assertNotContains(page, PASSWORD)
 
+    def test_a_new_server_never_receives_the_stored_password(self) -> None:
+        """Regresión (revisión de C2, crítico): "Probar" o "Guardar" con otro servidor y sin
+        contraseña usaba la guardada."""
+        used: list[str] = []
+
+        def open_spy(target: Any, username: str, password: str, **_: Any) -> Any:
+            used.append(password)
+            raise AssertionError("no debía conectar")
+
+        url = f"{ROOT}cuentas/{self.w.account.pk}/"
+        for action in ("probar", "guardar"):
+            data = self.form(
+                provider="other", address=self.w.account.address, host="imap.atacante.com",
+                username=self.w.account.username, password="", accion=action,
+                mode="dedicated", default_project="",
+            )  # fmt: skip
+            with (
+                self.subTest(action=action),
+                mock.patch(
+                    "suno.correspondence.mail_accounts.ImapSession.open", side_effect=open_spy
+                ),
+                mock.patch("suno.correspondence.mail_net.socket.getaddrinfo", public_resolver()),
+            ):
+                page = self.client.post(url, data)
+                self.assertEqual(page.status_code, 200)
+                self.assertContains(page, "Escribe la contraseña")
+        self.assertEqual(used, [])
+        self.w.account.refresh_from_db()
+        self.assertEqual(self.w.account.host, "imap.hostinger.com")
+
     def test_account_actions(self) -> None:
         url = f"{ROOT}cuentas/{self.w.account.pk}/accion/"
         self.client.post(url, {"accion": "sincronizar"})

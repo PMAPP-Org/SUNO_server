@@ -61,6 +61,7 @@ __all__ = [
     "ProviderPreset",
     "account_data",
     "account_errors",
+    "connection_changed",
     "create_account",
     "default_since",
     "disable_account",
@@ -259,18 +260,44 @@ UPDATABLE = (
     "default_project_id", "sent_folder",
 )  # fmt: skip
 CONNECTION = ("host", "port", "security", "username")
+#: Revisión de C2: la contraseña guardada solo vale para el servidor y el usuario con los que
+#: se guardó. Si no, un Gestor podría apuntar la cuenta a un servidor suyo y recibirla.
+PASSWORD_FOR_NEW_CONNECTION = (
+    "Escribe la contraseña: cambiaste el servidor, la seguridad o el usuario, y la guardada "
+    "solo sirve para los de antes."
+)
 
 
-def update_account(ctx: RequestContext, account_id: UUID, data: AccountData) -> MailAccount:
-    """Cambiar servidor o usuario limpia el error (se vuelve a probar en la siguiente corrida);
-    la contraseña no cambia aquí."""
+def connection_changed(account: MailAccount, data: AccountData) -> bool:
+    """¿El servidor, el puerto, la seguridad o el usuario de `data` difieren de los guardados?"""
+    try:
+        host = clean_host(data.host)
+    except MailTargetRejected:
+        return True
+    wanted = (host, PORTS.get(data.security), data.security, data.username.strip())
+    return wanted != tuple(getattr(account, name) for name in CONNECTION)
+
+
+def update_account(
+    ctx: RequestContext, account_id: UUID, data: AccountData, password: str = ""
+) -> MailAccount:
+    """Cambiar servidor, seguridad o usuario exige una contraseña nueva (revisión de C2) y limpia
+    el error. Los datos y la contraseña cambian en la misma transacción."""
     _check(ctx)
+    if password:
+        if not ingest_configured():
+            raise CorrespondenceRejected([NOT_CONFIGURED])
+        errors = _password_errors(password)
+        if errors:
+            raise CorrespondenceRejected(errors)
     with transaction.atomic():
         lock_organization(ctx)
         account = _locked(ctx, account_id)
         _validate(ctx, data, exclude=account.pk)
         values = _fields(ctx, data)
         changed = [name for name in UPDATABLE if getattr(account, name) != values[name]]
+        if any(name in changed for name in CONNECTION) and not password:
+            raise CorrespondenceRejected([PASSWORD_FOR_NEW_CONNECTION])
         for name, value in values.items():
             setattr(account, name, value)
         if any(name in changed for name in CONNECTION):
@@ -283,6 +310,8 @@ def update_account(ctx: RequestContext, account_id: UUID, data: AccountData) -> 
             target=f"mail_account:{account.pk}",
             metadata={**_metadata(account), "changed": changed},
         )
+        if password:
+            _apply_password(ctx, account, password)
     return account
 
 
@@ -308,20 +337,25 @@ def set_password(ctx: RequestContext, account_id: UUID, password: str) -> MailAc
         raise CorrespondenceRejected(errors)
     with transaction.atomic():
         account = _locked(ctx, account_id)
-        before = account.status
-        account.secret = encrypt_secret(account.pk, password)
-        _clear_errors(account)
-        if account.status == MailAccountStatus.PAUSED:
-            account.status = str(MailAccountStatus.ACTIVE)
-        account.updated_by_id = ctx.user_id
-        account.save()
-        audit.record(
-            ctx,
-            action=AuditAction.MAIL_ACCOUNT_CREDENTIAL_CHANGED,
-            target=f"mail_account:{account.pk}",
-            metadata={"address": account.address, "before": before, "after": account.status},
-        )
+        _apply_password(ctx, account, password)
     return account
+
+
+def _apply_password(ctx: RequestContext, account: MailAccount, password: str) -> None:
+    """Con la cuenta ya bloqueada, dentro de la transacción de quien llama."""
+    before = account.status
+    account.secret = encrypt_secret(account.pk, password)
+    _clear_errors(account)
+    if account.status == MailAccountStatus.PAUSED:
+        account.status = str(MailAccountStatus.ACTIVE)
+    account.updated_by_id = ctx.user_id
+    account.save()
+    audit.record(
+        ctx,
+        action=AuditAction.MAIL_ACCOUNT_CREDENTIAL_CHANGED,
+        target=f"mail_account:{account.pk}",
+        metadata={"address": account.address, "before": before, "after": account.status},
+    )
 
 
 def _transition(
@@ -439,9 +473,13 @@ def probe_connection(
     )
 
 
-def stored_password(ctx: RequestContext, account: MailAccount) -> str:
-    """Para "Probar conexión" de una cuenta guardada. Solo lo usa el servidor."""
+def stored_password(ctx: RequestContext, account: MailAccount, data: AccountData) -> str:
+    """Para "Probar conexión" de una cuenta guardada. Solo lo usa el servidor, y solo con el
+    servidor, la seguridad y el usuario guardados (revisión de C2): con otros, la contraseña
+    guardada iría a un servidor que eligió quien prueba."""
     _check(ctx)
+    if connection_changed(account, data):
+        raise CorrespondenceRejected([PASSWORD_FOR_NEW_CONNECTION])
     try:
         return decrypt_secret(account.pk, account.secret)
     except MailSecretError as exc:

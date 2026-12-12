@@ -48,7 +48,6 @@ from .mail_accounts import (
     probe_connection,
     request_sync,
     resume_account,
-    set_password,
     stored_password,
     update_account,
 )
@@ -131,16 +130,14 @@ def _account_form(
             try:
                 if action == "probar":
                     if not password and account is not None:
-                        password = stored_password(ctx, account)
+                        password = stored_password(ctx, account, data_obj)
                     result = probe_connection(ctx, data_obj, password)
                 elif account is None:
-                    saved = create_account(ctx, data_obj, password)
+                    create_account(ctx, data_obj, password)
                     messages.success(request, "Cuenta vinculada: se leerá en la próxima corrida.")
                     return redirect("correspondence_org:accounts")
                 else:
-                    saved = update_account(ctx, account.pk, data_obj)
-                    if password:
-                        set_password(ctx, saved.pk, password)
+                    update_account(ctx, account.pk, data_obj, password)
                     messages.success(request, "Cuenta guardada.")
                     return redirect("correspondence_org:accounts")
             except CorrespondenceRejected as exc:
