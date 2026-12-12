@@ -41,7 +41,7 @@ setUpModule = setup_test_database
 tearDownModule = teardown_test_database
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
-SECRET = "Clave-Secreta-123"
+SECRET = "Clave-Secreta-123"  # gitleaks:allow (fixture; ver .gitleaksignore)
 
 
 def account_data(**values: Any) -> AccountData:

@@ -253,10 +253,11 @@ def _rule_form(request: HttpRequest, ctx: RequestContext, rule: MailRule | None)
     errors: list[str] = []
     matches: list[Any] | None = None
     if request.method == "POST":
+        action = request.POST.get("accion")
         form = RuleForm(request.POST, **choices)
         if form.is_valid():
             try:
-                if request.POST.get("accion") == "probar":
+                if action == "probar":
                     matches = sample_matches(ctx, form.to_data())
                 else:
                     if rule is None:

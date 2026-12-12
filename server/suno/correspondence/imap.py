@@ -183,6 +183,7 @@ class _Guarded(imaplib.IMAP4):
         try:
             sock.shutdown(socket.SHUT_RDWR)
         except OSError:
+            # El socket ya estaba cerrado: el plazo igual queda marcado como vencido.
             pass
 
     def suno_cancel_deadline(self) -> None:
@@ -289,6 +290,7 @@ def _quiet_close(conn: imaplib.IMAP4) -> None:
     try:
         conn.shutdown()
     except (OSError, imaplib.IMAP4.error):
+        # Cierre de cortesía: si la conexión ya se cayó no hay nada más que hacer.
         pass
 
 
@@ -401,7 +403,8 @@ class ImapSession:
             extra["deadline"] = deadline
         if max_bytes is not None:
             extra["max_bytes"] = max_bytes
-        conn = (connector or default_connector)(target, timeout, **extra)
+        connect = default_connector if connector is None else connector
+        conn = connect(target, timeout, **extra)
         session = cls(conn)
         try:
             session._login(username, password)
