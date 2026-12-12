@@ -440,6 +440,19 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_export_closing": project(),
             # Costos, pieza 7b: configuración de la organización ("Días de pago").
             "can_manage_organization": ORG,
+            # Correspondencia C1: por proyecto (comunicaciones) y de la organización
+            # (directorio y tipos).
+            "can_read_correspondence": project(),
+            "can_create_correspondence": project(),
+            "can_update_correspondence": project(),
+            "can_link_correspondence": project(),
+            "can_close_correspondence": project(),
+            "can_void_correspondence": project(),
+            "can_export_correspondence": project(),
+            "can_manage_correspondence_terms": project(),
+            "can_read_correspondence_directory": ORG,
+            "can_add_correspondence_contacts": ORG,
+            "can_manage_correspondence_directory": ORG,
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -799,3 +812,99 @@ class OrganizationSettingsPolicyTests(SimpleTestCase):
     def test_check_raises(self) -> None:
         with self.assertRaises(policies.PolicyDenied):
             policies.check_manage_organization(ctx(Role.SUPERVISOR), ORG)
+
+
+class CorrespondencePolicyTests(SimpleTestCase):
+    """Correspondencia C1 (spec 4, ⚑D2 y ⚑D4): matriz por rol y alcance."""
+
+    def actor(
+        self,
+        role: Any,
+        *,
+        scope: Any = AccessScope.ORGANIZATION,
+        projects: frozenset[uuid.UUID] = frozenset(),
+    ) -> RequestContext:
+        return RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.VIEWER}),
+            section_access=(
+                SectionAccess(
+                    section=Section.CORRESPONDENCE, role=role, scope=scope, project_ids=projects
+                ),
+            ),
+        )
+
+    PROJECT_POLICIES = (
+        "can_read_correspondence",
+        "can_create_correspondence",
+        "can_update_correspondence",
+        "can_link_correspondence",
+        "can_close_correspondence",
+        "can_void_correspondence",
+        "can_export_correspondence",
+        "can_manage_correspondence_terms",
+    )
+
+    def test_role_matrix(self) -> None:
+        site = project()
+        cases = {
+            SectionRole.MANAGER: (True, True, True, True, True, True, True, True),
+            SectionRole.CONTRIBUTOR: (True, True, True, True, False, False, False, False),
+            SectionRole.VIEWER: (True, False, False, False, False, False, True, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                found = tuple(
+                    getattr(policies, name)(actor, site) for name in self.PROJECT_POLICIES
+                )
+                self.assertEqual(found, expected)
+
+    def test_directory(self) -> None:
+        #: leer, crear entidades y contactos, gestionar
+        cases = {
+            SectionRole.MANAGER: (True, True, True),
+            SectionRole.CONTRIBUTOR: (True, True, False),
+            SectionRole.VIEWER: (True, False, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(
+                    (
+                        policies.can_read_correspondence_directory(actor, ORG),
+                        policies.can_add_correspondence_contacts(actor, ORG),
+                        policies.can_manage_correspondence_directory(actor, ORG),
+                    ),
+                    expected,
+                )
+
+    def test_project_scope(self) -> None:
+        site, other = project(), project()
+        limited = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({site.id})
+        )
+        self.assertTrue(policies.can_void_correspondence(limited, site))
+        self.assertFalse(policies.can_read_correspondence(limited, other))
+        # El directorio se lee y se completa con cualquier alcance; gestionarlo pide toda la
+        # organización (⚑D4).
+        self.assertTrue(policies.can_read_correspondence_directory(limited, ORG))
+        self.assertTrue(policies.can_add_correspondence_contacts(limited, ORG))
+        self.assertFalse(policies.can_manage_correspondence_directory(limited, ORG))
+
+    def test_other_sections_grant_nothing_here(self) -> None:
+        actor = RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.ADMIN}),
+            section_access=(
+                SectionAccess(
+                    section=Section.COSTS,
+                    role=SectionRole.MANAGER,
+                    scope=str(AccessScope.ORGANIZATION),
+                ),
+            ),
+        )
+        self.assertFalse(policies.can_read_correspondence(actor, project()))
+        self.assertFalse(policies.can_read_correspondence_directory(actor, ORG))

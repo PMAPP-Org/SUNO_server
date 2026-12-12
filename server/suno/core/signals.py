@@ -10,10 +10,12 @@ from suno.core.access_services import provision_legacy_section_grants
 from suno.core.context import system_context
 from suno.core.models import (
     Membership,
+    Organization,
     SectionGrant,
     SectionProjectScope,
     TaskResponsible,
 )
+from suno.core.organization_services import seed_communication_types
 from suno.core.scoping import scoped_qs
 
 
@@ -79,3 +81,12 @@ def remove_responsible_project_scope(
             project_id=project_id,
             source=ProjectScopeSource.TASK_ASSIGNMENT,
         ).delete()
+
+
+@receiver(post_save, sender=Organization, dispatch_uid="core.seed_communication_types")
+def seed_organization_catalogs(
+    sender: type[Organization], instance: Organization, created: bool, **kwargs: object
+) -> None:
+    """Correspondencia C1 (⚑D15): toda organización nueva nace con los tipos por defecto."""
+    if created:
+        seed_communication_types(system_context(instance.pk))

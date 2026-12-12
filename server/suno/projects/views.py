@@ -53,6 +53,7 @@ from suno.core.policies import (
     can_manage_budgets,
     can_manage_projects,
     can_read_closing,
+    can_read_correspondence,
     can_read_costs,
     can_read_labor,
     can_view_budgets,
@@ -200,6 +201,8 @@ def _project_context(ctx: RequestContext, project: Project) -> dict[str, object]
         "can_view_labor": can_read_labor(ctx, project),
         # Pestaña "Cierres" (costos, pieza 7a, ⚑D17): quien lee Costos en el proyecto.
         "can_view_closing": can_read_closing(ctx, project),
+        # Pestaña "Correspondencia" (pieza C1, ⚑D19): la sección en ese proyecto.
+        "can_view_correspondence": can_read_correspondence(ctx, project),
     }
 
 

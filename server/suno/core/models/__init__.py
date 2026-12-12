@@ -19,6 +19,7 @@ al del propio doc 08:
   cortes y kárdex (costos, pieza 6c).
 - `labor`    — trabajadores, jornales, factor prestacional, asignaciones, planillas de tareo y
   nómina importada (costos, pieza 6d).
+- `correspondence` — directorio, tipos, comunicaciones y soportes (correspondencia, pieza C1).
 
 Todos los modelos se reexportan aquí para que `from suno.core.models
 import Record` funcione igual que con un `models.py` plano.
@@ -27,11 +28,13 @@ import Record` funcione igual que con un `models.py` plano.
 from .access import SectionGrant, SectionProjectScope
 from .base import (
     ACTIVE_JOB_STATUSES,
+    BLOB_MIME_CHOICES,
     INITIAL_VERSION,
     LAT_MAX,
     LAT_MIN,
     LON_MAX,
     LON_MIN,
+    OCTET_STREAM,
     RETENTION_DAYS,
     AttachmentRole,
     JobStatus,
@@ -69,6 +72,24 @@ from .contract import (
     ContractLine,
     ContractLineTask,
     ContractStatus,
+)
+from .correspondence import (
+    Communication,
+    CommunicationFile,
+    CommunicationFormToken,
+    CommunicationRecipientContact,
+    CommunicationRecipientEntity,
+    CommunicationResponse,
+    CommunicationType,
+    CorrespondenceContact,
+    CorrespondenceCounter,
+    CorrespondenceEntity,
+    DayKind,
+    Direction,
+    EntityRole,
+    FileRole,
+    ProjectCommunicationTerm,
+    RecipientRole,
 )
 from .cost import (
     CostDocumentType,
@@ -201,6 +222,24 @@ from .transport import (
 )
 
 __all__ = [
+    "BLOB_MIME_CHOICES",
+    "OCTET_STREAM",
+    "Communication",
+    "CommunicationFile",
+    "CommunicationFormToken",
+    "CommunicationRecipientContact",
+    "CommunicationRecipientEntity",
+    "CommunicationResponse",
+    "CommunicationType",
+    "CorrespondenceContact",
+    "CorrespondenceCounter",
+    "CorrespondenceEntity",
+    "DayKind",
+    "Direction",
+    "EntityRole",
+    "FileRole",
+    "ProjectCommunicationTerm",
+    "RecipientRole",
     "TransportContractor",
     "TransportMaterial",
     "TransportRate",

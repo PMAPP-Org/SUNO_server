@@ -245,6 +245,23 @@ class AuditAction:
     PAYROLL_DELETED = "payroll.deleted"
     LABOR_RECONCILIATION_VIEWED = "labor_reconciliation.viewed"
     LABOR_EXPORTED = "labor.exported"
+    # Correspondencia (pieza C1).
+    COMMUNICATION_REGISTERED = "communication.registered"
+    COMMUNICATION_UPDATED = "communication.updated"
+    COMMUNICATION_ORIGINAL_ADDED = "communication.original_added"
+    COMMUNICATION_RESPONSE_LINKED = "communication.response_linked"
+    COMMUNICATION_RESPONSE_UNLINKED = "communication.response_unlinked"
+    COMMUNICATION_CLOSED = "communication.closed_without_response"
+    COMMUNICATION_VOIDED = "communication.voided"
+    COMMUNICATION_EXPORTED = "communication.exported"
+    CORRESPONDENCE_PREFIX_CHANGED = "correspondence.prefix_changed"
+    CORRESPONDENCE_TERM_CHANGED = "correspondence.project_term_changed"
+    CORRESPONDENCE_ENTITY_CREATED = "correspondence_entity.created"
+    CORRESPONDENCE_ENTITY_UPDATED = "correspondence_entity.updated"
+    CORRESPONDENCE_CONTACT_CREATED = "correspondence_contact.created"
+    CORRESPONDENCE_CONTACT_UPDATED = "correspondence_contact.updated"
+    COMMUNICATION_TYPE_CREATED = "communication_type.created"
+    COMMUNICATION_TYPE_UPDATED = "communication_type.updated"
 
 
 def hash_ip(ip: str | None) -> str | None:

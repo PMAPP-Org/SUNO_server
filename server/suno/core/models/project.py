@@ -34,6 +34,11 @@ class Project(OrgScopedModel):
     calendar = models.JSONField(default=dict, blank=True, verbose_name="calendario")
     #: `StatusDate` de la última importación aplicada (fecha de corte).
     status_date = models.DateField(null=True, blank=True, verbose_name="fecha de corte")
+    #: Correspondencia C1 (spec 1.3, ⚑D5): prefijo del radicado. Vacío = el derivado del
+    #: `code`; se fija en el primer radicado y no cambia mientras haya comunicaciones.
+    correspondence_prefix = models.CharField(
+        max_length=20, blank=True, default="", verbose_name="prefijo de correspondencia"
+    )
     created_by = models.ForeignKey(
         "core.AppUser", on_delete=models.PROTECT, related_name="+", verbose_name="creado por"
     )
@@ -45,6 +50,10 @@ class Project(OrgScopedModel):
         verbose_name = "proyecto"
         verbose_name_plural = "proyectos"
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(correspondence_prefix__regex=r"^[A-Z0-9-]*$"),
+                name="project_correspondence_prefix_chars",
+            ),
             models.UniqueConstraint(Lower("name"), "org", name="project_org_name_ci_uq"),
         ]
 

@@ -10,6 +10,7 @@ Los plazos se configuran con variables de entorno, con valor por defecto en `ser
 | `AccessFailureLog` / `AccessLog` de django-axes | Usuario e IP **en claro** | 90 días | `AXES_LOG_RETENTION_DAYS` | Periódico `security.purge_logs` (API de axes) |
 | Tombstones de sync (filas borradas lógicamente) | Según el registro | Ventana de sync (`sync/retention.py`) | — | Periódico `sync.purge_tombstones` |
 | Adjuntos subidos y nunca confirmados | Fotos | 24 h | `ATTACHMENT_UNCONFIRMED_MAX_AGE_HOURS` (setting) | Periódico `attachments.gc_unconfirmed_uploads` |
+| `nonce` gastados de los formularios de correspondencia (`communication_form_token`) | Usuario que radicó | 1 día (el token firmado vence a la hora) | — | Periódico `security.purge_logs`, por organización |
 | Copias de seguridad de la BD | Todo el contenido | Ver `infra/backup/README.md` | `BACKUP_RETENTION_DAYS` | Rotación en el job de backup |
 | Tareo aprobado o anulado (`timesheet`, `timesheet_line`) y sus costos | Trabajador: documento, días y costo | Mientras exista la organización: es soporte contable y laboral (la ley laboral exige conservar los registros de la relación laboral; el plazo exacto lo define el cliente) | — | Sin purga automática; no se borra desde la aplicación |
 | Trabajador sin tareo (`worker`, `worker_wage`, `project_worker`) | Documento, nombre, cargo, jornal | Mientras el cliente lo mantenga | — | Se borra desde su ficha solo si no tiene tareo y no aparece en ninguna nómina importada; si no, se retira |

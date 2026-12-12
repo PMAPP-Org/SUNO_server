@@ -70,6 +70,13 @@ class MimeType(models.TextChoices):
     APPLICATION_PDF = "application/pdf", "PDF"
 
 
+#: Correspondencia C1 (⚑D9): el tipo de un blob cuyos bytes no son de la lista blanca de la
+#: app (un `.eml`, un `.msg` o un anexo cualquiera de un correo). No entra en `MimeType`: el
+#: teléfono sigue sin poder subirlo.
+OCTET_STREAM = "application/octet-stream"
+BLOB_MIME_CHOICES = [*MimeType.choices, (OCTET_STREAM, "Binario")]
+
+
 class AttachmentRole(models.TextChoices):
     """Rol de un adjunto dentro del registro (doc 08 §4.4, contrato)."""
 

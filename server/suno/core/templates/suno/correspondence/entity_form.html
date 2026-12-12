@@ -1,0 +1,33 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{% if entity %}Editar {{ entity.name }}{% else %}Nueva entidad{% endif %}{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:directory' %}">Directorio</a></p><h1>{% if entity %}Editar {{ entity.name }}{% else %}Nueva entidad{% endif %}</h1></div>
+</section>
+<section class="pj-panel">
+  {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+  <form method="post" class="co-form">
+    <div class="co-grid">
+      {% include "suno/correspondence/_field.html" with field=form.name %}
+      {% include "suno/correspondence/_field.html" with field=form.role %}
+      {% include "suno/correspondence/_field.html" with field=form.tax_id %}
+      {% include "suno/correspondence/_field.html" with field=form.email_domains wide=True %}
+    </div>
+    {% if form.inbound_days %}
+    <fieldset>
+      <legend>Plazos propios (opcionales)</legend>
+      <p class="cl-note">Ganan sobre el plazo del tipo y el de la obra. No deciden si se requiere respuesta, solo los días.</p>
+      <div class="co-grid">
+        {% include "suno/correspondence/_field.html" with field=form.inbound_days %}
+        {% include "suno/correspondence/_field.html" with field=form.inbound_kind %}
+        {% include "suno/correspondence/_field.html" with field=form.outbound_days %}
+        {% include "suno/correspondence/_field.html" with field=form.outbound_kind %}
+      </div>
+    </fieldset>
+    {% endif %}
+    {% if form.is_active %}<label class="co-check">{{ form.is_active }} {{ form.is_active.label }}</label>{% endif %}
+    <p class="co-actions"><button class="button" type="submit">Guardar</button> <a class="text-link" href="{% if entity %}{% url 'correspondence_org:entity' entity.pk %}{% else %}{% url 'correspondence_org:directory' %}{% endif %}">Cancelar</a></p>
+    {% csrf_token %}
+  </form>
+</section>
+{% endblock %}

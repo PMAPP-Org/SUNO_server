@@ -1,0 +1,4 @@
+<nav class="co-subnav" aria-label="Correspondencia de la organización">
+  <a href="{% url 'correspondence_org:directory' %}" {% if org_sub == "directory" %}aria-current="page"{% endif %}>Directorio</a>
+  <a href="{% url 'correspondence_org:types' %}" {% if org_sub == "types" %}aria-current="page"{% endif %}>Tipos de comunicación</a>
+</nav>

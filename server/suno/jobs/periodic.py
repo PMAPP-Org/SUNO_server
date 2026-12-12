@@ -18,7 +18,8 @@ Los tres:
    (línea base ISO 27001, A.8.10/A.8.15): `AuditEvent` de la organización
    más antiguos que `AUDIT_EVENT_RETENTION_DAYS` y los registros de
    django-axes (usuario e IP en claro) más antiguos que
-   `AXES_LOG_RETENTION_DAYS`. Plazos y motivo en
+   `AXES_LOG_RETENTION_DAYS`, y los `nonce` gastados de los formularios de
+   correspondencia de más de un día (C1). Plazos y motivo en
    `docs/seguridad/retencion.md`.
 
 Ninguno de los tres reimplementa nada: el Paso 19 aporta **cuándo** se llaman,
@@ -70,6 +71,7 @@ from django.utils import timezone
 from suno.attachments.services import collect_unconfirmed_uploads
 from suno.core import audit, ratelimit
 from suno.core.context import system_context
+from suno.correspondence.files import purge_spent_tokens
 from suno.jobs import queue
 from suno.jobs.queue import JobRecord
 from suno.jobs.registry import register
@@ -287,4 +289,8 @@ def run_purge_security_logs(record: JobRecord) -> Mapping[str, Any]:
         "axes_access_logs": AxesProxyHandler.reset_logs(age_days=axes_age),
         # Ventanas del rate limiting ya vencidas (la más larga dura minutos).
         "rate_limit_buckets": ratelimit.purge_expired(older_than=now - timedelta(days=1)),
+        # `nonce` de formularios de correspondencia ya gastados (el token vence a la hora).
+        "communication_form_tokens": purge_spent_tokens(
+            system_context(record.org_id), older_than=now - timedelta(days=1)
+        ),
     }

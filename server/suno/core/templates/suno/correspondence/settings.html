@@ -1,0 +1,50 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Configuración de correspondencia · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="co-prefix">
+  <h2 id="co-prefix">Prefijo del radicado</h2>
+  {% if prefix_fixed %}
+  <p>Prefijo: <strong>{{ prefix }}</strong>. La obra ya tiene comunicaciones: el prefijo quedó fijo para que los radicados no cambien.</p>
+  {% else %}
+  <form method="post" class="co-form co-inline">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="prefijo">
+    {% include "suno/correspondence/_field.html" with field=prefix_form.prefix %}
+    <button class="button" type="submit">Guardar prefijo</button>
+  </form>
+  <p class="cl-note">Los radicados serán {{ prefix }}-E-AAAA-0001 (entrantes) y {{ prefix }}-S-AAAA-0001 (salientes). Letras sin tilde, números y guiones; queda fijo con la primera comunicación.</p>
+  {% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="co-terms">
+  <h2 id="co-terms">Plazos de la obra</h2>
+  <p class="cl-note">Un plazo de la obra reemplaza el de la organización para ese tipo; el de una entidad del directorio gana sobre ambos. Cambiar un plazo no toca las fechas límite ya radicadas.</p>
+  <div class="pj-scroll">
+    <table class="pj-table co-terms">
+      <thead><tr><th scope="col">Tipo</th><th scope="col">Organización</th><th scope="col">Obra</th><th scope="col">Cambiar en la obra</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.type.name }}</td>
+          <td data-label="Organización">{{ row.organization }}</td>
+          <td data-label="Obra">{{ row.project|default:"—" }}</td>
+          <td>
+            <form method="post" class="co-form co-inline">
+              {% csrf_token %}
+              <input type="hidden" name="fila" value="{{ row.form.prefix }}">
+              {{ row.form.type_id }}
+              <label class="co-check">{{ row.form.requires_response }} Requiere respuesta</label>
+              <label>Días {{ row.form.days }}</label>
+              <label>Clase {{ row.form.kind }}</label>
+              <button class="button secondary" type="submit" name="accion" value="plazo">Guardar</button>
+              {% if row.custom %}<button class="text-link" type="submit" name="accion" value="quitar">Usar el de la organización</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

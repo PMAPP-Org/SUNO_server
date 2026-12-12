@@ -1,0 +1,39 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ entity.name }} · Directorio{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:directory' %}">Directorio</a></p><h1>{{ entity.name }}</h1>
+  <p>{{ entity.get_role_display }}{% if entity.tax_id %} · NIT {{ entity.tax_id }}{% endif %}{% if not entity.is_active %} · <span class="pj-muted">Inactiva</span>{% endif %}</p></div>
+</section>
+<section class="cl-panel" aria-labelledby="co-entity">
+  <div class="cl-head"><h2 id="co-entity">Datos</h2>{% if can_manage_directory %}<a class="button secondary" href="{% url 'correspondence_org:entity_edit' entity.pk %}">Editar</a>{% endif %}</div>
+  <dl class="co-facts">
+    <dt>Dominios</dt><dd>{{ entity.email_domains|join:", "|default:"—" }}</dd>
+    <dt>Plazo para responderle</dt><dd>{{ inbound|default:"El del tipo o de la obra" }}</dd>
+    <dt>Plazo en que nos responde</dt><dd>{{ outbound|default:"El del tipo o de la obra" }}</dd>
+  </dl>
+</section>
+<section class="cl-panel" aria-labelledby="co-contacts">
+  <div class="cl-head"><h2 id="co-contacts">Contactos</h2>{% if can_add and entity.is_active %}<a class="button secondary" href="{% url 'correspondence_org:contact_new' entity.pk %}">Nuevo contacto</a>{% endif %}</div>
+  {% if contacts %}
+  <div class="pj-scroll"><table class="pj-table">
+    <thead><tr><th scope="col">Nombre</th><th scope="col">Cargo</th><th scope="col">Correo</th><th scope="col">Teléfono</th><th scope="col">Estado</th></tr></thead>
+    <tbody>{% for c in contacts %}<tr><td>{% if can_manage_directory %}<a href="{% url 'correspondence_org:contact_edit' c.pk %}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</td><td class="pj-wrap">{{ c.position|default:"—" }}</td><td>{{ c.email|default:"—" }}</td><td>{{ c.phone|default:"—" }}</td><td>{% if c.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="cl-empty">Sin contactos.</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="co-entity-comms">
+  <h2 id="co-entity-comms">Comunicaciones en las obras que ves</h2>
+  <div class="cl-metrics co-metrics">
+    <article><span>Debemos responderle</span><strong>{{ summary.owe_pending }} pendiente{{ summary.owe_pending|pluralize }}</strong><small{% if summary.owe_overdue %} class="pj-late"{% endif %}>{{ summary.owe_overdue }} vencida{{ summary.owe_overdue|pluralize }}</small><small>Respuesta promedio: {% if summary.owe_avg_days is not None %}{{ summary.owe_avg_days|floatformat:1 }} días hábiles{% else %}—{% endif %}</small></article>
+    <article><span>Nos debe</span><strong>{{ summary.owed_pending }} pendiente{{ summary.owed_pending|pluralize }}</strong><small{% if summary.owed_overdue %} class="pj-late"{% endif %}>{{ summary.owed_overdue }} vencida{{ summary.owed_overdue|pluralize }}</small><small>Respuesta promedio: {% if summary.owed_avg_days is not None %}{{ summary.owed_avg_days|floatformat:1 }} días hábiles{% else %}—{% endif %}</small></article>
+    <article><span>Total</span><strong>{{ summary.total }}</strong><small>Se muestran las 200 más recientes.</small></article>
+  </div>
+  {% if rows %}
+  <div class="pj-scroll"><table class="pj-table">
+    <thead><tr><th scope="col">Obra</th><th scope="col">Radicado</th><th scope="col">Fecha</th><th scope="col">Sentido</th><th scope="col">Asunto</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
+    <tbody>{% for row, party, state, state_label in rows %}<tr><td class="pj-wrap">{{ row.project.name }}</td><td><a href="{% url 'correspondence:detail' row.project_id row.pk %}">{{ row.filing_number }}</a></td><td>{{ row.received_on|date:"d/m/Y" }}</td><td>{{ row.get_direction_display }}</td><td class="pj-name">{{ row.subject }}</td><td><span class="co-state co-{{ state }}">{{ state_label }}</span></td><td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="cl-empty">Sin comunicaciones en las obras que ves.</p>{% endif %}
+</section>
+{% endblock %}

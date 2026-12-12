@@ -1,0 +1,37 @@
+{% for error in form.non_field_errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+{% for hidden in form.hidden_fields %}{{ hidden }}{% for error in hidden.errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}{% endfor %}
+<fieldset>
+  <legend>Comunicación</legend>
+  <div class="co-grid">
+    {% if form.direction %}<div class="co-wide co-radio"><span>Sentido *</span>{{ form.direction }}{% for error in form.direction.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}</div>{% endif %}
+    {% include "suno/correspondence/_field.html" with field=form.type %}
+    {% include "suno/correspondence/_field.html" with field=form.document_date %}
+    {% include "suno/correspondence/_field.html" with field=form.received_on %}
+    {% include "suno/correspondence/_field.html" with field=form.subject wide=True %}
+    {% include "suno/correspondence/_field.html" with field=form.summary wide=True %}
+    {% include "suno/correspondence/_field.html" with field=form.external_reference %}
+    {% include "suno/correspondence/_field.html" with field=form.source_url %}
+  </div>
+</fieldset>
+<fieldset>
+  <legend>Partes</legend>
+  <div class="co-grid">
+    {% include "suno/correspondence/_field.html" with field=form.sender_entity %}
+    {% include "suno/correspondence/_field.html" with field=form.sender_contact %}
+    {% include "suno/correspondence/_field.html" with field=form.primary_recipient %}
+    {% include "suno/correspondence/_field.html" with field=form.to_entities %}
+    {% include "suno/correspondence/_field.html" with field=form.cc_entities %}
+    {% include "suno/correspondence/_field.html" with field=form.to_contacts %}
+    {% include "suno/correspondence/_field.html" with field=form.cc_contacts %}
+  </div>
+  <p class="cl-note">¿Falta una entidad o un contacto? <a href="{% url 'correspondence_org:directory' %}" target="_blank" rel="noopener">Abre el directorio</a>, créalo y vuelve con «Recalcular plazo», que actualiza las listas.</p>
+</fieldset>
+<fieldset>
+  <legend>Respuesta</legend>
+  {% if term %}<p class="co-term">Plazo: {{ term.label }}</p>{% endif %}
+  <div class="co-grid">
+    <label class="co-check">{{ form.requires_response }} {{ form.requires_response.label }}</label>
+    {% include "suno/correspondence/_field.html" with field=form.response_due_on %}
+    {% if form.responds_to %}{% include "suno/correspondence/_field.html" with field=form.responds_to wide=True %}{% endif %}
+  </div>
+</fieldset>
