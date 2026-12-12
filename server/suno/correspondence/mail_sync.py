@@ -154,7 +154,11 @@ def _interval() -> timedelta:
 
 
 def _mark_success(ctx: RequestContext, account: MailAccount, now: datetime) -> None:
-    scoped_qs(ctx, MailAccount).filter(pk=account.pk).update(
+    # Solo una cuenta que sigue activa o con error: si el gestor la pausó o la desactivó durante
+    # la corrida, se queda así (revisión de C2).
+    scoped_qs(ctx, MailAccount).filter(
+        pk=account.pk, status__in=[MailAccountStatus.ACTIVE, MailAccountStatus.ERROR]
+    ).update(
         status=MailAccountStatus.ACTIVE,
         last_error="",
         last_error_at=None,

@@ -371,3 +371,21 @@ class HostileServerSyncTests(SyncTestCase):
         report = self.run_sync()
         self.assertEqual(report.status, "ok")
         self.assertEqual(MailMessage.objects.get().message_id, "<grande@x>")
+
+
+class StatusDuringTheRunTests(SyncTestCase):
+    def test_a_run_does_not_revive_an_account_paused_or_disabled_meanwhile(self) -> None:
+        """Regresión (revisión de C2): `_mark_success` volvía a `active` una cuenta que el gestor
+        pausó o desactivó mientras se leía."""
+        self.inbox.add(1, eml(), MARCH)
+        connect = self.w.network.connector
+        for status in ("paused", "disabled"):
+            with self.subTest(status=status):
+                MailAccount.objects.filter(pk=self.w.account.pk).update(status="active")
+
+                def connector(target: Any, timeout: float, _s: str = status, **extra: Any) -> Any:
+                    MailAccount.objects.filter(pk=self.w.account.pk).update(status=_s)
+                    return connect(target, timeout, **extra)
+
+                self.run_sync(connector=connector)
+                self.assertEqual(self.account().status, status)
