@@ -312,6 +312,10 @@ def rule_move(request: HttpRequest, rule_id: UUID) -> HttpResponse:
 
 
 def _inbox_rows(ctx: RequestContext, page: Any) -> list[dict[str, Any]]:
+    # "Radicar" solo si el usuario puede radicar en alguna obra (revisión de C2).
+    can_file_somewhere = any(
+        can_create_correspondence(ctx, project) for project in readable_projects(ctx)
+    )
     rows = []
     for message in page.object_list:
         rows.append(
@@ -322,7 +326,9 @@ def _inbox_rows(ctx: RequestContext, page: Any) -> list[dict[str, Any]]:
                 if message.folder_role == "inbox"
                 else ", ".join(message.to_addresses[:3]),
                 "can_discard": can_discard(ctx, message),
-                "can_file": message.outcome == "inbox" and bool(message.files),
+                "can_file": can_file_somewhere
+                and message.outcome == "inbox"
+                and bool(message.files),
             }
         )
     return rows

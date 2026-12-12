@@ -253,6 +253,16 @@ class MailPermissionTests(TestCase):
             self.assertEqual(page.status_code, 200)
             self.assertNotContains(page, "Cuentas de correo")
 
+    def test_file_link_only_for_who_can_file(self) -> None:
+        """Regresión (revisión de C2): el Visor veía "Radicar" sin poder radicar en ninguna obra."""
+        inbox_message(self.c, self.w.account, proposed_project=self.c.project, files=FILES)
+        self.client.force_login(self.c.viewer)
+        page = self.client.get(ROOT + "por-clasificar/")
+        self.assertContains(page, "Solicitud de información")
+        self.assertNotContains(page, "/radicar/")
+        self.client.force_login(self.c.contributor)
+        self.assertContains(self.client.get(ROOT + "por-clasificar/"), "/radicar/")
+
     def test_cross_organization_access_is_a_404(self) -> None:
         message = inbox_message(self.c, self.w.account, files=FILES)
         rule = MailRule.objects.create(
