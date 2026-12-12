@@ -321,13 +321,17 @@ def measure_costs(
     bac: Decimal,
     ev: Decimal,
     tasks: Collection[UUID] | None = None,
+    groups: bool = True,
 ) -> CostResult:
     """`starts`: inicio de cada periodo del control (ya incluye el primer costo contado).
     `tasks`: las tareas vigentes; el costo de una tarea retirada va a su aviso (`None`: todas
-    cuentan como vigentes)."""
+    cuentan como vigentes). `groups=False`: `by_item` vacío (sin la unión de grupos), para quien
+    solo lee los indicadores."""
     with localcontext() as context:
         context.prec = WIDE_PRECISION
-        return _measure(data, cut, starts, items, item_labels, ev_by_item, bac, ev, tasks)
+        return _measure(
+            data, cut, starts, items, item_labels, ev_by_item, bac, ev, tasks, groups=groups
+        )
 
 
 def _top(chapters: Mapping[UUID, ChapterRef], chapter_id: UUID | None) -> str:
@@ -345,6 +349,8 @@ def _measure(
     bac: Decimal,
     ev: Decimal,
     tasks: Collection[UUID] | None,
+    *,
+    groups: bool = True,
 ) -> CostResult:
     per_period = [ZERO] * len(starts)
     assigned = unassigned = indirect = no_task = retired_tasks = ZERO
@@ -356,8 +362,20 @@ def _measure(
     #: Costo de cada conjunto de ítems de capítulo o de selección, con la profundidad y el
     #: nombre de su capítulo. Agrupado aquí para que el cálculo de grupos no dependa del
     #: número de movimientos.
-    grouped: dict[tuple[tuple[UUID, ...], int, str], Decimal] = defaultdict(Decimal)
-    chapter_members: dict[UUID, tuple[UUID, ...]] = {}
+    #: La llave lleva la tupla de ítems (cien en un capítulo grande) y Python no guarda el hash
+    #: de una tupla: se busca una vez por capítulo (`chapter_slots`) o por selección y se suma
+    #: en `amounts` por posición, en el mismo orden (issue #170).
+    slots: dict[tuple[tuple[UUID, ...], int, str], int] = {}
+    amounts: list[Decimal] = []
+    chapter_slots: dict[UUID, int | None] = {}
+
+    def slot_of(key: tuple[tuple[UUID, ...], int, str]) -> int:
+        found = slots.get(key)
+        if found is None:
+            found = slots[key] = len(amounts)
+            amounts.append(ZERO)
+        return found
+
     for line in data.lines:
         if line.day > cut:
             continue
@@ -403,9 +421,14 @@ def _measure(
             continue
         by_chapter[ref.top] += amount
         if line.scope == CHAPTER and line.chapter_id is not None:
-            members = chapter_members.get(line.chapter_id)
-            if members is None:
-                members = chapter_members[line.chapter_id] = tuple(sorted(ref.items))
+            if line.chapter_id not in chapter_slots:
+                members = tuple(sorted(ref.items))
+                chapter_slots[line.chapter_id] = (
+                    slot_of((members, ref.depth, ref.label)) if members else None
+                )
+            slot = chapter_slots[line.chapter_id]
+            if slot is not None:
+                amounts[slot] += amount
         else:
             members = tuple(i for i in line.items if i in items)
             gone = [i for i in line.items if i not in items]
@@ -416,8 +439,9 @@ def _measure(
                 for item_id in gone:
                     retired[(item_labels.get(item_id, UNKNOWN), ref.top)] += share
                 amount -= share * len(gone)
-        if members:
-            grouped[(members, ref.depth, ref.label)] += amount
+            if members:
+                amounts[slot_of((members, ref.depth, ref.label))] += amount
+    grouped = {key: amounts[slot] for key, slot in slots.items()}
     admin_earned, no_admin = _admin(data.admin, items, ev_by_item)
     indicators = CostIndicators(
         bac=bac,
@@ -451,7 +475,7 @@ def _measure(
         per_period=tuple(per_period),
         by_chapter=dict(by_chapter),
         by_task=dict(by_task),
-        by_item=_groups(grouped, own, ev_by_item),
+        by_item=_groups(grouped, own, ev_by_item) if groups else {},
         warnings=warnings,
     )
 

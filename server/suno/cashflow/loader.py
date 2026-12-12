@@ -1,7 +1,8 @@
 """Lo que el flujo de caja necesita de la BD (costos, pieza 7b, spec 2).
 
-Reutiliza el control: `load_control_input` con costos (BAC, EV, AC directo y los costos
-automáticos) y un segundo `compute` con las fechas actuales para el valor planeado restante
+Reutiliza el control: `load_control_input` con costos y `compute` sin desgloses (BAC, EV, AC
+directo y los costos automáticos) y, con las fechas actuales, solo el valor planeado por
+periodo (`planned_by_period`, no un segundo `compute` entero: issue #170) para el restante
 (⚑D6). Del libro, una consulta agregada por día y tipo (sin las actas, los cortes de consumo
 ni los ajustes de inventario); de las actas, una con sus fechas en el libro (⚑D9); de las
 compras a bodega, una (⚑D12); de los contratos, una. Todo hasta `today`, que en la foto del
@@ -22,7 +23,7 @@ from django.utils import timezone
 
 from suno.closing.months import month_start
 from suno.control.actual_cost import EQUIPMENT, TRANSPORT
-from suno.control.earned_value import ControlInput, ControlResult, compute
+from suno.control.earned_value import ControlInput, ControlResult, compute, planned_by_period
 from suno.control.loader import load_control_input
 from suno.control.periods import MONTH, PeriodRangeError
 from suno.core.context import RequestContext
@@ -67,13 +68,11 @@ def remaining_pv(data: ControlInput) -> list[tuple[date, Decimal]]:
     """Valor planeado posterior al corte, por mes. Un rango imposible cuenta como sin
     cronograma (⚑D7)."""
     try:
-        result = compute(current_schedule(data))
+        periods = planned_by_period(current_schedule(data))
     except PeriodRangeError:
         return []
     return [
-        (month_start(row.period.start), row.pv)
-        for row in result.periods
-        if not row.period.measured and row.pv > 0
+        (month_start(period.start), pv) for period, pv in periods if not period.measured and pv > 0
     ]
 
 
@@ -221,12 +220,13 @@ def load_cashflow(
     result: ControlResult | None = None,
 ) -> Cashflow:
     """El flujo de la obra con corte `today`. El cierre pasa el `ControlInput` (con costos) y el
-    resultado que ya calculó (⚑D16); la página los carga aquí. `compute` puede lanzar
-    `PeriodRangeError` (la vista muestra el mensaje del control, ⚑D7)."""
+    resultado que ya calculó (⚑D16); la página los carga aquí, sin los desgloses del control que
+    no usa (issue #170). `compute` puede lanzar `PeriodRangeError` (la vista muestra el mensaje
+    del control, ⚑D7)."""
     if control is None:
         control = load_control_input(ctx, project, cut=today, kind=MONTH, costs=True)
     if result is None:
-        result = compute(control)
+        result = compute(control, breakdowns=False)
     cost = result.cost
     certificates, balances = _certificates(ctx, project, today)
     automatic = [
