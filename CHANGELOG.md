@@ -4,6 +4,20 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.24.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.23.0...v0.24.0) (2026-12-12)
+
+
+### Agregado
+
+* **correspondencia:** pieza C1 — registro de comunicaciones y directorio ([#166](https://github.com/PMAPP-Org/SUNO_server/issues/166)) ([87e90a3](https://github.com/PMAPP-Org/SUNO_server/commit/87e90a31e3a4249c8584641d26b5c89686227f18))
+
+
+### Corregido
+
+* **deps:** Django 5.2.20 (avisos de seguridad, uno crítico) ([#172](https://github.com/PMAPP-Org/SUNO_server/issues/172)) ([5d4cf47](https://github.com/PMAPP-Org/SUNO_server/commit/5d4cf47d9bae633249f4272e91ff4e00a1ab5cee))
+* **docker:** parchea util-linux en la imagen (CVE-2026-53613, CVE-2026-53615) ([#168](https://github.com/PMAPP-Org/SUNO_server/issues/168)) ([025eae4](https://github.com/PMAPP-Org/SUNO_server/commit/025eae4cabbbd0865e95e8e6662d5c253118a39a))
+* **flujo:** la página del flujo de caja baja de ~1,4 s a ~0,5 s ([#173](https://github.com/PMAPP-Org/SUNO_server/issues/173)) ([fcd77a2](https://github.com/PMAPP-Org/SUNO_server/commit/fcd77a25c9367f07fd88762cd3d97c46b33d786f))
+
 ## [0.23.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.22.0...v0.23.0) (2026-12-09)
 
 
