@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -156,6 +157,9 @@ def account_errors(data: AccountData, today: date) -> list[str]:
         errors.append(str(exc))
     if not data.username.strip() or len(data.username) > 254:
         errors.append("Escribe el usuario (hasta 254 caracteres).")
+    if _has_control(data.username) or _has_control(data.host):
+        # Un CR, LF o NUL podría inyectar comandos IMAP (revisión de C2).
+        errors.append("El usuario y el servidor no pueden llevar caracteres de control.")
     if data.mode not in MailMode.values:
         errors.append("Elige el modo de la cuenta.")
     if data.since > today:
@@ -165,6 +169,10 @@ def account_errors(data: AccountData, today: date) -> list[str]:
     if len(data.sent_folder) > 300:
         errors.append("El nombre de la carpeta de enviados pasa de 300 caracteres.")
     return errors
+
+
+def _has_control(text: str) -> bool:
+    return any(unicodedata.category(char).startswith("C") for char in text)
 
 
 def _password_errors(password: str) -> list[str]:

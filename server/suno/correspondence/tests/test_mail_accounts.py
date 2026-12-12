@@ -99,6 +99,20 @@ class AccountServiceTests(TestCase):
         with self.assertRaises(CorrespondenceRejected):
             create_account(self.ctx, account_data(default_project_id=self.c.org.pk), SECRET)
 
+    def test_control_characters_in_user_or_server_are_rejected(self) -> None:
+        """Regresión (revisión de C2): un CR/LF o NUL en el usuario o el servidor."""
+        from suno.correspondence.mail_accounts import account_errors
+
+        for change in (
+            {"username": "obra@constructora.com\r\nA1 LOGOUT"},
+            {"username": "obra\x00"},
+            {"host": "imap.hostinger.com\r\n"},
+        ):
+            with self.subTest(change=change):
+                self.assertTrue(account_errors(account_data(**change), TODAY))
+                with self.assertRaises(CorrespondenceRejected):
+                    create_account(self.ctx, account_data(**change), SECRET)
+
     def test_only_the_organization_manager(self) -> None:
         for user in (self.c.contributor, self.c.viewer):
             with self.subTest(user=user.username), self.assertRaises(PermissionDenied):
