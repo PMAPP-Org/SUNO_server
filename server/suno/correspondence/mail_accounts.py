@@ -272,8 +272,8 @@ UPDATABLE = (
 CONNECTION = ("host", "port", "security", "username")
 #: Revisión de C2: la contraseña guardada solo vale para el servidor y el usuario con los que
 #: se guardó. Si no, un Gestor podría apuntar la cuenta a un servidor suyo y recibirla.
-PASSWORD_FOR_NEW_CONNECTION = (
-    "Escribe la contraseña: cambiaste el servidor, la seguridad o el usuario, y la guardada "
+PASSWORD_FOR_NEW_CONNECTION = (  # nosec B105: es un mensaje para el usuario
+    "Escribe la contraseña: cambiaste el servidor, la seguridad o el usuario, y la guardada "  # nosec B105
     "solo sirve para los de antes."
 )
 
@@ -288,7 +288,7 @@ def connection_changed(account: MailAccount, data: AccountData) -> bool:
     return wanted != tuple(getattr(account, name) for name in CONNECTION)
 
 
-def update_account(
+def update_account(  # nosec B107: vacía = sin contraseña nueva
     ctx: RequestContext, account_id: UUID, data: AccountData, password: str = ""
 ) -> MailAccount:
     """Cambiar servidor, seguridad o usuario exige una contraseña nueva (revisión de C2) y limpia
