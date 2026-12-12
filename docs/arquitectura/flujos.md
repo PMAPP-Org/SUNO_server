@@ -227,3 +227,38 @@ flowchart LR
 ```
 
 "Hoy" es la fecha local de la organización. Una prueba comprueba que el estado en Python y en SQL coincide para cada caso.
+
+## Ingesta de correo (C2)
+
+Lectura periódica de las cuentas vinculadas ([ADR-0045](../adr/0045-ingesta-de-correo-por-imap.md)). Todo es de solo lectura en el buzón.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as worker (correspondence.sync_mail)
+    participant Y as mail_sync
+    participant N as mail_net / imap
+    participant M as Servidor IMAP
+    participant I as mail_ingest + classify
+    participant S as services (C1)
+    participant B as BlobStore
+    participant PG as PostgreSQL
+
+    W->>Y: sync_organization(org): cuentas activas o con error que ya toca leer
+    Y->>PG: arriendo de la cuenta (UPDATE condicionado)
+    Y->>N: resolve_target: nombre → IP pública validada
+    N->>M: TLS (o STARTTLS) a la IP, con SNI; AUTHENTICATE PLAIN
+    Y->>M: LIST (\Sent), EXAMINE INBOX / Enviados → UIDVALIDITY, UIDNEXT
+    Y->>M: UID SEARCH UID n:* SINCE (máx. 200) y BODY.PEEK[HEADER]
+    Y->>I: ¿repetido? (Message-ID) → clasificar con las cabeceras
+    alt ignorado (modo personal) o repetido
+        Y->>PG: avanza el cursor
+    else entra
+        Y->>M: BODY.PEEK[] (≤ 25 MB)
+        I->>B: put_blob del .eml y sus anexos (sin fila Blob)
+        I->>PG: BEGIN; cursor FOR UPDATE; Blob; hilo/regla → S.file_from_mail (proyecto → contador → solicitud) o bandeja; MailMessage; cursor = UID; COMMIT
+    end
+    Y->>PG: estado de la cuenta (activa, o error con espera / pausa); suelta el arriendo
+```
+
+Un correo que no se puede radicar solo (falta el remitente en el directorio, una regla apunta a un tipo inactivo, no hay plazo) queda en "Por clasificar" con el motivo; desde allí se radica con el formulario de C1, que reutiliza los blobs guardados y marca el correo como radicado en la misma transacción.
