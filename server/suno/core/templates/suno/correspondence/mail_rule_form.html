@@ -1,0 +1,47 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{% if rule %}{{ rule.name }}{% else %}Nueva regla{% endif %}{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:rules' %}">Reglas de clasificación</a></p><h1>{% if rule %}{{ rule.name }}{% else %}Nueva regla{% endif %}</h1></div>
+</section>
+<section class="pj-panel">
+  {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+  {% if matches is not None %}
+  <div class="cl-warn" role="status">
+    <p>De los últimos 50 correos de la bandeja, la regla tomaría {{ matches|length }}.</p>
+    {% if matches %}<ul>{% for m in matches %}<li>{{ m.sent_at|default:m.received_at|date:"d/m/Y" }} · {{ m.from_address }} · {{ m.subject|default:"(sin asunto)" }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+  <form method="post" class="co-form">
+    {% for error in form.non_field_errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
+    <fieldset>
+      <legend>Condiciones (al menos una)</legend>
+      <div class="co-grid">
+        {% include "suno/correspondence/_field.html" with field=form.name %}
+        {% include "suno/correspondence/_field.html" with field=form.account %}
+        {% include "suno/correspondence/_field.html" with field=form.folder %}
+        {% include "suno/correspondence/_field.html" with field=form.party_email %}
+        {% include "suno/correspondence/_field.html" with field=form.party_domain %}
+        {% include "suno/correspondence/_field.html" with field=form.party_entity %}
+        {% include "suno/correspondence/_field.html" with field=form.subject_terms wide=True %}
+      </div>
+      <p class="cl-note">En Recibidos la parte es el remitente; en Enviados, cualquier destinatario. Los términos se buscan sin tildes ni mayúsculas.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Destino</legend>
+      <div class="co-grid">
+        {% include "suno/correspondence/_field.html" with field=form.project %}
+        {% include "suno/correspondence/_field.html" with field=form.type %}
+        {% include "suno/correspondence/_field.html" with field=form.requires_response %}
+        <div class="co-wide co-radio"><span>Qué hace *</span>{{ form.action }}{% for error in form.action.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}</div>
+        <label class="co-check">{{ form.is_active }} {{ form.is_active.label }}</label>
+      </div>
+    </fieldset>
+    <p class="co-actions">
+      <button class="button secondary" type="submit" name="accion" value="probar">Probar regla</button>
+      <button class="button" type="submit" name="accion" value="guardar">Guardar</button>
+    </p>
+    {% csrf_token %}
+  </form>
+</section>
+{% endblock %}

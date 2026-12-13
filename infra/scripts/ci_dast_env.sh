@@ -51,6 +51,10 @@ EMAIL_PORT=25
 EMAIL_HOST_USER=
 EMAIL_HOST_PASSWORD=
 EMAIL_USE_TLS=false
+# Correspondencia C2: sin llave no hay ingesta de correo (el DAST no la usa).
+SUNO_MAIL_SECRET_KEYS=
+SUNO_MAIL_SECRET_KEYS_FILE=
+SUNO_MAIL_HOST_ALLOWLIST=
 CADDY_DOMAIN=${DAST_HOST}
 CADDY_ACME_EMAIL=ci@example.invalid
 # TEST-NET-3 (RFC 5737): ningún cliente real del CI está ahí, así que el

@@ -1,4 +1,4 @@
-# Modelo de datos de correspondencia (pieza C1)
+# Modelo de datos de correspondencia (piezas C1 y C2)
 
 Las tablas viven en `server/suno/core/models/correspondence.py` y se crean en la migración `0035_correspondence`, que también siembra los tipos por defecto de cada organización y da la sección `CORRESPONDENCE` a la administración existente. Todas heredan de `OrgScopedModel` (llevan `org_id NOT NULL` y se leen con `scoped_qs`). Decisiones en [ADR-0044](../adr/0044-registro-de-correspondencia.md); spec en `plans/2026-12-09-correspondencia-c1-registro-design.md`.
 
@@ -139,3 +139,54 @@ Una entrante que requiere respuesta es algo que **debemos**; una saliente, algo 
 - Cerrar sin respuesta solo en estado pendiente o vencida; los motivos de cierre y anulación tienen al menos 10 caracteres; una anulada no se edita, no se cierra, no liga ni recibe soportes.
 - El prefijo solo cambia mientras la obra no tenga comunicaciones; el radicado, el sentido y el proyecto no se editan nunca.
 - Los soportes no se borran ni se reemplazan; el original se puede subir después solo si falta.
+
+## Pieza C2: ingesta de correo
+
+Tablas en `server/suno/core/models/mail.py`, migración `0036_mail_ingest` ([ADR-0045](../adr/0045-ingesta-de-correo-por-imap.md)).
+
+```mermaid
+erDiagram
+    ORGANIZATION ||--o{ MAIL_ACCOUNT : "cuentas"
+    PROJECT |o--o{ MAIL_ACCOUNT : "obra por defecto"
+    MAIL_ACCOUNT ||--o{ MAIL_FOLDER_CURSOR : "inbox y sent"
+    MAIL_ACCOUNT ||--o{ MAIL_MESSAGE : "leídos"
+    MAIL_ACCOUNT |o--o{ MAIL_RULE : "solo esa cuenta"
+    MAIL_RULE |o--o{ MAIL_MESSAGE : "coincidió"
+    PROJECT ||--o{ MAIL_RULE : "destino"
+    COMMUNICATION_TYPE ||--o{ MAIL_RULE : "destino"
+    CORRESPONDENCE_ENTITY |o--o{ MAIL_RULE : "parte"
+    COMMUNICATION |o--o{ MAIL_MESSAGE : "radicado"
+    BLOB |o--o{ MAIL_MESSAGE : ".eml"
+
+    MAIL_ACCOUNT {
+        email address "único por organización, minúscula"
+        char security "ssl (993) o starttls (143)"
+        bytes secret "Fernet; vacío si está desactivada"
+        char mode "dedicated o personal"
+        char status "active, error, paused, disabled"
+        datetime next_sync_at "espera tras un fallo"
+        datetime sync_lease_until "arriendo de la lectura"
+    }
+    MAIL_FOLDER_CURSOR {
+        char role "inbox o sent"
+        char name "nombre real en el servidor"
+        bigint uidvalidity
+        bigint last_uid
+    }
+    MAIL_MESSAGE {
+        bigint uid
+        char message_id "único por organización si no está vacío"
+        char sha256 "único por cuenta si no está vacío"
+        json files "original y anexos ya registrados"
+        char outcome "filed, inbox, discarded, too_large"
+        char reason "thread, reserved_number, rule, default_project, none, unreadable"
+    }
+    MAIL_RULE {
+        smallint priority "única por organización, diferida"
+        char action "file o inbox"
+    }
+```
+
+Invariantes de la base de datos: `mail_account` con correo en minúscula, puerto atado al modo y valores conocidos; un cursor por cuenta y carpeta, `last_uid ≥ 0`; `mail_rule` con al menos una condición (correo, dominio, entidad o términos), parte en minúscula y prioridad ≥ 1; `mail_message` con `UNIQUE (account, folder_role, uidvalidity, uid)`, radicado si y solo si tiene comunicación, descarte con fecha, autor y motivo de 5 o más letras (o nada), sin blob ni huella si es demasiado grande, y huella hexadecimal.
+
+Invariantes del servicio: la contraseña solo entra cifrada y no sale; el cursor solo avanza; un correo se radica o se descarta una vez; lo ignorado en modo personal no crea fila.

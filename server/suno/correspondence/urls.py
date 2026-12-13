@@ -3,7 +3,7 @@
 
 from django.urls import path
 
-from . import views
+from . import mail_views, views
 
 app_name = "correspondence"
 
@@ -22,4 +22,5 @@ urlpatterns = [
     path(C + "soportes/<uuid:file_id>/", views.file, name="file"),
     path("nueva/", views.new, name="new"),
     path("configuracion/", views.settings_page, name="settings"),
+    path("por-clasificar/", mail_views.project_inbox, name="inbox"),
 ]

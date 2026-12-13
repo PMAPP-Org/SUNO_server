@@ -21,6 +21,11 @@ Los tres:
    `AXES_LOG_RETENTION_DAYS`, y los `nonce` gastados de los formularios de
    correspondencia de más de un día (C1). Plazos y motivo en
    `docs/seguridad/retencion.md`.
+5. `correspondence.sync_mail` — la lectura de las cuentas de correo de la
+   organización (correspondencia C2, `correspondence/mail_sync.py`). Sin llave
+   (`SUNO_MAIL_SECRET_KEYS`) no hace nada. Su hermano puntual,
+   `correspondence.sync_mail_account`, es el "Sincronizar ahora" de una cuenta:
+   no es periódico (no tiene entrada en `PERIODIC_JOBS`) y lo encola la web.
 
 Ninguno de los tres reimplementa nada: el Paso 19 aporta **cuándo** se llaman,
 que es exactamente donde los pasos 9 y 17 pusieron la frontera.
@@ -71,7 +76,11 @@ from django.utils import timezone
 from suno.attachments.services import collect_unconfirmed_uploads
 from suno.core import audit, ratelimit
 from suno.core.context import system_context
+from suno.core.models import MailAccount
+from suno.core.scoping import scoped_qs
 from suno.correspondence.files import purge_spent_tokens
+from suno.correspondence.mail_accounts import MAIL_SYNC_ACCOUNT
+from suno.correspondence.mail_sync import ingest_context, sync_account, sync_organization
 from suno.jobs import queue
 from suno.jobs.queue import JobRecord
 from suno.jobs.registry import register
@@ -79,6 +88,8 @@ from suno.sync.retention import purge_expired_tombstones
 
 __all__ = [
     "ATTACHMENT_GC",
+    "MAIL_SYNC",
+    "ONE_OFF_JOBS",
     "PERIODIC_JOBS",
     "PURGE_SECURITY_LOGS",
     "PURGE_TOMBSTONES",
@@ -93,6 +104,7 @@ QUEUE_REAP = "queue.reap"
 PURGE_TOMBSTONES = "sync.purge_tombstones"
 ATTACHMENT_GC = "attachments.gc_unconfirmed_uploads"
 PURGE_SECURITY_LOGS = "security.purge_logs"
+MAIL_SYNC = "correspondence.sync_mail"
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,9 +155,19 @@ PERIODIC_JOBS: tuple[PeriodicJob, ...] = (
         interval=timedelta(seconds=settings.JOB_PURGE_SECURITY_LOGS_INTERVAL_SECONDS),
         max_attempts=3,
     ),
+    PeriodicJob(
+        type=MAIL_SYNC,
+        interval=timedelta(seconds=settings.JOB_MAIL_SYNC_INTERVAL_SECONDS),
+        # Una corrida fallida no se reintenta en caliente: la siguiente llega en 5 min y cada
+        # cuenta lleva su propia espera (`MailAccount.next_sync_at`).
+        max_attempts=1,
+    ),
 )
 
 _BY_TYPE: dict[str, PeriodicJob] = {periodic.type: periodic for periodic in PERIODIC_JOBS}
+
+#: Handlers registrados que **no** son periódicos: los encola alguien a mano (la web).
+ONE_OFF_JOBS: tuple[str, ...] = (MAIL_SYNC_ACCOUNT,)
 
 
 def periodic_for(job_type: str) -> PeriodicJob | None:
@@ -294,3 +316,26 @@ def run_purge_security_logs(record: JobRecord) -> Mapping[str, Any]:
             system_context(record.org_id), older_than=now - timedelta(days=1)
         ),
     }
+
+
+@register(MAIL_SYNC)
+def run_mail_sync(record: JobRecord) -> Mapping[str, Any]:
+    """Correspondencia C2: las cuentas de correo de la organización que toca leer. La salida son
+    recuentos (radicados, a la bandeja, repetidos…), nunca direcciones ni asuntos."""
+    return sync_organization(record.org_id)
+
+
+@register(MAIL_SYNC_ACCOUNT)
+def run_mail_sync_account(record: JobRecord) -> Mapping[str, Any]:
+    """ "Sincronizar ahora": una cuenta, sin esperar a su `next_sync_at`. El `id` viene del
+    `payload`, pero se busca **dentro de la organización del job**: un `id` de otra no existe."""
+    ctx = ingest_context(record.org_id)
+    raw = str(record.payload.get("account", ""))
+    try:
+        account_id = uuid.UUID(raw)
+    except ValueError:
+        return {"status": "not_found"}
+    if not scoped_qs(ctx, MailAccount).filter(pk=account_id).exists():
+        return {"status": "not_found"}
+    report = sync_account(ctx, account_id, force=True)
+    return {"status": report.status, **report.counts, "partial": report.partial}

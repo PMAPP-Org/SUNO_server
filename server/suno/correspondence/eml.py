@@ -6,17 +6,21 @@
 - Adjuntos: las subpartes que no son el cuerpo (`iter_attachments`). Un correo reenviado como
   adjunto (`message/rfc822`) se guarda como `.eml`.
 - Límites: el `.eml` y cada adjunto, 25 MB; máximo 50 adjuntos. Se rechaza lo que no tenga
-  `From` con una dirección y `Date` legible.
+  `From` con una dirección y `Date` legible (la ingesta de C2 pasa `fallback_date`: sin `Date`
+  válida usa la fecha de llegada).
+- C2: `parse_headers` lee solo las cabeceras (lo que trae `BODY.PEEK[HEADER]`), con
+  `In-Reply-To`, `References` y `Bcc`, para decidir antes de descargar el cuerpo.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, tzinfo
+from datetime import date, datetime, tzinfo
 from email import message_from_bytes, policy
 from email.errors import MessageError
 from email.message import EmailMessage, Message
+from email.parser import BytesHeaderParser
 from html.parser import HTMLParser
 from typing import Any, cast
 
@@ -28,10 +32,12 @@ __all__ = [
     "Address",
     "EmailAttachment",
     "EmlRejected",
+    "HeaderInfo",
     "ParsedEmail",
     "clean_file_name",
     "html_to_text",
     "parse_eml",
+    "parse_headers",
 ]
 
 MAX_EML_BYTES = 25 * 1024 * 1024
@@ -43,6 +49,9 @@ MAX_SUBJECT = 300
 MAX_MESSAGE_ID = 998
 MAX_FILE_NAME = 255
 MAX_CONTENT_TYPE = 120
+#: Cuántos `Message-ID` de `References` se miran como mucho (un hilo largo trae decenas).
+MAX_REFERENCES = 50
+_MESSAGE_IDS = re.compile(r"<[^<>\s]{1,996}>")
 NOT_AN_EMAIL = "El archivo no es un correo: le falta el remitente (From) o la fecha (Date)."
 #: `RecursionError`: un correo con miles de partes anidadas (regresión de la revisión de C1).
 _PARSE_ERRORS = (
@@ -95,6 +104,35 @@ class ParsedEmail:
     message_id: str
     body: str
     attachments: tuple[EmailAttachment, ...]
+    #: C2: hilo y copia oculta (en Enviados).
+    in_reply_to: str = ""
+    references: tuple[str, ...] = ()
+    bcc: tuple[Address, ...] = ()
+
+
+@dataclass(frozen=True)
+class HeaderInfo:
+    """Las cabeceras ya analizadas, sin cuerpo (C2)."""
+
+    sender: Address | None
+    to: tuple[Address, ...]
+    cc: tuple[Address, ...]
+    bcc: tuple[Address, ...]
+    subject: str
+    message_id: str
+    in_reply_to: str
+    references: tuple[str, ...]
+    #: `Date`, con zona; `None` si falta o no se entiende.
+    sent_at: datetime | None
+
+    @property
+    def thread_ids(self) -> tuple[str, ...]:
+        """`In-Reply-To` primero y luego `References` del más reciente al más viejo."""
+        found: list[str] = []
+        for value in (self.in_reply_to, *reversed(self.references)):
+            if value and value not in found:
+                found.append(value)
+        return tuple(found)
 
 
 class _Text(HTMLParser):
@@ -159,14 +197,61 @@ def _addresses(message: EmailMessage, header: str) -> tuple[Address, ...]:
     return tuple(found)
 
 
-def _sent_on(message: EmailMessage, tz: tzinfo) -> date:
-    value = message.get("Date")
-    moment = getattr(value, "datetime", None) if value is not None else None
-    if moment is None:
-        raise EmlRejected(NOT_AN_EMAIL)
+def _moment(message: Message, tz: tzinfo) -> datetime | None:
+    try:
+        value = message.get("Date")
+        moment = getattr(value, "datetime", None) if value is not None else None
+    except _PARSE_ERRORS:
+        return None
+    if not isinstance(moment, datetime):
+        return None
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=tz)
-    return cast(date, moment.astimezone(tz).date())
+    return moment
+
+
+def _sent_on(message: EmailMessage, tz: tzinfo, fallback: date | None = None) -> date:
+    moment = _moment(message, tz)
+    if moment is None:
+        if fallback is not None:
+            return fallback
+        raise EmlRejected(NOT_AN_EMAIL)
+    return moment.astimezone(tz).date()
+
+
+def _ids(message: Message, header: str, limit: int) -> tuple[str, ...]:
+    try:
+        value = str(message.get(header) or "")
+    except _PARSE_ERRORS:
+        return ()
+    return tuple(_MESSAGE_IDS.findall(value)[:limit])
+
+
+def parse_headers(data: bytes, *, tz: tzinfo) -> HeaderInfo:
+    """Las cabeceras de un correo (o del `.eml` completo: el cuerpo se ignora). No rechaza: lo
+    que no se entiende queda vacío."""
+    try:
+        message = cast(Message, BytesHeaderParser(policy=policy.default).parsebytes(data))
+        senders = _addresses(cast(EmailMessage, message), "From")
+        to = _addresses(cast(EmailMessage, message), "To")
+        cc = _addresses(cast(EmailMessage, message), "Cc")
+        bcc = _addresses(cast(EmailMessage, message), "Bcc")
+        subject = " ".join(str(message.get("Subject") or "").split())[:MAX_SUBJECT]
+        message_id = str(message.get("Message-ID") or "").strip()[:MAX_MESSAGE_ID]
+    except _PARSE_ERRORS:
+        return HeaderInfo(None, (), (), (), "", "", "", (), None)
+    in_reply_to = _ids(message, "In-Reply-To", 1)
+    return HeaderInfo(
+        sender=senders[0] if senders else None,
+        to=to,
+        cc=cc,
+        bcc=bcc,
+        subject=subject,
+        message_id=message_id,
+        in_reply_to=in_reply_to[0] if in_reply_to else "",
+        references=_ids(message, "References", MAX_REFERENCES),
+        sent_at=_moment(message, tz),
+    )
 
 
 def _body(message: EmailMessage) -> tuple[str, Message | None]:
@@ -202,7 +287,7 @@ def _attachment(part: Message, number: int) -> EmailAttachment | None:
     return EmailAttachment(name=name, content_type=content_type, data=data)
 
 
-def parse_eml(data: bytes, *, tz: tzinfo) -> ParsedEmail:
+def parse_eml(data: bytes, *, tz: tzinfo, fallback_date: date | None = None) -> ParsedEmail:
     if not data:
         raise EmlRejected("El archivo está vacío.")
     if len(data) > MAX_EML_BYTES:
@@ -212,7 +297,7 @@ def parse_eml(data: bytes, *, tz: tzinfo) -> ParsedEmail:
         senders = _addresses(message, "From")
         if not senders:
             raise EmlRejected(NOT_AN_EMAIL)
-        sent_on = _sent_on(message, tz)
+        sent_on = _sent_on(message, tz, fallback_date)
         subject = " ".join(str(message.get("Subject") or "").split())[:MAX_SUBJECT]
         message_id = str(message.get("Message-ID") or "").strip()[:MAX_MESSAGE_ID]
         body, body_part = _body(message)
@@ -235,6 +320,9 @@ def parse_eml(data: bytes, *, tz: tzinfo) -> ParsedEmail:
             message_id=message_id,
             body=body,
             attachments=tuple(attachments),
+            in_reply_to=next(iter(_ids(message, "In-Reply-To", 1)), ""),
+            references=_ids(message, "References", MAX_REFERENCES),
+            bcc=_addresses(message, "Bcc"),
         )
     except EmlRejected:
         raise

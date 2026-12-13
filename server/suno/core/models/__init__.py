@@ -20,6 +20,7 @@ al del propio doc 08:
 - `labor`    — trabajadores, jornales, factor prestacional, asignaciones, planillas de tareo y
   nómina importada (costos, pieza 6d).
 - `correspondence` — directorio, tipos, comunicaciones y soportes (correspondencia, pieza C1).
+- `mail`     — cuentas de correo, cursores, correos leídos y reglas (correspondencia, pieza C2).
 
 Todos los modelos se reexportan aquí para que `from suno.core.models
 import Record` funcione igual que con un `models.py` plano.
@@ -160,6 +161,21 @@ from .labor import (
 )
 from .layer import ReferenceLayer
 from .location import MAX_LEVELS, LocationLevel, LocationNode
+from .mail import (
+    MailAccount,
+    MailAccountStatus,
+    MailFolderCursor,
+    MailFolderRole,
+    MailMessage,
+    MailMode,
+    MailOutcome,
+    MailProvider,
+    MailReason,
+    MailRule,
+    MailSecurity,
+    RuleAction,
+    RuleFolder,
+)
 from .maintenance import (
     OPEN_ORDER_STATUSES,
     MaintenancePlan,
@@ -224,6 +240,19 @@ from .transport import (
 __all__ = [
     "BLOB_MIME_CHOICES",
     "OCTET_STREAM",
+    "MailAccount",
+    "MailAccountStatus",
+    "MailFolderCursor",
+    "MailFolderRole",
+    "MailMessage",
+    "MailMode",
+    "MailOutcome",
+    "MailProvider",
+    "MailReason",
+    "MailRule",
+    "MailSecurity",
+    "RuleAction",
+    "RuleFolder",
     "Communication",
     "CommunicationFile",
     "CommunicationFormToken",

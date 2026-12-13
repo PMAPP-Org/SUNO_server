@@ -71,6 +71,7 @@ Caddy renueva solo a 30 días del vencimiento; si la alerta salta, la renovació
 1. **Rotar** el secreto (inventario en [`docs/seguridad/inventario-activos.md`](../seguridad/inventario-activos.md) §3) y `docker compose up -d`.
    - `DJANGO_SECRET_KEY` invalida las sesiones del Admin y la correlación de las IP de auditoría.
    - La llave JWT invalida todos los access tokens: los teléfonos se re-autentican con su refresh. **Comprometida, no se deja como `JWT_PREVIOUS_KEY`**: eso aceptaría durante 15 minutos los tokens que firme el atacante. Se cambia y punto.
+   - `SUNO_MAIL_SECRET_KEYS` (contraseñas de correo): pon una llave nueva **sola**, recrea `api` y `worker`, y pide a cada gestor que escriba de nuevo la contraseña de sus cuentas (o cámbiala en el proveedor de correo, que es lo correcto si la llave se filtró junto con la BD). Las cuentas quedan en error hasta entonces.
 2. Credenciales de R2 o GitHub: revócalas en el proveedor **antes** de crear las nuevas.
 3. Llave privada de backups: genera un par nuevo, cambia `BACKUP_AGE_RECIPIENT` y decide si re-cifrar o borrar los backups existentes.
 4. Revisa `AuditEvent` y los logs para acotar qué se hizo con el secreto.
@@ -89,6 +90,38 @@ Rotación periódica o preventiva, con la llave **no** comprometida (si lo está
 5. Guarda la llave nueva donde se guardan los secretos (`docs/seguridad/inventario-activos.md` §3) y destruye la copia anterior.
 
 Cada access token lleva en la cabecera `kid` la huella de la clave que lo firmó: en un incidente, decodifica la cabecera (no la firma) para saber con cuál se emitió.
+
+## Rotar las llaves del correo (planificado)
+
+Las contraseñas de las cuentas de correo (correspondencia C2) se cifran con `SUNO_MAIL_SECRET_KEYS`: lista separada por comas, **la primera cifra y todas descifran** ([ADR-0045](../adr/0045-ingesta-de-correo-por-imap.md)).
+
+1. Genera la llave nueva:
+   ```bash
+   docker compose exec api python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+2. En `infra/.env`: `SUNO_MAIL_SECRET_KEYS=<nueva>,<actual>` (o, con `SUNO_MAIL_SECRET_KEYS_FILE`, las dos líneas en el archivo, la nueva primero). `docker compose up -d api worker`.
+3. `docker compose exec api python manage.py rotate_mail_secrets`. Debe decir `Sin descifrar: 0`; si no, esas cuentas necesitan que el gestor escriba la contraseña.
+4. Quita la llave vieja de la lista y repite el `up -d`.
+5. Guarda la nueva con los demás secretos (`docs/seguridad/inventario-activos.md` §3). **Perder todas las llaves** obliga a escribir de nuevo todas las contraseñas.
+
+## Cuenta de correo en pausa
+
+La ingesta pausa una cuenta tras **tres** rechazos de la contraseña seguidos o **24 h** de fallas de red; el último error se ve en "Correspondencia → Cuentas de correo". La auditoría registra `mail_account.status_changed` con `automatic: true`.
+
+1. Lee el error. "Rechazó el usuario o la contraseña": la contraseña cambió o Google revocó la contraseña de aplicación (cambio de la contraseña de la cuenta, o el administrador de Workspace las bloqueó). "Dirección interna" o "no se encontró el servidor": revisa el nombre del servidor. "Red o tiempo de espera": comprueba la salida (abajo) y el estado del proveedor.
+2. Corrige en el formulario de la cuenta y usa **"Probar conexión"**.
+3. Escribir una contraseña nueva reactiva la cuenta; si solo era la red, **"Reanudar"**. Con **"Sincronizar ahora"** se lee en segundos.
+
+Nada se pierde mientras está en pausa: al reanudar, se lee desde el último UID leído.
+
+## Comprobar la salida IMAP
+
+```bash
+docker compose exec worker python -c "import socket; socket.create_connection(('imap.gmail.com', 993), 10).close(); print('993 ok')"
+docker compose exec worker python -c "import socket; socket.create_connection(('imap.hostinger.com', 993), 10).close(); print('993 ok')"
+```
+
+Si falla con *timeout* y el DNS resuelve, el proveedor del VPS bloquea la salida: pide abrir 993/TCP (y 143 si alguna cuenta usa STARTTLS).
 
 ## Teléfono de campo perdido o robado (S2)
 

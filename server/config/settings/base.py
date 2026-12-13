@@ -415,6 +415,30 @@ JOB_BOOTSTRAP_INTERVAL_SECONDS = int(os.environ.get("JOB_BOOTSTRAP_INTERVAL_SECO
 JOB_PURGE_TOMBSTONES_INTERVAL_SECONDS = 24 * 60 * 60
 JOB_ATTACHMENT_GC_INTERVAL_SECONDS = 6 * 60 * 60
 JOB_PURGE_SECURITY_LOGS_INTERVAL_SECONDS = 24 * 60 * 60
+# Correspondencia C2: cada cuánto se leen las cuentas de correo (spec 2).
+JOB_MAIL_SYNC_INTERVAL_SECONDS = int(os.environ.get("JOB_MAIL_SYNC_INTERVAL_SECONDS", "300"))
+
+# --- Ingesta de correo por IMAP (correspondencia C2, ADR-0045) -------------
+# Llaves Fernet (base64 url-safe de 32 bytes) separadas por comas: la primera cifra y todas
+# descifran, así se rota (docs/operacion/incidentes.md, "Rotar las llaves del correo"). Sin
+# llave no hay ingesta: la web muestra "Ingesta no configurada" y el periódico no hace nada.
+# `..._FILE` (un secreto montado como archivo) gana sobre la variable en línea, como JWT.
+SUNO_MAIL_SECRET_KEYS = os.environ.get("SUNO_MAIL_SECRET_KEYS", "")
+SUNO_MAIL_SECRET_KEYS_FILE = os.environ.get("SUNO_MAIL_SECRET_KEYS_FILE", "")
+# Servidores IMAP permitidos, separados por comas (`imap.gmail.com`, `*.hostinger.com`). Vacía:
+# cualquier servidor público. Nunca deja pasar una IP privada (spec 4.2).
+SUNO_MAIL_HOST_ALLOWLIST = os.environ.get("SUNO_MAIL_HOST_ALLOWLIST", "")
+# Límites de una corrida (spec 2, ⚑D8): mensajes por carpeta, espera por operación de red,
+# tiempo total por cuenta y duración del arriendo de la cuenta (mayor que el tiempo total).
+MAIL_SYNC_BATCH = 200
+MAIL_SOCKET_TIMEOUT_SECONDS = 30
+MAIL_TEST_TIMEOUT_SECONDS = 10
+MAIL_SYNC_BUDGET_SECONDS = 240
+MAIL_SYNC_LEASE_SECONDS = 900
+# Revisión de C2 (servidor hostil): plazo absoluto de la conexión de una corrida (un temporizador
+# cierra el socket al vencer; menor que el arriendo) y tope de bytes leídos por corrida.
+MAIL_SYNC_HARD_LIMIT_SECONDS = 300
+MAIL_SYNC_MAX_BYTES = 256 * 1024 * 1024
 
 # --- Retención de trazas de seguridad (docs/seguridad/retencion.md) --------
 # AuditEvent: un año, lo bastante para investigar un incidente y para la

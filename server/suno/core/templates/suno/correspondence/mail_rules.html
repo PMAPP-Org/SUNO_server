@@ -1,0 +1,38 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Reglas de clasificación{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Reglas de clasificación</h1><p>Se prueban en orden: gana la primera que coincide. Las condiciones de una regla se combinan con «y».</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="rules" %}</div>
+</section>
+<section class="pj-panel">
+  <p class="co-actions"><a class="button" href="{% url 'correspondence_org:rule_new' %}">Nueva regla</a></p>
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="pj-table co-table">
+      <caption class="sr-only">Reglas de clasificación</caption>
+      <thead><tr><th scope="col" class="num">Orden</th><th scope="col">Regla</th><th scope="col">Condiciones</th><th scope="col">Destino</th><th scope="col">Qué hace</th><th scope="col">Estado</th><th scope="col">Mover</th></tr></thead>
+      <tbody>
+      {% for rule in rows %}
+        <tr>
+          <td class="num">{{ forloop.counter }}</td>
+          <td class="pj-name"><a href="{% url 'correspondence_org:rule_edit' rule.pk %}">{{ rule.name }}</a></td>
+          <td class="pj-wrap">{{ rule.get_folder_display }}{% if rule.account %} · {{ rule.account.address }}{% endif %}{% if rule.party_email %} · {{ rule.party_email }}{% endif %}{% if rule.party_domain %} · @{{ rule.party_domain }}{% endif %}{% if rule.party_entity %} · {{ rule.party_entity.name }}{% endif %}{% if rule.subject_terms %} · asunto: {{ rule.subject_terms|join:", " }}{% endif %}</td>
+          <td class="pj-wrap">{{ rule.project.name }} · {{ rule.type.name }}</td>
+          <td>{{ rule.get_action_display }}</td>
+          <td>{% if rule.is_active %}Activa{% else %}<span class="pj-muted">Inactiva</span>{% endif %}</td>
+          <td>
+            <form method="post" action="{% url 'correspondence_org:rule_move' rule.pk %}" class="co-inline-form">
+              {% csrf_token %}
+              {% if not forloop.first %}<button class="text-link" type="submit" name="hacia" value="arriba" aria-label="Subir {{ rule.name }}">↑ Subir</button>{% endif %}
+              {% if not forloop.last %}<button class="text-link" type="submit" name="hacia" value="abajo" aria-label="Bajar {{ rule.name }}">↓ Bajar</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="pj-empty">No hay reglas: lo que no sea de un hilo va a «Por clasificar».</p>{% endif %}
+</section>
+{% endblock %}

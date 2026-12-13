@@ -41,3 +41,22 @@ class SeedDemoTests(TestCase):
             self.assertEqual(Communication.objects.filter(project=world.project).count(), 12)
             with self.assertRaises(CommandError):
                 call_command("seed_correspondence_demo", "--org-name", "SUNO Demo")
+
+    def test_with_mail(self) -> None:
+        """C2: con `--correo`, dos cuentas (una con error), dos reglas y cinco correos en la
+        bandeja (con almacén local: `with_mail_settings`)."""
+        from suno.core.models import MailAccount, MailMessage, MailRule
+
+        from .mail_factories import with_mail_settings
+
+        with_mail_settings(self)
+        corr_world("SUNO Demo")
+        call_command(
+            "seed_correspondence_demo", "--org-name", "SUNO Demo", "--correo", stdout=io.StringIO()
+        )
+        self.assertEqual(MailAccount.objects.count(), 2)
+        self.assertEqual(MailAccount.objects.filter(status="error").count(), 1)
+        self.assertEqual(MailRule.objects.count(), 2)
+        self.assertEqual(MailMessage.objects.count(), 5)
+        # Los que están por clasificar traen su `.eml` registrado: se pueden radicar.
+        self.assertEqual(MailMessage.objects.exclude(files=[]).count(), 4)

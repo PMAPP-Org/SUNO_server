@@ -62,6 +62,10 @@ __all__ = [
     "can_manage_correspondence_terms",
     "can_read_correspondence",
     "can_read_correspondence_directory",
+    "can_discard_mail",
+    "can_discard_unassigned_mail",
+    "can_manage_mail_ingest",
+    "can_read_unassigned_mail",
     "can_update_correspondence",
     "can_void_correspondence",
     "check_add_correspondence_contacts",
@@ -73,6 +77,10 @@ __all__ = [
     "check_manage_correspondence_terms",
     "check_read_correspondence",
     "check_read_correspondence_directory",
+    "check_discard_mail",
+    "check_discard_unassigned_mail",
+    "check_manage_mail_ingest",
+    "check_read_unassigned_mail",
     "check_update_correspondence",
     "check_void_correspondence",
     "can_manage_labor_registry",
@@ -852,6 +860,33 @@ def can_manage_correspondence_directory(ctx: RequestContext, org_id: UUID) -> bo
     ) and user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.DELETE)
 
 
+# Correspondencia C2 (spec 5): cuentas de correo, reglas y la bandeja "Por clasificar". Un correo
+# con obra propuesta lo ve quien lee la correspondencia de esa obra (`can_read_correspondence`) y
+# lo radica quien radica en la obra elegida (`can_create_correspondence`).
+
+
+def can_manage_mail_ingest(ctx: RequestContext, org_id: UUID) -> bool:
+    """Crear, editar, probar, pausar, reanudar y desactivar cuentas, cambiar su contraseña y
+    gestionar las reglas: el Gestor de toda la organización (igual que el directorio)."""
+    return can_manage_correspondence_directory(ctx, org_id)
+
+
+def can_read_unassigned_mail(ctx: RequestContext, org_id: UUID) -> bool:
+    """Ver un correo de la bandeja sin obra propuesta: `read` con alcance de toda la
+    organización."""
+    return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.READ)
+
+
+def can_discard_mail(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Descartar un correo que propone esa obra: el Gestor en la obra (`reverse`, como anular)."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.REVERSE)
+
+
+def can_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> bool:
+    """Descartar un correo sin obra propuesta: el Gestor de toda la organización."""
+    return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.REVERSE)
+
+
 def check_read_record(ctx: RequestContext, record: OrgScopedResource) -> None:
     if not can_read_record(ctx, record):
         raise _denial(ctx, record.org_id)
@@ -1149,4 +1184,24 @@ def check_add_correspondence_contacts(ctx: RequestContext, org_id: UUID) -> None
 
 def check_manage_correspondence_directory(ctx: RequestContext, org_id: UUID) -> None:
     if not can_manage_correspondence_directory(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_manage_mail_ingest(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_manage_mail_ingest(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_read_unassigned_mail(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_read_unassigned_mail(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_discard_mail(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_discard_mail(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_discard_unassigned_mail(ctx, org_id):
         raise _denial(ctx, org_id)

@@ -1,0 +1,17 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Por clasificar{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Por clasificar</h1><p>Correos que leyó la ingesta y no se radicaron solos. Radícalos en una obra o descártalos con un motivo.</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="inbox" %}</div>
+</section>
+<section class="pj-panel">
+  <form method="get" class="pj-filters" aria-label="Filtro de la bandeja">
+    <label>Obra <select name="obra"><option value="">Todas las que ves</option>{% for p in projects %}<option value="{{ p.pk }}" {% if project and p.pk == project.pk %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <button class="button" type="submit">Filtrar</button>
+  </form>
+</section>
+<section class="pj-panel">
+  {% include "suno/correspondence/_mail_inbox_table.html" %}
+</section>
+{% endblock %}

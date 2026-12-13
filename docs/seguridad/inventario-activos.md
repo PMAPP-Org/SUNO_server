@@ -40,6 +40,7 @@
 | Llave de subida Android (`.jks`) | Firmar las releases de la app | Gestor de secretos + environment `release` de GitHub | git (`.gitignore`), equipos personales | No rotable fácilmente: custodia estricta (R-19) |
 | Contraseña de Grafana | Panel de monitoreo | `.env` del servidor | git | Anual |
 | Token de GitHub de despliegue / `RELEASE_PLEASE_TOKEN` | Automatización | Environment `release` | Repositorio, código | Caducidad ≤ 1 año (token *fine-grained*) |
+| `SUNO_MAIL_SECRET_KEYS` (llaves Fernet) | Cifrar las contraseñas de las cuentas de correo (C2) | Archivo de secreto (`SUNO_MAIL_SECRET_KEYS_FILE`) o `.env` del servidor (600); copia en el gestor de secretos | git, logs, CI | Anual o ante sospecha (`rotate_mail_secrets`, `docs/operacion/incidentes.md`) |
 
 ## 4. Proveedores (A.5.19–A.5.23)
 

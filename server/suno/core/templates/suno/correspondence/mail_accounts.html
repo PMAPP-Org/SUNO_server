@@ -1,0 +1,39 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Cuentas de correo{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Cuentas de correo</h1><p>Las cuentas que SUNO lee para que la correspondencia entre sola. Solo lectura: SUNO no marca, mueve ni borra nada en el buzón.</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="accounts" %}</div>
+</section>
+<section class="pj-panel">
+  {% if not configured %}<p class="pj-message pj-message-error" role="alert">Ingesta no configurada: falta la llave del servidor (SUNO_MAIL_SECRET_KEYS). Pídela a quien opera SUNO.</p>
+  {% else %}<p class="co-actions"><a class="button" href="{% url 'correspondence_org:account_new' %}">Vincular una cuenta</a></p>{% endif %}
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="pj-table co-table">
+      <caption class="sr-only">Cuentas de correo</caption>
+      <thead><tr><th scope="col">Cuenta</th><th scope="col">Obra por defecto</th><th scope="col">Estado</th><th scope="col">Último error</th><th scope="col">Últimos 7 días</th><th scope="col">Acciones</th></tr></thead>
+      <tbody>
+      {% for account, counts in rows %}
+        <tr>
+          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small></td>
+          <td class="pj-wrap">{{ account.default_project.name|default:"—" }}</td>
+          <td>{% if account.status == "error" or account.status == "paused" %}<span class="pj-late">{{ account.get_status_display }}</span>{% else %}{{ account.get_status_display }}{% endif %}<br><small class="cl-note">Última lectura: {{ account.last_sync_at|date:"d/m/Y H:i"|default:"nunca" }}</small></td>
+          <td class="pj-wrap">{% if account.last_error %}<span class="pj-late">{{ account.last_error }}</span><br><small class="cl-note">{{ account.last_error_at|date:"d/m/Y H:i" }}</small>{% else %}—{% endif %}</td>
+          <td>{{ counts.filed }} radicado{{ counts.filed|pluralize }}<br><small class="cl-note">{{ counts.inbox }} en bandeja · {{ counts.discarded }} descartado{{ counts.discarded|pluralize }}</small></td>
+          <td class="pj-wrap">
+            <form method="post" action="{% url 'correspondence_org:account_action' account.pk %}" class="co-inline-form">
+              {% csrf_token %}
+              {% if account.status == "active" or account.status == "error" %}<button class="text-link" type="submit" name="accion" value="sincronizar">Sincronizar ahora</button> · <button class="text-link" type="submit" name="accion" value="pausar">Pausar</button>{% endif %}
+              {% if account.status == "paused" or account.status == "disabled" %}<button class="text-link" type="submit" name="accion" value="reanudar">Reanudar</button>{% endif %}
+              {% if account.status != "disabled" %} · <button class="text-link" type="submit" name="accion" value="desactivar">Desactivar</button>{% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="pj-empty">No hay cuentas vinculadas.</p>{% endif %}
+</section>
+{% endblock %}

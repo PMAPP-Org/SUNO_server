@@ -15,11 +15,14 @@ Los plazos se configuran con variables de entorno, con valor por defecto en `ser
 | Tareo aprobado o anulado (`timesheet`, `timesheet_line`) y sus costos | Trabajador: documento, días y costo | Mientras exista la organización: es soporte contable y laboral (la ley laboral exige conservar los registros de la relación laboral; el plazo exacto lo define el cliente) | — | Sin purga automática; no se borra desde la aplicación |
 | Trabajador sin tareo (`worker`, `worker_wage`, `project_worker`) | Documento, nombre, cargo, jornal | Mientras el cliente lo mantenga | — | Se borra desde su ficha solo si no tiene tareo y no aparece en ninguna nómina importada; si no, se retira |
 | Nómina importada (`payroll_import`, `payroll_import_line`) | Documento y total pagado | Mientras el cliente la mantenga | — | **Sin borrado en la aplicación** (ver issue `known-issue`); el archivo original no se guarda |
+| Correos leídos por la ingesta (`mail_message`: cabeceras, texto plano, motivo de descarte) y sus `.eml` y anexos (blobs) | Remitentes, destinatarios, contenido de los correos | Mientras exista la organización: son el respaldo de lo radicado y de lo descartado | — | **Sin purga automática** (ver issue `known-issue` de C2); el modo personal no descarga lo que no es de la obra |
+| Contraseña de una cuenta de correo (`mail_account.secret`, cifrada) | Credencial de un tercero | Mientras la cuenta esté vinculada | — | Se borra al **desactivar** la cuenta |
 
 **Por qué estos plazos**
 
 - **Traza de auditoría, 1 año**: cubre la investigación de un incidente descubierto tarde y la revisión anual del SGSI. No guarda la IP en claro.
 - **Registros de axes, 90 días**: son útiles para detectar fuerza bruta y relleno de credenciales recientes, y guardan IP y nombre de usuario en claro, también de intentos con usuarios que no existen. Pasado ese plazo su valor de seguridad es bajo y su coste en privacidad no.
+- **Correos de la ingesta, sin purga**: un correo radicado es el soporte de la comunicación (no se borra en C1) y uno descartado guarda por qué no se radicó. La cuenta en modo **personal** reduce lo que se guarda a hilos, directorio y reglas (minimización). El plazo de los descartados lo debe fijar el responsable del tratamiento; mientras tanto queda como limitación conocida.
 
 **Cómo se verifica**
 

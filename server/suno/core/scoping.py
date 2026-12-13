@@ -28,7 +28,9 @@ que nadie se entere.
 
 from __future__ import annotations
 
-from django.db import models
+from uuid import UUID
+
+from django.db import IntegrityError, models, transaction
 from django.db.models import QuerySet
 
 from suno.core.context import RequestContext
@@ -40,8 +42,12 @@ __all__ = [
     "get_app_user",
     "get_organization",
     "lock_organization",
+    "mail_ingest_user",
     "scoped_qs",
 ]
+
+#: Nombre que ve el usuario como autor de lo que radica la ingesta de correo (C2).
+MAIL_INGEST_NAME = "Ingesta de correo"
 
 
 class NotOrgScopedError(TypeError):
@@ -151,3 +157,31 @@ def get_app_user(ctx: RequestContext) -> AppUser:
     accesor se llame.
     """
     return AppUser._default_manager.get(pk=ctx.user_id)
+
+
+def mail_ingest_user(org_id: UUID) -> AppUser:
+    """El usuario de servicio "Ingesta de correo" de la organización (correspondencia C2,
+    ⚑D2), creado la primera vez. Es el autor de lo que radica la ingesta: los `registered_by`,
+    `created_by` y el actor de la auditoría son FK `PROTECT` a `AppUser` y el UUID nulo de
+    `system_context` no es una fila.
+
+    Cuarta excepción documentada de este módulo: se busca por un nombre de usuario que solo
+    construye esta función (`suno-ingesta-correo-<org>`), sin contexto (lo usa el worker). **No
+    puede entrar**: `is_active = False` (Django lo rechaza en `authenticate`), contraseña
+    inutilizable y **sin membresía**, así que tampoco tiene roles ni aparece en "Usuarios y
+    accesos"."""
+    username = f"suno-ingesta-correo-{org_id.hex}"
+    manager = AppUser._default_manager
+    # También por organización (revisión de C2): nunca el usuario de otra.
+    found = manager.filter(username=username, org_id=org_id).first()
+    if found is not None:
+        return found
+    user = AppUser(username=username, org_id=org_id, display_name=MAIL_INGEST_NAME, is_active=False)
+    user.set_unusable_password()
+    try:
+        with transaction.atomic():
+            user.save()
+    except IntegrityError:
+        # Otro proceso lo creó a la vez.
+        return manager.get(username=username, org_id=org_id)
+    return user

@@ -33,6 +33,7 @@ from suno.core.models import (
 from suno.core.policies import (
     can_add_correspondence_contacts,
     can_manage_correspondence_directory,
+    can_manage_mail_ingest,
     can_read_correspondence_directory,
 )
 from suno.core.scoping import scoped_qs
@@ -68,6 +69,7 @@ def _page(request: HttpRequest, ctx: RequestContext, template: str, **context: A
             "sidebar_active": "correspondence",
             "can_add": can_add_correspondence_contacts(ctx, ctx.org_id),
             "can_manage_directory": can_manage_correspondence_directory(ctx, ctx.org_id),
+            "can_manage_mail": can_manage_mail_ingest(ctx, ctx.org_id),
             **context,
         },
     )

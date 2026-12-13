@@ -1,0 +1,511 @@
+"""Cuentas de correo de la organización (correspondencia C2, spec 1.1, 4 y 6.1).
+
+- Todo lo gestiona el Gestor de toda la organización (`can_manage_mail_ingest`), con la
+  organización y luego la cuenta bloqueadas, y con auditoría. La contraseña entra por
+  `create_account` y `set_password`, se cifra al momento y **no sale nunca**: ni en la
+  auditoría (solo `credential_changed`), ni en las vistas, ni en el Admin.
+- Desactivar borra la contraseña guardada (⚑D12): una cuenta que no se usa no debe guardar una
+  credencial; para volver hay que escribirla otra vez.
+- "Probar conexión" no escribe nada: conecta, inicia sesión y lista las carpetas, con una espera
+  corta (⚑D20).
+- "Sincronizar ahora" encola un job de esa cuenta (`correspondence.sync_mail_account`); una
+  segunda petición mientras hay uno pendiente no encola otro (clave de idempotencia).
+"""
+
+from __future__ import annotations
+
+import time
+import unicodedata
+import uuid
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any
+from uuid import UUID
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import validate_email
+from django.db import transaction
+from django.http import Http404
+from django.utils import timezone
+
+from suno.core import audit
+from suno.core.audit import AuditAction
+from suno.core.context import RequestContext
+from suno.core.models import (
+    MailAccount,
+    MailAccountStatus,
+    MailMode,
+    MailProvider,
+    Project,
+)
+from suno.core.policies import can_manage_mail_ingest
+from suno.core.scoping import lock_organization, scoped_qs
+from suno.jobs import queue
+
+from .common import CorrespondenceRejected
+from .imap import Connector, ImapError, ImapSession
+from .mail_net import PORTS, MailTargetRejected, Resolver, clean_host, resolve_target
+from .mail_secrets import (
+    NOT_CONFIGURED,
+    MailSecretError,
+    Secret,
+    decrypt_secret,
+    encrypt_secret,
+    ingest_configured,
+)
+from .mail_sync import pick_sent_folder
+
+__all__ = [
+    "MAIL_SYNC_ACCOUNT",
+    "PROVIDERS",
+    "AccountData",
+    "ConnectionResult",
+    "ProviderPreset",
+    "account_data",
+    "account_errors",
+    "connection_changed",
+    "create_account",
+    "default_since",
+    "disable_account",
+    "pause_account",
+    "request_sync",
+    "resume_account",
+    "set_password",
+    "stored_password",
+    "probe_connection",
+    "update_account",
+]
+
+MAIL_SYNC_ACCOUNT = "correspondence.sync_mail_account"
+MAX_SINCE_DAYS = 365
+DEFAULT_SINCE_DAYS = 30
+MAX_PASSWORD = 512
+
+
+@dataclass(frozen=True)
+class ProviderPreset:
+    host: str
+    security: str
+    help: str
+
+
+PROVIDERS: dict[str, ProviderPreset] = {
+    "hostinger": ProviderPreset(
+        "imap.hostinger.com",
+        "ssl",
+        "Hostinger: usa la dirección completa como usuario y la contraseña del buzón.",
+    ),
+    "gmail": ProviderPreset(
+        "imap.gmail.com",
+        "ssl",
+        "Gmail: activa la verificación en 2 pasos y crea una contraseña de aplicación en "
+        "myaccount.google.com/apppasswords. La contraseña normal no sirve.",
+    ),
+    "workspace": ProviderPreset(
+        "imap.gmail.com",
+        "ssl",
+        "Google Workspace: igual que Gmail, con contraseña de aplicación. Si no aparece la "
+        "opción, el administrador de Workspace la bloqueó.",
+    ),
+    "other": ProviderPreset(
+        "",
+        "ssl",
+        "Otro servidor: pide a tu proveedor el servidor IMAP. Solo se aceptan TLS (993) o "
+        "STARTTLS (143).",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class AccountData:
+    address: str
+    provider: str
+    host: str
+    security: str
+    username: str
+    mode: str
+    since: date
+    default_project_id: UUID | None = None
+    sent_folder: str = ""
+
+
+@dataclass(frozen=True)
+class ConnectionResult:
+    ok: bool
+    folders: tuple[str, ...] = ()
+    sent_folder: str | None = None
+    error: str = ""
+
+
+def default_since(today: date) -> date:
+    return today - timedelta(days=DEFAULT_SINCE_DAYS)
+
+
+def account_errors(data: AccountData, today: date) -> list[str]:
+    errors: list[str] = []
+    try:
+        validate_email(data.address)
+    except ValidationError:
+        errors.append("Escribe un correo válido.")
+    if data.provider not in MailProvider.values:
+        errors.append("Elige el proveedor.")
+    if data.security not in PORTS:
+        errors.append("Elige TLS (993) o STARTTLS (143).")
+    try:
+        clean_host(data.host)
+    except MailTargetRejected as exc:
+        errors.append(str(exc))
+    if not data.username.strip() or len(data.username) > 254:
+        errors.append("Escribe el usuario (hasta 254 caracteres).")
+    if _has_control(data.username) or _has_control(data.host):
+        # Un CR, LF o NUL podría inyectar comandos IMAP (revisión de C2).
+        errors.append("El usuario y el servidor no pueden llevar caracteres de control.")
+    if data.mode not in MailMode.values:
+        errors.append("Elige el modo de la cuenta.")
+    if data.since > today:
+        errors.append("La fecha desde la que se lee no puede ser futura.")
+    if data.since < today - timedelta(days=MAX_SINCE_DAYS):
+        errors.append(f"Se lee como mucho desde hace {MAX_SINCE_DAYS} días.")
+    if len(data.sent_folder) > 300:
+        errors.append("El nombre de la carpeta de enviados pasa de 300 caracteres.")
+    return errors
+
+
+def _has_control(text: str) -> bool:
+    return any(unicodedata.category(char).startswith("C") for char in text)
+
+
+def _password_errors(password: str) -> list[str]:
+    if not password:
+        return ["Escribe la contraseña."]
+    if len(password) > MAX_PASSWORD:
+        return [f"La contraseña pasa de {MAX_PASSWORD} caracteres."]
+    return []
+
+
+def _metadata(account: MailAccount) -> dict[str, Any]:
+    """Sin usuario ni contraseña."""
+    return {
+        "address": account.address,
+        "provider": account.provider,
+        "host": account.host,
+        "mode": account.mode,
+        "default_project": str(account.default_project_id) if account.default_project_id else None,
+        "since": account.since.isoformat(),
+        "status": account.status,
+    }
+
+
+def _check(ctx: RequestContext) -> None:
+    if not can_manage_mail_ingest(ctx, ctx.org_id):
+        raise PermissionDenied
+
+
+def _fields(ctx: RequestContext, data: AccountData) -> dict[str, Any]:
+    project_id = data.default_project_id
+    if project_id is not None and not scoped_qs(ctx, Project).filter(pk=project_id).exists():
+        raise CorrespondenceRejected(["Elige una obra de la organización."])
+    return {
+        "address": data.address.strip().lower(),
+        "provider": data.provider,
+        "host": clean_host(data.host),
+        "port": PORTS[data.security],
+        "security": data.security,
+        "username": data.username.strip(),
+        "mode": data.mode,
+        "since": data.since,
+        "default_project_id": project_id,
+        "sent_folder": data.sent_folder.strip(),
+    }
+
+
+def _validate(ctx: RequestContext, data: AccountData, exclude: UUID | None = None) -> None:
+    errors = account_errors(data, timezone.localdate())
+    if errors:
+        raise CorrespondenceRejected(errors)
+    taken = scoped_qs(ctx, MailAccount).filter(address=data.address.strip().lower())
+    if exclude is not None:
+        taken = taken.exclude(pk=exclude)
+    if taken.exists():
+        raise CorrespondenceRejected(["Esa cuenta ya está vinculada."])
+
+
+def create_account(ctx: RequestContext, data: AccountData, password: str) -> MailAccount:
+    _check(ctx)
+    if not ingest_configured():
+        raise CorrespondenceRejected([NOT_CONFIGURED])
+    errors = _password_errors(password)
+    if errors:
+        raise CorrespondenceRejected(errors)
+    with transaction.atomic():
+        lock_organization(ctx)
+        _validate(ctx, data)
+        pk = uuid.uuid4()
+        account = scoped_qs(ctx, MailAccount).create(
+            id=pk,
+            org_id=ctx.org_id,
+            secret=encrypt_secret(pk, password),
+            created_by_id=ctx.user_id,
+            **_fields(ctx, data),
+        )
+        audit.record(
+            ctx,
+            action=AuditAction.MAIL_ACCOUNT_CREATED,
+            target=f"mail_account:{account.pk}",
+            metadata=_metadata(account),
+        )
+    return account
+
+
+def _locked(ctx: RequestContext, account_id: UUID) -> MailAccount:
+    found = scoped_qs(ctx, MailAccount).select_for_update().filter(pk=account_id).first()
+    if found is None:
+        raise Http404
+    return found
+
+
+UPDATABLE = (
+    "address", "provider", "host", "port", "security", "username", "mode", "since",
+    "default_project_id", "sent_folder",
+)  # fmt: skip
+CONNECTION = ("host", "port", "security", "username")
+#: Revisión de C2: la contraseña guardada solo vale para el servidor y el usuario con los que
+#: se guardó. Si no, un Gestor podría apuntar la cuenta a un servidor suyo y recibirla.
+PASSWORD_FOR_NEW_CONNECTION = (  # nosec B105: es un mensaje para el usuario
+    "Escribe la contraseña: cambiaste el servidor, la seguridad o el usuario, y la guardada "  # nosec B105
+    "solo sirve para los de antes."
+)
+
+
+def connection_changed(account: MailAccount, data: AccountData) -> bool:
+    """¿El servidor, el puerto, la seguridad o el usuario de `data` difieren de los guardados?"""
+    try:
+        host = clean_host(data.host)
+    except MailTargetRejected:
+        return True
+    wanted = (host, PORTS.get(data.security), data.security, data.username.strip())
+    return wanted != tuple(getattr(account, name) for name in CONNECTION)
+
+
+def update_account(  # nosec B107: vacía = sin contraseña nueva
+    ctx: RequestContext, account_id: UUID, data: AccountData, password: str = ""
+) -> MailAccount:
+    """Cambiar servidor, seguridad o usuario exige una contraseña nueva (revisión de C2) y limpia
+    el error. Los datos y la contraseña cambian en la misma transacción."""
+    _check(ctx)
+    if password:
+        if not ingest_configured():
+            raise CorrespondenceRejected([NOT_CONFIGURED])
+        errors = _password_errors(password)
+        if errors:
+            raise CorrespondenceRejected(errors)
+    with transaction.atomic():
+        lock_organization(ctx)
+        account = _locked(ctx, account_id)
+        _validate(ctx, data, exclude=account.pk)
+        values = _fields(ctx, data)
+        changed = [name for name in UPDATABLE if getattr(account, name) != values[name]]
+        if any(name in changed for name in CONNECTION) and not password:
+            raise CorrespondenceRejected([PASSWORD_FOR_NEW_CONNECTION])
+        for name, value in values.items():
+            setattr(account, name, value)
+        if any(name in changed for name in CONNECTION):
+            _clear_errors(account)
+        account.updated_by_id = ctx.user_id
+        account.save()
+        audit.record(
+            ctx,
+            action=AuditAction.MAIL_ACCOUNT_UPDATED,
+            target=f"mail_account:{account.pk}",
+            metadata={**_metadata(account), "changed": changed},
+        )
+        if password:
+            _apply_password(ctx, account, password)
+    return account
+
+
+def _clear_errors(account: MailAccount) -> None:
+    account.last_error = ""
+    account.last_error_at = None
+    account.error_since = None
+    account.failure_count = 0
+    account.auth_failure_count = 0
+    account.next_sync_at = None
+    if account.status == MailAccountStatus.ERROR:
+        account.status = str(MailAccountStatus.ACTIVE)
+
+
+def set_password(ctx: RequestContext, account_id: UUID, password: str) -> MailAccount:
+    """Cambia la contraseña. Una cuenta en error o en pausa vuelve a `active` (la nueva
+    contraseña es la corrección que se esperaba); una desactivada sigue desactivada."""
+    _check(ctx)
+    if not ingest_configured():
+        raise CorrespondenceRejected([NOT_CONFIGURED])
+    errors = _password_errors(password)
+    if errors:
+        raise CorrespondenceRejected(errors)
+    with transaction.atomic():
+        account = _locked(ctx, account_id)
+        _apply_password(ctx, account, password)
+    return account
+
+
+def _apply_password(ctx: RequestContext, account: MailAccount, password: str) -> None:
+    """Con la cuenta ya bloqueada, dentro de la transacción de quien llama."""
+    before = account.status
+    account.secret = encrypt_secret(account.pk, password)
+    _clear_errors(account)
+    if account.status == MailAccountStatus.PAUSED:
+        account.status = str(MailAccountStatus.ACTIVE)
+    account.updated_by_id = ctx.user_id
+    account.save()
+    audit.record(
+        ctx,
+        action=AuditAction.MAIL_ACCOUNT_CREDENTIAL_CHANGED,
+        target=f"mail_account:{account.pk}",
+        metadata={"address": account.address, "before": before, "after": account.status},
+    )
+
+
+def _transition(
+    ctx: RequestContext, account_id: UUID, allowed: tuple[str, ...], after: str, error: str
+) -> MailAccount:
+    _check(ctx)
+    with transaction.atomic():
+        account = _locked(ctx, account_id)
+        before = account.status
+        if before not in allowed:
+            raise CorrespondenceRejected([error])
+        if after == MailAccountStatus.ACTIVE and not bytes(account.secret):
+            raise CorrespondenceRejected(["Escribe la contraseña antes de reanudar la cuenta."])
+        account.status = after
+        if after == MailAccountStatus.ACTIVE:
+            _clear_errors(account)
+        if after == MailAccountStatus.DISABLED:
+            account.secret = b""
+        account.updated_by_id = ctx.user_id
+        account.save()
+        audit.record(
+            ctx,
+            action=AuditAction.MAIL_ACCOUNT_STATUS_CHANGED,
+            target=f"mail_account:{account.pk}",
+            metadata={"address": account.address, "before": before, "after": after},
+        )
+    return account
+
+
+def pause_account(ctx: RequestContext, account_id: UUID) -> MailAccount:
+    return _transition(
+        ctx, account_id, ("active", "error"), "paused", "Solo se pausa una cuenta activa."
+    )
+
+
+def resume_account(ctx: RequestContext, account_id: UUID) -> MailAccount:
+    return _transition(
+        ctx,
+        account_id,
+        ("paused", "disabled"),
+        "active",
+        "Solo se reanuda una cuenta en pausa o desactivada.",
+    )
+
+
+def disable_account(ctx: RequestContext, account_id: UUID) -> MailAccount:
+    return _transition(
+        ctx,
+        account_id,
+        ("active", "error", "paused"),
+        "disabled",
+        "La cuenta ya está desactivada.",
+    )
+
+
+def request_sync(ctx: RequestContext, account_id: UUID) -> bool:
+    """Encola la lectura de la cuenta. `False` si ya había una pendiente."""
+    _check(ctx)
+    if not ingest_configured():
+        raise CorrespondenceRejected([NOT_CONFIGURED])
+    with transaction.atomic():
+        account = _locked(ctx, account_id)
+        if account.status not in (MailAccountStatus.ACTIVE, MailAccountStatus.ERROR):
+            raise CorrespondenceRejected(["Reanuda la cuenta antes de sincronizarla."])
+        job_id = queue.enqueue(
+            org_id=ctx.org_id,
+            job_type=MAIL_SYNC_ACCOUNT,
+            payload={"account": str(account.pk)},
+            idempotency_key=f"mail-sync:{account.pk}",
+            max_attempts=1,
+        )
+        audit.record(
+            ctx,
+            action=AuditAction.MAIL_ACCOUNT_SYNC_REQUESTED,
+            target=f"mail_account:{account.pk}",
+            metadata={"address": account.address, "queued": job_id is not None},
+        )
+    return job_id is not None
+
+
+def probe_connection(
+    ctx: RequestContext,
+    data: AccountData,
+    password: str,
+    *,
+    connector: Connector | None = None,
+    resolver: Resolver | None = None,
+) -> ConnectionResult:
+    """Conecta, inicia sesión y lista las carpetas. No guarda nada."""
+    _check(ctx)
+    errors = account_errors(data, timezone.localdate()) + _password_errors(password)
+    if errors:
+        return ConnectionResult(ok=False, error=" ".join(errors))
+    try:
+        target = resolve_target(data.host, PORTS[data.security], data.security, resolver=resolver)
+        session = ImapSession.open(
+            target,
+            data.username.strip(),
+            password,
+            timeout=float(settings.MAIL_TEST_TIMEOUT_SECONDS),
+            connector=connector,
+            deadline=time.monotonic() + 3 * float(settings.MAIL_TEST_TIMEOUT_SECONDS),
+        )
+    except (MailTargetRejected, ImapError) as exc:
+        return ConnectionResult(ok=False, error=str(exc))
+    try:
+        folders = session.folders()
+    except ImapError as exc:
+        return ConnectionResult(ok=False, error=exc.message)
+    finally:
+        session.close()
+    return ConnectionResult(
+        ok=True,
+        folders=tuple(sorted(folder.name for folder in folders)),
+        sent_folder=pick_sent_folder(folders, data.sent_folder.strip()),
+    )
+
+
+def stored_password(ctx: RequestContext, account: MailAccount, data: AccountData) -> Secret:
+    """Para "Probar conexión" de una cuenta guardada. Solo lo usa el servidor, y solo con el
+    servidor, la seguridad y el usuario guardados (revisión de C2): con otros, la contraseña
+    guardada iría a un servidor que eligió quien prueba."""
+    _check(ctx)
+    if connection_changed(account, data):
+        raise CorrespondenceRejected([PASSWORD_FOR_NEW_CONNECTION])
+    try:
+        return decrypt_secret(account.pk, account.secret)
+    except MailSecretError as exc:
+        raise CorrespondenceRejected([str(exc)]) from exc
+
+
+def account_data(account: MailAccount) -> AccountData:
+    return AccountData(
+        address=account.address,
+        provider=account.provider,
+        host=account.host,
+        security=account.security,
+        username=account.username,
+        mode=account.mode,
+        since=account.since,
+        default_project_id=account.default_project_id,
+        sent_folder=account.sent_folder,
+    )

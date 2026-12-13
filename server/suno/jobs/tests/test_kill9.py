@@ -298,7 +298,7 @@ class KillNineRecoveryTests(TransactionTestCase):
         self.assertNotIn(RECOVERABLE, registered_types())
         self.assertEqual(
             registered_types(),
-            {definition.type for definition in periodic.PERIODIC_JOBS},
+            {definition.type for definition in periodic.PERIODIC_JOBS} | set(periodic.ONE_OFF_JOBS),
         )
 
 
