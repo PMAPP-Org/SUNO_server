@@ -405,7 +405,8 @@ class ImapSession:
             extra["max_bytes"] = max_bytes
         connect = default_connector if connector is None else connector
         conn = connect(target, timeout, **extra)
-        session = cls(conn)
+        # `ImapSession(...)` y no `cls(...)`: con el decorador `_guarded`, CodeQL no ve la clase.
+        session = ImapSession(conn)
         try:
             session._login(username, password)
         except BaseException:
