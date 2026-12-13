@@ -9,7 +9,11 @@
 # Placeholders CAMBIAR_EN_PRODUCCION_* de la plantilla de entorno.
 5d691fdb98bfb60e99413f5949e506b70609b1e3:infra/.env.example:generic-api-key:46
 5d691fdb98bfb60e99413f5949e506b70609b1e3:infra/.env.example:generic-api-key:56
+# OJO: con squash-merge, la huella de un PR cita un commit de su rama que master no
+# tiene; tras integrar hay que agregar la huella del commit del squash (#188).
+#
 # Correspondencia C2: contraseña de prueba de las cuentas IMAP (fixture del test y
 # su copia en el plan). No es una credencial real; la línea actual lleva `gitleaks:allow`.
 abc37898e7a69b7f87dc7996fcec1d8e287c74be:server/suno/correspondence/tests/test_mail_accounts.py:generic-api-key:43
 73a042abb2f947b3d5f1bcb6d85ade9f4bf9debb:plans/2026-12-12-correspondencia-c2-imap-plan.md:generic-api-key:6249
+6b2e9219260742060639d3ba4ff6edd2d6752239:plans/2026-12-12-correspondencia-c2-imap-plan.md:generic-api-key:6249
