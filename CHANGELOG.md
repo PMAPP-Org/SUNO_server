@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.25.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.24.0...v0.25.0) (2026-12-13)
+
+
+### Agregado
+
+* **correspondencia:** pieza C2 — ingesta automática de correo por IMAP ([#186](https://github.com/PMAPP-Org/SUNO_server/issues/186)) ([6b2e921](https://github.com/PMAPP-Org/SUNO_server/commit/6b2e9219260742060639d3ba4ff6edd2d6752239))
+
+
+### Corregido
+
+* **ci:** huella de gitleaks del falso positivo de C2 con el commit del squash ([#189](https://github.com/PMAPP-Org/SUNO_server/issues/189)) ([d82cf94](https://github.com/PMAPP-Org/SUNO_server/commit/d82cf94685274889a8cb535cfc9fe3db1f77422a))
+
 ## [0.24.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.23.0...v0.24.0) (2026-12-12)
 
 
