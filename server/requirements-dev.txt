@@ -11,12 +11,12 @@ pytest==9.2.0
 # SAST, auditoría de dependencias contra advisories y SBOM CycloneDX.
 bandit==1.9.4
 pip-audit==2.10.1
-cyclonedx-bom==9.0.0
+cyclonedx-bom==9.0.2
 
 # Gate de calidad: cobertura de ramas con suelo en pyproject.toml.
 pytest-cov==7.1.0
 # Independent parsing of generated PDF reports in tests.
-pypdf==7.2.0
+pypdf==7.3.0
 # SAST de los workflows de GitHub Actions (OWASP A03/A08: inyección en
 # expresiones, permisos excesivos, actions sin fijar).
 zizmor==1.33.1
