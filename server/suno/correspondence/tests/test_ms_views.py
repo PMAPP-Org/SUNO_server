@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from suno.core.access import SectionRole
 from suno.core.models import MailAccount, MailOAuthFlow
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -23,7 +24,7 @@ from suno.correspondence.ms_config import ADMIN_PATH, CALLBACK_PATH
 from suno.correspondence.ms_identity import APP_UNAVAILABLE
 from suno.correspondence.ms_views import TEXTS
 
-from .factories import TODAY, corr_world
+from .factories import TODAY, corr_world, grant_correspondence
 from .ms_factories import make_microsoft, with_microsoft_settings
 from .ms_fake import FakeMicrosoft
 from .test_ms_config import APP_KEY
@@ -149,6 +150,22 @@ class MicrosoftPagesTests(TestCase):
         url = f"{ROOT}microsoft/resultado/{MailOAuthFlow.objects.get().pk}/"
         self.client.force_login(corr_world("Ajena").admin)
         self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_who_lost_the_role_still_sees_why(self) -> None:
+        # Revisión de C3: la página «Ya no puedes conectar cuentas» es justo para quien perdió el
+        # rol de gestor; antes le daba 403.
+        grant_correspondence(self.c, self.c.contributor, SectionRole.MANAGER)
+        self.client.force_login(self.c.contributor)
+        sent = self.start()
+        grant_correspondence(self.c, self.c.contributor, SectionRole.CONTRIBUTOR)
+        response = self.back(sent)
+        page = self.client.get(response["Location"])
+        self.assertContains(page, "Ya no puedes conectar cuentas")
+        self.assertNotContains(page, "/conectar/")
+        self.assertNotContains(page, "/cuentas/")
+        self.assertEqual(MailAccount.objects.get(pk=self.account.pk).status, "pending")
+        self.client.force_login(self.c.admin)
+        self.assertEqual(self.client.get(response["Location"]).status_code, 404)
 
     def test_the_administrator_page_is_public_and_changes_nothing(self) -> None:
         for query, text in (

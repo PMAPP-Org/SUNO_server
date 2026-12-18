@@ -2,7 +2,7 @@
 {% block title %}{{ text.title }}{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><p class="editorial-label"><a href="{% url 'correspondence_org:accounts' %}">Cuentas de correo</a></p><h1>{{ text.title }}</h1>{% if flow %}<p>{{ flow.account.address }}</p>{% endif %}</div>
+  <div><p class="editorial-label">{% if can_manage_mail %}<a href="{% url 'correspondence_org:accounts' %}">Cuentas de correo</a>{% else %}<a href="{% url 'correspondence_org:directory' %}">Correspondencia</a>{% endif %}</p><h1>{{ text.title }}</h1>{% if flow %}<p>{{ flow.account.address }}</p>{% endif %}</div>
 </section>
 <section class="pj-panel">
   <p class="{% if ok %}cl-warn{% else %}pj-message pj-message-error{% endif %}" role="{% if ok %}status{% else %}alert{% endif %}">{{ text.body }}</p>
@@ -12,7 +12,9 @@
   </label></div></div>
   <p class="cl-note">El enlace abre una página de Microsoft que muestra los permisos: leer el correo, sin escribir ni enviar. Aprobarlo no conecta ninguna cuenta.</p>
   {% endif %}
-  {% if flow and not ok %}
+  {% if not can_manage_mail %}
+  <p class="co-actions"><a class="button" href="{% url 'correspondence_org:directory' %}">Volver a correspondencia</a></p>
+  {% elif flow and not ok %}
   <form method="post" action="{% url 'correspondence_org:account_connect' flow.account.pk %}">
     {% csrf_token %}
     <p class="co-actions"><button class="button" type="submit">Conectar con Microsoft otra vez</button> <a class="button secondary" href="{% url 'correspondence_org:account_edit' flow.account.pk %}">Revisar la cuenta</a></p>

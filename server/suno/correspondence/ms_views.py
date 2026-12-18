@@ -141,13 +141,16 @@ def callback(request: HttpRequest) -> HttpResponse:
 @login_required(login_url="platform_login")
 @require_GET
 def expired(request: HttpRequest) -> HttpResponse:
-    return _result(request, EXPIRED, ok=False)
+    return _result(request, _manager(request), EXPIRED, ok=False)
 
 
 @login_required(login_url="platform_login")
 @require_GET
 def result(request: HttpRequest, flow_id: UUID) -> HttpResponse:
-    ctx = _manager(request)
+    # Sin exigir el rol de gestor (revisión de C3): «Ya no puedes conectar cuentas» es para quien
+    # lo perdió mientras conectaba. Cada uno ve solo sus conexiones; los botones de gestor no
+    # salen si no lo es.
+    ctx = _ctx(request)
     flow = (
         scoped_qs(ctx, MailOAuthFlow)
         .select_related("account")
@@ -159,13 +162,14 @@ def result(request: HttpRequest, flow_id: UUID) -> HttpResponse:
         raise Http404
     text = TEXTS[flow.result]
     return _result(
-        request, text, ok=flow.result == MailOAuthResult.CONNECTED, flow=flow,
+        request, ctx, text, ok=flow.result == MailOAuthResult.CONNECTED, flow=flow,
         admin_url=admin_link(flow.account) if text.admin else "",
     )  # fmt: skip
 
 
-def _result(request: HttpRequest, text: _Text, **context: object) -> HttpResponse:
-    ctx = _manager(request)
+def _result(
+    request: HttpRequest, ctx: RequestContext, text: _Text, **context: object
+) -> HttpResponse:
     return _private(_page(request, ctx, "suno/correspondence/ms_result.html", text=text, **context))
 
 
