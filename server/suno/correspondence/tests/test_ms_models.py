@@ -16,6 +16,7 @@ from suno.core.tests.dbsupport import (
     setup_test_database,
     teardown_test_database,
 )
+from suno.correspondence.mail_net import MailTargetRejected, resolve_target
 
 from .mail_factories import inbox_message, mail_world, make_account, with_mail_settings
 
@@ -113,3 +114,17 @@ class MicrosoftConstraintTests(TestCase):
                         **{**values, "state_hash": "c" * 64, **c}
                     )
                 )
+
+
+class OldVersionTests(unittest.TestCase):
+    """Revisión de C3: si se vuelve a una versión anterior a la 0037 sin revertirla, el C2 de
+    antes ve las cuentas de Microsoft como IMAP sin servidor. No debe conectarse a ninguna parte:
+    `resolve_target` (el mismo de C2) rechaza el servidor vacío antes de resolver nada."""
+
+    def test_an_empty_host_is_rejected_before_any_lookup(self) -> None:
+        def resolver(*_args: Any, **_kwargs: Any) -> Any:
+            raise AssertionError("no debía resolver")
+
+        for port, security in ((993, "ssl"), (None, ""), (143, "starttls")):
+            with self.subTest(port=port), self.assertRaises(MailTargetRejected):
+                resolve_target("", port, security, resolver=resolver)  # type: ignore[arg-type]
