@@ -155,6 +155,34 @@ class HappyPathTests(ConnectTestCase):
         self.assertEqual(self.reload().status, "active")
 
 
+class DisableTests(ConnectTestCase):
+    """Revisión de C3: desactivar gana a una conexión en curso."""
+
+    def test_disabling_spends_the_flows_in_progress(self) -> None:
+        sent = self.start()
+        disable_account(self.ctx, self.account.pk)
+        flow = MailOAuthFlow.objects.get()
+        self.assertIsNotNone(flow.used_at)
+        self.assertEqual(bytes(flow.code_verifier), b"")
+        self.assertIsNone(self.finish(sent))
+        self.assertEqual(self.ms.requests, [])
+        account = self.reload()
+        self.assertEqual((account.status, bytes(account.secret)), ("disabled", b""))
+
+    def test_a_disable_while_microsoft_answers_is_not_undone(self) -> None:
+        sent = self.start()
+        real = self.ms.transport
+
+        def transport(method: str, url: str, **kwargs: Any) -> Any:
+            MailAccount.objects.filter(pk=self.account.pk).update(status="disabled")
+            return real(method, url, **kwargs)
+
+        with mock.patch.object(self.ms, "transport", transport):
+            self.assertEqual(self.finish(sent), "changed")
+        account = self.reload()
+        self.assertEqual((account.status, bytes(account.secret)), ("disabled", b""))
+
+
 class StateTests(ConnectTestCase):
     def test_missing_unknown_expired_and_reused(self) -> None:
         self.assertIsNone(self.finish({"state": ""}))

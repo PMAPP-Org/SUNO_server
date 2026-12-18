@@ -321,7 +321,13 @@ def _save(ctx: RequestContext, seen: MailAccount, person: _Person, refresh: Secr
         same = (account.provider, account.address, account.is_shared) == (
             seen.provider, seen.address, seen.is_shared,
         )  # fmt: skip
-        if not same:
+        # Revisión de C3: la desactivaron mientras Microsoft contestaba. Desactivar gana: una
+        # cuenta que ya estaba desactivada sí se puede volver a conectar.
+        disabled_meanwhile = (
+            account.status == MailAccountStatus.DISABLED
+            and seen.status != MailAccountStatus.DISABLED
+        )
+        if not same or disabled_meanwhile:
             raise _Stopped(MailOAuthResult.CHANGED)
         before = account.status
         identity = (person.claims.tenant_id, person.claims.user_id)

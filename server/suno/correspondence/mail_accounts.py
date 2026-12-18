@@ -40,6 +40,7 @@ from suno.core.models import (
     MailAccountStatus,
     MailFolderCursor,
     MailMode,
+    MailOAuthFlow,
     MailProvider,
     Project,
 )
@@ -478,6 +479,11 @@ def _transition(
             _clear_errors(account)
         if after == MailAccountStatus.DISABLED:
             account.secret = b""
+            # Revisión de C3: una conexión con Microsoft que estaba en curso ya no puede
+            # reactivarla al volver. Se gasta como si se hubiera usado.
+            scoped_qs(ctx, MailOAuthFlow).filter(account=account, used_at__isnull=True).update(
+                used_at=timezone.now(), code_verifier=b""
+            )
         account.updated_by_id = ctx.user_id
         account.save()
         audit.record(
