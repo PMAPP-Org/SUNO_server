@@ -10,6 +10,9 @@
   hay plazo…) va a la bandeja con el motivo: no se pierde.
 - Un `Message-ID` ya visto en la organización (`MailMessage` o `Communication`) se salta. La
   unicidad de la BD cierra la carrera entre dos cuentas (⚑D5).
+- Un correo se identifica por `uidvalidity` y `uid` (IMAP) o por `external_id` (Microsoft, C3).
+  Con `external_id` el cursor también se bloquea, pero no avanza aquí: el lector de Microsoft
+  guarda el avance por página (`graph_reader`).
 """
 
 from __future__ import annotations
@@ -75,6 +78,7 @@ __all__ = [
     "classify_headers",
     "ingest_message",
     "load_rules",
+    "locked_cursor",
     "record_too_large",
     "rule_spec",
 ]
@@ -157,8 +161,23 @@ def load_rules(ctx: RequestContext, account: MailAccount) -> tuple[RuleSpec, ...
     )
 
 
+def _conversation_ids(ctx: RequestContext, account: MailAccount, conversation_id: str) -> set[Any]:
+    """Las comunicaciones a las que quedó ligado otro correo de esa conversación de la cuenta."""
+    if not conversation_id:
+        return set()
+    return set(
+        scoped_qs(ctx, MailMessage)
+        .filter(account=account, conversation_id=conversation_id, communication__isnull=False)
+        .values_list("communication_id", flat=True)
+    )
+
+
 def build_index(
-    ctx: RequestContext, headers: HeaderInfo, folder: str, rules: Sequence[RuleSpec]
+    ctx: RequestContext,
+    headers: HeaderInfo,
+    folder: str,
+    rules: Sequence[RuleSpec],
+    conversation_ids: Iterable[Any] = (),
 ) -> Index:
     """El índice de un correo: partes del directorio, hilos y radicados que cita."""
     emails = [a.email for a in (headers.sender, *headers.to, *headers.cc, *headers.bcc) if a]
@@ -172,14 +191,18 @@ def build_index(
     }
     numbers = list(filing_candidates(headers.subject))
     ids = list(headers.thread_ids)
+    same_conversation = set(conversation_ids)
+    conversation: list[ThreadRef] = []
     threads: dict[str, list[ThreadRef]] = {}
     by_number: dict[str, list[ThreadRef]] = {}
     reserved: dict[str, list[ReservedRef]] = {}
-    if ids or numbers:
+    if ids or numbers or same_conversation:
         rows = list(
             scoped_qs(ctx, Communication)
             .filter(voided_at__isnull=True)
-            .filter(Q(message_id__in=ids) | Q(filing_number__in=numbers))
+            .filter(
+                Q(message_id__in=ids) | Q(filing_number__in=numbers) | Q(pk__in=same_conversation)
+            )
             .order_by("-registered_at", "-sequence")
         )
         primaries = dict(
@@ -204,6 +227,8 @@ def build_index(
                 if row.direction == INBOUND
                 else primaries.get(row.pk),
             )
+            if row.pk in same_conversation:
+                conversation.append(ref)
             if row.message_id in ids:
                 threads.setdefault(row.message_id, []).append(ref)
             if row.filing_number in numbers:
@@ -212,7 +237,10 @@ def build_index(
                     reserved.setdefault(row.filing_number, []).append(
                         ReservedRef(row.pk, row.project_id, row.filing_number)
                     )
-    return Index(rules=rules, parties=known, threads=threads, numbers=by_number, reserved=reserved)
+    return Index(
+        rules=rules, parties=known, threads=threads, numbers=by_number, reserved=reserved,
+        conversation=conversation,
+    )  # fmt: skip
 
 
 def classify_headers(
@@ -221,6 +249,7 @@ def classify_headers(
     folder: str,
     headers: HeaderInfo,
     rules: Sequence[RuleSpec],
+    conversation_id: str = "",
 ) -> tuple[Decision, Index]:
     context = MailContext(
         account_id=account.pk,
@@ -228,7 +257,8 @@ def classify_headers(
         folder=folder,
         default_project_id=account.default_project_id,
     )
-    index = build_index(ctx, headers, folder, rules)
+    same = _conversation_ids(ctx, account, "" if headers.thread_ids else conversation_id)
+    index = build_index(ctx, headers, folder, rules, same)
     return classify(headers, context, index), index
 
 
@@ -382,17 +412,37 @@ class _Duplicate(Exception):
     """La BD encontró otro `MailMessage` con la misma huella o `Message-ID` (carrera)."""
 
 
-def _locked_cursor(
-    ctx: RequestContext, cursor_id: Any, uidvalidity: int, uid: int
+def locked_cursor(
+    ctx: RequestContext,
+    cursor_id: Any,
+    uidvalidity: int | None,
+    uid: int | None,
+    external_id: str = "",
 ) -> MailFolderCursor | None:
+    """El cursor bloqueado, o `None` si ese correo ya se guardó o la carpeta dejó de leerse."""
     cursor = scoped_qs(ctx, MailFolderCursor).select_for_update().filter(pk=cursor_id).first()
-    if cursor is None or cursor.uidvalidity != uidvalidity or cursor.last_uid >= uid:
+    if cursor is None:
+        return None
+    if uid is None:
+        known = scoped_qs(ctx, MailMessage).filter(
+            account_id=cursor.account_id, external_id=external_id
+        )
+        return None if known.exists() else cursor
+    if cursor.uidvalidity != uidvalidity or cursor.last_uid >= uid:
         return None
     return cursor
 
 
-def advance(ctx: RequestContext, cursor_id: Any, uidvalidity: int, uid: int) -> None:
+def _move(cursor: MailFolderCursor, uid: int | None) -> None:
+    if uid is not None:
+        cursor.last_uid = uid
+        cursor.save(update_fields=["last_uid"])
+
+
+def advance(ctx: RequestContext, cursor_id: Any, uidvalidity: int | None, uid: int | None) -> None:
     """Avanza el cursor sin más (correo ignorado, repetido o que desapareció)."""
+    if uid is None:
+        return
     scoped_qs(ctx, MailFolderCursor).filter(
         pk=cursor_id, uidvalidity=uidvalidity, last_uid__lt=uid
     ).update(last_uid=uid)
@@ -411,15 +461,18 @@ def record_too_large(
     account: MailAccount,
     cursor_id: Any,
     folder: str,
-    uidvalidity: int,
-    uid: int,
+    uidvalidity: int | None,
+    uid: int | None,
     size: int,
     headers: HeaderInfo,
     decision: Decision,
+    *,
+    external_id: str = "",
+    conversation_id: str = "",
 ) -> Outcome:
     """Spec 2, paso 4: más de 25 MB. Solo las cabeceras, sin descargar el cuerpo."""
     with transaction.atomic():
-        cursor = _locked_cursor(ctx, cursor_id, uidvalidity, uid)
+        cursor = locked_cursor(ctx, cursor_id, uidvalidity, uid, external_id)
         if cursor is None:
             return Outcome(DUPLICATE)
         try:
@@ -430,6 +483,8 @@ def record_too_large(
                 folder_name=cursor.name,
                 uid=uid,
                 uidvalidity=uidvalidity,
+                external_id=external_id,
+                conversation_id=conversation_id,
                 size=size,
                 outcome="too_large",
                 received_at=timezone.now(),
@@ -438,8 +493,7 @@ def record_too_large(
             )
         except _Duplicate:
             message = None
-        cursor.last_uid = uid
-        cursor.save(update_fields=["last_uid"])
+        _move(cursor, uid)
     return Outcome("too_large" if message is not None else DUPLICATE, message)
 
 
@@ -489,14 +543,16 @@ def ingest_message(
     account: MailAccount,
     cursor_id: Any,
     folder: str,
-    uidvalidity: int,
-    uid: int,
+    uidvalidity: int | None,
+    uid: int | None,
     raw: bytes,
     headers: HeaderInfo,
     decision: Decision,
     index: Index,
     *,
     store: BlobStore | None = None,
+    external_id: str = "",
+    conversation_id: str = "",
 ) -> Outcome:
     """Analiza, guarda los bytes, clasifica y radica o manda a la bandeja. Spec 2, pasos 4-6."""
     arrival = timezone.now()
@@ -513,15 +569,15 @@ def ingest_message(
     staged = stage_email(raw, parsed, store=store)
     try:
         with transaction.atomic():
-            cursor = _locked_cursor(ctx, cursor_id, uidvalidity, uid)
+            cursor = locked_cursor(ctx, cursor_id, uidvalidity, uid, external_id)
             if cursor is None:
                 return Outcome(DUPLICATE)
             outcome = _apply(
                 ctx, account, folder, uidvalidity, uid, sha256, len(raw), headers, parsed,
                 note, decision, index, staged, arrival, folder_name=cursor.name,
+                external_id=external_id, conversation_id=conversation_id,
             )  # fmt: skip
-            cursor.last_uid = uid
-            cursor.save(update_fields=["last_uid"])
+            _move(cursor, uid)
     except _Duplicate:
         advance(ctx, cursor_id, uidvalidity, uid)
         return Outcome(DUPLICATE)
@@ -532,8 +588,8 @@ def _apply(
     ctx: RequestContext,
     account: MailAccount,
     folder: str,
-    uidvalidity: int,
-    uid: int,
+    uidvalidity: int | None,
+    uid: int | None,
     sha256: str,
     size: int,
     headers: HeaderInfo,
@@ -545,6 +601,8 @@ def _apply(
     arrival: datetime,
     *,
     folder_name: str = "",
+    external_id: str = "",
+    conversation_id: str = "",
 ) -> Outcome:
     message_pk = uuid.uuid4()
     with transaction.atomic():
@@ -569,6 +627,8 @@ def _apply(
             folder_name=folder_name,
             uid=uid,
             uidvalidity=uidvalidity,
+            external_id=external_id,
+            conversation_id=conversation_id,
             sha256=sha256,
             size=size,
             blob=blobs[staged[0].sha256],
