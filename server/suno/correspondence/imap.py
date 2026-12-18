@@ -33,6 +33,7 @@ from typing import Any
 
 from .eml import MAX_EML_BYTES
 from .mail_net import Target, tls_context
+from .mail_reader import AUTH, NETWORK, PROTOCOL, TLS, ReaderError
 
 __all__ = [
     "AUTH",
@@ -53,10 +54,6 @@ __all__ = [
     "quote_mailbox",
 ]
 
-AUTH = "auth"
-NETWORK = "network"
-TLS = "tls"
-PROTOCOL = "protocol"
 MAX_LITERAL = MAX_EML_BYTES + 256 * 1024
 #: Lo que se lee de las cabeceras de un correo (lectura parcial de IMAP).
 MAX_HEADER = 256 * 1024
@@ -86,13 +83,11 @@ TOO_BIG = "El servidor mandó una respuesta demasiado grande."
 TOO_SLOW = "El servidor tardó más que el tiempo máximo de una lectura: se cortó la conexión."
 
 
-class ImapError(Exception):
+class ImapError(ReaderError):
     """Falla de IMAP. `kind` decide la espera; `message` es seguro para mostrarlo."""
 
     def __init__(self, kind: str, message: str | None = None) -> None:
-        self.kind = kind
-        self.message = message or MESSAGES[kind]
-        super().__init__(self.message)
+        super().__init__(kind, message or MESSAGES[kind])
 
 
 class _LiteralTooLarge(Exception):
