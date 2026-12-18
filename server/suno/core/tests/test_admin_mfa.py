@@ -122,6 +122,25 @@ class AdminMfaLoginTests(TestCase):
         self.assertEqual(response.status_code, 200)  # vuelve el formulario con error
         self.assert_outside_admin()
 
+    def test_a_correct_password_leads_to_the_second_factor_step(self) -> None:
+        # django-otp >= 1.8: el login es en dos pasos. Con la contraseña correcta y sin
+        # código, vuelve el formulario pidiendo el segundo factor, y solo entonces lo muestra.
+        self.enroll()
+        first = self.client.get(LOGIN_URL)
+        self.assertNotContains(first, 'name="otp_token"')
+        response = self.admin_login("")
+        self.assertContains(response, 'name="otp_token"')
+        self.assertContains(response, 'name="password"')
+        self.assert_outside_admin()
+
+    def test_a_wrong_password_never_shows_the_second_factor(self) -> None:
+        self.enroll()
+        response = self.client.post(
+            LOGIN_URL, {"username": "backoffice", "password": "no-es-la-clave", "otp_token": ""}
+        )
+        self.assertNotContains(response, 'name="otp_token"')
+        self.assert_outside_admin()
+
     def test_a_staff_user_without_a_second_factor_cannot_enter(self) -> None:
         self.admin_login("123456")
         self.assert_outside_admin()
