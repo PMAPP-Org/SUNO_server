@@ -20,6 +20,7 @@ flowchart TB
     smtp["Servidor SMTP<br/>(avisos de Alertmanager)"]
     msp["MS Project / Excel<br/>(archivos que se importan y exportan)"]
     maps["Google Maps<br/>(navegación externa)"]
+    ms["Microsoft 365 / Outlook<br/>(Entra ID y Graph)"]
 
     agente --> app
     operador --> app
@@ -34,6 +35,8 @@ flowchart TB
     srv -- "alertas por correo" --> smtp
     oficina -- "sube XML MSPDI y .xlsx; descarga .xlsx y PDF" --> srv
     app -- "solo lat/lon del destino" --> maps
+    oficina -- "inicia sesión y aprueba leer el correo" --> ms
+    srv -- "OAuth y lectura de correo (HTTPS)" --> ms
 ```
 
 ## Personas
@@ -54,6 +57,7 @@ flowchart TB
 | GitHub | CI, imágenes en GHCR con procedencia, despliegue por SSH, `uptime.yml` que abre y cierra issues `incidente`. | |
 | SMTP | Alertmanager envía las alertas por correo. | La app Django no envía correo hoy. |
 | MS Project, Excel | Archivos: cronograma MSPDI (XML), presupuestos, matriz, costos y catálogo de materiales (`.xlsx`). Exportaciones `.xlsx`, PDF, GeoJSON y GeoPackage. | No hay integración en línea: solo archivos. |
+| Microsoft Entra ID y Graph | El gestor autoriza una cuenta de correo y SUNO la lee (correspondencia C3). | Solo lectura, con permisos delegados ([ADR-0046](../adr/0046-conector-microsoft-graph.md)). |
 | Google Maps | La app abre la ruta al punto de una asignación. | Solo se envía la latitud y longitud del destino ([`c4-navegacion.md` del cliente](https://github.com/PMAPP-Org/SUNO_client/blob/master/docs/c4-navegacion.md)). |
 
 La seguridad de cada frontera (TLS, tokens, aislamiento entre organizaciones) está en [`../seguridad/`](../seguridad/README.md) y en los ADR 0008, 0009, 0011 y 0013.

@@ -190,3 +190,44 @@ erDiagram
 Invariantes de la base de datos: `mail_account` con correo en minúscula, puerto atado al modo y valores conocidos; un cursor por cuenta y carpeta, `last_uid ≥ 0`; `mail_rule` con al menos una condición (correo, dominio, entidad o términos), parte en minúscula y prioridad ≥ 1; `mail_message` con `UNIQUE (account, folder_role, uidvalidity, uid)`, radicado si y solo si tiene comunicación, descarte con fecha, autor y motivo de 5 o más letras (o nada), sin blob ni huella si es demasiado grande, y huella hexadecimal.
 
 Invariantes del servicio: la contraseña solo entra cifrada y no sale; el cursor solo avanza; un correo se radica o se descarta una vez; lo ignorado en modo personal no crea fila.
+
+### Pieza C3: Microsoft 365 y Outlook
+
+Migración `0037_mail_microsoft` ([ADR-0046](../adr/0046-conector-microsoft-graph.md)). Una tabla nueva y columnas en las de C2.
+
+```mermaid
+erDiagram
+    MAIL_ACCOUNT ||--o{ MAIL_OAUTH_FLOW : "conexiones en curso"
+    APP_USER ||--o{ MAIL_OAUTH_FLOW : "la inició"
+
+    MAIL_ACCOUNT {
+        char provider "microsoft: sin servidor, puerto ni usuario"
+        bytes secret "token de renovación cifrado"
+        char status "además, pending: sin conectar"
+        bool is_shared "buzón compartido"
+        char ms_tenant_id "tid de quien autorizó"
+        char ms_user_id "oid de quien autorizó"
+        char ms_username "su correo, para mostrarlo"
+        datetime connected_at
+    }
+    MAIL_FOLDER_CURSOR {
+        datetime read_from "lo recibido antes ya se leyó"
+        text delta_link "por dónde sigue messages/delta"
+    }
+    MAIL_MESSAGE {
+        char external_id "id inmutable de Graph; único por cuenta"
+        char conversation_id "conversación de Outlook"
+    }
+    MAIL_OAUTH_FLOW {
+        char state_hash "SHA-256, único"
+        char session_hash "HMAC de la sesión"
+        bytes code_verifier "cifrado; se borra al usarlo"
+        datetime expires_at "10 minutos"
+        datetime used_at "un solo uso"
+        char result "en qué terminó"
+    }
+```
+
+Invariantes de la base de datos: una cuenta IMAP tiene servidor, puerto y usuario, y una de Microsoft no tiene ninguno; los datos de Microsoft están vacíos en las demás; una cuenta sin conectar no guarda token; un correo tiene UID de IMAP o id de Microsoft, nunca los dos; una conexión usada no conserva el `code_verifier`.
+
+Al revertir la 0037, las cuentas de Microsoft quedan como "Otro servidor IMAP", desactivadas y sin token, y sus correos reciben un UID propio: no se borra nada.

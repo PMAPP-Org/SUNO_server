@@ -17,6 +17,8 @@ Los plazos se configuran con variables de entorno, con valor por defecto en `ser
 | Nómina importada (`payroll_import`, `payroll_import_line`) | Documento y total pagado | Mientras el cliente la mantenga | — | **Sin borrado en la aplicación** (ver issue `known-issue`); el archivo original no se guarda |
 | Correos leídos por la ingesta (`mail_message`: cabeceras, texto plano, motivo de descarte) y sus `.eml` y anexos (blobs) | Remitentes, destinatarios, contenido de los correos | Mientras exista la organización: son el respaldo de lo radicado y de lo descartado | — | **Sin purga automática** (ver issue `known-issue` de C2); el modo personal no descarga lo que no es de la obra |
 | Contraseña de una cuenta de correo (`mail_account.secret`, cifrada) | Credencial de un tercero | Mientras la cuenta esté vinculada | — | Se borra al **desactivar** la cuenta |
+| Token de renovación de Microsoft (`mail_account.secret`, cifrado) y quién conectó la cuenta (`ms_username`, `tid`, `oid`) | Credencial e identidad de la persona que autorizó | Mientras la cuenta esté conectada. Microsoft lo vence a los 90 días sin uso | — | El token se borra al **desactivar** la cuenta, al cambiar de buzón y cuando Microsoft retira el permiso. El de acceso no se guarda |
+| Conexiones con Microsoft en curso (`mail_oauth_flow`) | Usuario que la inició y huella de su sesión | 1 día (sirven 10 minutos) | — | Periódico `security.purge_logs`, por organización |
 
 **Por qué estos plazos**
 

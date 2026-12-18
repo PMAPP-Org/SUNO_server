@@ -21,7 +21,7 @@ La app móvil tiene su propio `stack.md` en `docs/arquitectura/` de SUNO_client.
 | Librería | Versión | Para qué | Por qué / dónde se decidió |
 |---|---|---|---|
 | argon2-cffi | 25.1.0 | Hash de contraseñas Argon2id. | [ADR-0008](../adr/0008-autenticacion-jwt-y-refresh-hasheado.md) |
-| PyJWT + cryptography | 2.15.1 / 50.0.2 | Access token JWT EdDSA (Ed25519). | [ADR-0008](../adr/0008-autenticacion-jwt-y-refresh-hasheado.md); comparación de librerías en `suno/authn/tokens.py` |
+| PyJWT + cryptography | 2.15.1 / 50.0.2 | Access token JWT EdDSA (Ed25519). Cifrado de las credenciales de correo (C2) y validación RS256 del `id_token` de Microsoft (C3). | [ADR-0008](../adr/0008-autenticacion-jwt-y-refresh-hasheado.md); comparación de librerías en `suno/authn/tokens.py` |
 | django-axes | 7.1.0 | Bloqueo por intentos de login. | [ADR-0008](../adr/0008-autenticacion-jwt-y-refresh-hasheado.md) |
 | django-otp | 1.7.5 | MFA TOTP y códigos de respaldo en el Admin. | Riesgo R-20, ISO 27001 A.8.5 (`docs/seguridad/`) |
 | boto3 | 1.43.124 | Firma de URLs S3 (sin red) y `HEAD`/`put` contra R2. | [ADR-0007](../adr/0007-adjuntos-s3-por-contenido.md); motivo en `requirements.txt` |
