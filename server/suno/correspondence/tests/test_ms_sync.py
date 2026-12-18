@@ -526,15 +526,28 @@ class ErrorTests(MicrosoftTestCase):
 class LinkTests(MicrosoftTestCase):
     def test_accepted_and_rejected(self) -> None:
         root = "https://graph.microsoft.com/v1.0"
-        for url in (
-            f"{root}/me/mailFolders/inbox/messages/delta?$deltatoken=x",
-            f"{root}/me/mailfolders('AQMk-_=')/messages/delta?$skiptoken=x",
-            f"{root}/users/obra%40constructora.com/mailFolders/inbox/messages?$skip=50",
-            f"{root}/users('obra%40constructora.com')/mailFolders('inbox')/messages/delta()?$x=1",
-            f"{root}/me/mailFolders/inbox/messages/microsoft.graph.delta?$deltatoken=x",
+        shared = "obra@constructora.com"
+        for url, mailbox in (
+            (f"{root}/me/mailFolders/inbox/messages/delta?$deltatoken=x", ""),
+            (f"{root}/me/mailfolders('AQMk-_=')/messages/delta?$skiptoken=x", ""),
+            (f"{root}/users/obra%40constructora.com/mailFolders/inbox/messages?$skip=50", shared),
+            (
+                f"{root}/users('OBRA%40Constructora.com')/mailFolders('inbox')/messages/delta()?$x=1",
+                shared,
+            ),
+            (f"{root}/me/mailFolders/inbox/messages/microsoft.graph.delta?$deltatoken=x", ""),
         ):
             with self.subTest(url=url):
-                self.assertTrue(is_messages_link(url))
+                self.assertTrue(is_messages_link(url, mailbox))
+        # Revisión de C3: el mismo servidor, otro buzón (el token sirve para los dos).
+        for url, mailbox in (
+            (f"{root}/users/otra%40constructora.com/mailFolders/inbox/messages", shared),
+            (f"{root}/users('otra@constructora.com')/mailFolders/inbox/messages", shared),
+            (f"{root}/me/mailFolders/inbox/messages", shared),
+            (f"{root}/users/obra%40constructora.com/mailFolders/inbox/messages", ""),
+        ):
+            with self.subTest(url=url, mailbox=mailbox):
+                self.assertFalse(is_messages_link(url, mailbox))
         for url in (
             "https://atacante.com/v1.0/me/mailFolders/inbox/messages/delta",
             "http://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta",
@@ -556,6 +569,16 @@ class LinkTests(MicrosoftTestCase):
                 self.assertEqual(self.w.sync().status, "error")
                 self.assertFalse(self.ms.urls("atacante.com"))
                 self.assertEqual(self.w.cursor().delta_link, "")
+
+    def test_a_link_to_another_mailbox_of_the_same_server_is_not_followed(self) -> None:
+        other = (
+            "https://graph.microsoft.com/v1.0/users/gerencia%40constructora.com"
+            "/mailFolders/inbox/messages/delta?x=1"
+        )
+        self.ms.force("/delta", reply(200, {"value": [], "@odata.nextLink": other}))
+        self.assertEqual(self.w.sync().status, "error")
+        self.assertFalse(self.ms.urls("gerencia@constructora.com"))
+        self.assertEqual(self.w.cursor().delta_link, "")
 
     def test_a_tampered_stored_link_is_not_followed(self) -> None:
         self.w.sync()

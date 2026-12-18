@@ -51,8 +51,9 @@ REJECTED = "Microsoft rechazó el acceso al buzón."
 _RESET = frozenset({"syncstatenotfound", "syncstateinvalid", "resyncrequired"})
 _CODE = re.compile(r"^[A-Za-z0-9_.]{1,80}$")
 #: `/v1.0/me/mailFolders/inbox/messages/delta`, o con paréntesis: `users('x')/mailFolders('y')`.
+#: Los grupos son el buzón: `me`, `users/x` o `users('x')`.
 _LINK = re.compile(
-    r"/v1\.0/(?:me|users(?:/[^/'()]+|\('[^/'()]+'\)))"
+    r"/v1\.0/(?:(me)|users(?:/([^/'()]+)|\('([^/'()]+)'\)))"
     r"/mailfolders(?:/[^/'()]+|\('[^/'()]+'\))"
     r"/messages(?:/(?:microsoft\.graph\.)?delta(?:\(\))?)?",
     re.IGNORECASE,
@@ -84,19 +85,27 @@ class Page:
     delta_link: str
 
 
-def is_messages_link(url: str) -> bool:
-    """¿Es una página de correos de una carpeta en Microsoft Graph?"""
+def is_messages_link(url: str, mailbox: str = "") -> bool:
+    """¿Es una página de correos de una carpeta **de este buzón** en Microsoft Graph?
+
+    `mailbox` vacío: el de quien autorizó (`/me`). Si no, el buzón compartido: `users/<correo>` o
+    `users('<correo>')`, sin distinguir mayúsculas y comparado ya decodificado (`%40` es `@`). El
+    token de acceso sirve para todos los buzones que esa persona puede abrir, así que un enlace
+    hacia otro buzón del mismo servidor tampoco se sigue (revisión de C3)."""
     try:
         parts = urlsplit(url)
     except ValueError:
         return False
     path = unquote(parts.path)
-    return (
-        parts.scheme == "https"
-        and parts.netloc.lower() == GRAPH_HOST
-        and ".." not in path
-        and _LINK.fullmatch(path) is not None
-    )
+    if parts.scheme != "https" or parts.netloc.lower() != GRAPH_HOST or ".." in path:
+        return False
+    found = _LINK.fullmatch(path)
+    if found is None:
+        return False
+    me, plain, quoted = found.groups()
+    if not mailbox:
+        return me is not None
+    return (plain or quoted or "").lower() == mailbox.lower()
 
 
 def graph_time(moment: datetime) -> str:
@@ -109,6 +118,7 @@ class GraphClient:
     def __init__(self, http: MicrosoftHttp, access: Secret, mailbox: str = "") -> None:
         self.http = http
         self._access = access
+        self.mailbox = mailbox
         self.base = f"{ROOT}/users/{quote(mailbox, safe='')}" if mailbox else f"{ROOT}/me"
 
     # --- Peticiones ---------------------------------------------------------------------
@@ -168,6 +178,9 @@ class GraphClient:
         return f"{self.base}/mailFolders/{folder}/{what}?{urlencode(query, quote_via=quote)}"
 
     def page(self, url: str) -> Page:
+        if not is_messages_link(url, self.mailbox):
+            # También la marca guardada: se sigue con el token, así que se comprueba antes.
+            raise ReaderError(PROTOCOL, UNEXPECTED)
         data = self.get_json(url)
         rows = data.get("value")
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
@@ -181,7 +194,7 @@ class GraphClient:
     def _link(self, value: Any) -> str:
         if value is None:
             return ""
-        if not isinstance(value, str) or not is_messages_link(value):
+        if not isinstance(value, str) or not is_messages_link(value, self.mailbox):
             raise ReaderError(PROTOCOL, UNEXPECTED)
         return value
 
