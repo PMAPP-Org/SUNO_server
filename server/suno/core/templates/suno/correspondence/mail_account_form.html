@@ -20,7 +20,7 @@
       <legend>{% if is_microsoft %}Proveedor{% else %}Servidor{% endif %}</legend>
       <div class="co-grid">
         {% include "suno/correspondence/_field.html" with field=form.provider %}
-        <p class="co-actions"><button class="button secondary" type="submit" name="accion" value="precargar">Usar este proveedor</button></p>
+        <p class="co-actions"><button class="button secondary" type="submit" name="accion" value="precargar" formnovalidate>Usar este proveedor</button></p>
         {% if not is_microsoft %}{% include "suno/correspondence/_field.html" with field=form.host %}
         {% include "suno/correspondence/_field.html" with field=form.security %}{% endif %}
       </div>

@@ -406,6 +406,10 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .co-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .co-inline input[type="number"] { width: 6em; }
 .co-inline-form { display: inline; }
+.co-connect { margin: 0 0 6px; }
+.co-connect .button { text-wrap: balance; }
+.pj-table td.co-account-actions { min-width: 9.5rem; }
+.co-break { overflow-wrap: anywhere; }
 .co-discard { margin-top: 6px; }
 .co-discard summary { cursor: pointer; font-size: 13px; }
 .co-discard form { gap: 8px; margin-top: 8px; }
