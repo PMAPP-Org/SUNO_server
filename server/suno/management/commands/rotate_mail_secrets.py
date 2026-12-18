@@ -1,5 +1,6 @@
-"""Vuelve a cifrar las contraseñas de las cuentas de correo con la primera llave de
-`SUNO_MAIL_SECRET_KEYS` (correspondencia C2, spec 4.1, ⚑D11).
+"""Vuelve a cifrar las contraseñas de las cuentas de correo, y los tokens de renovación de las de
+Microsoft (C3), con la primera llave de `SUNO_MAIL_SECRET_KEYS` (correspondencia C2, spec 4.1,
+⚑D11).
 
 Procedimiento completo en `docs/operacion/incidentes.md`, "Rotar las llaves del correo":
 poner la llave nueva **primera** (la vieja detrás), recrear `api` y `worker`, correr este

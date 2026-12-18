@@ -19,10 +19,11 @@ Los tres:
    más antiguos que `AUDIT_EVENT_RETENTION_DAYS` y los registros de
    django-axes (usuario e IP en claro) más antiguos que
    `AXES_LOG_RETENTION_DAYS`, y los `nonce` gastados de los formularios de
-   correspondencia de más de un día (C1). Plazos y motivo en
-   `docs/seguridad/retencion.md`.
+   correspondencia (C1) y las conexiones con Microsoft (C3) de más de un día.
+   Plazos y motivo en `docs/seguridad/retencion.md`.
 5. `correspondence.sync_mail` — la lectura de las cuentas de correo de la
-   organización (correspondencia C2, `correspondence/mail_sync.py`). Sin llave
+   organización por IMAP y por Microsoft Graph (correspondencia C2 y C3,
+   `correspondence/mail_sync.py`). Sin llave
    (`SUNO_MAIL_SECRET_KEYS`) no hace nada. Su hermano puntual,
    `correspondence.sync_mail_account`, es el "Sincronizar ahora" de una cuenta:
    no es periódico (no tiene entrada en `PERIODIC_JOBS`) y lo encola la web.
@@ -81,6 +82,7 @@ from suno.core.scoping import scoped_qs
 from suno.correspondence.files import purge_spent_tokens
 from suno.correspondence.mail_accounts import MAIL_SYNC_ACCOUNT
 from suno.correspondence.mail_sync import ingest_context, sync_account, sync_organization
+from suno.correspondence.ms_connect import purge_flows
 from suno.jobs import queue
 from suno.jobs.queue import JobRecord
 from suno.jobs.registry import register
@@ -313,6 +315,10 @@ def run_purge_security_logs(record: JobRecord) -> Mapping[str, Any]:
         "rate_limit_buckets": ratelimit.purge_expired(older_than=now - timedelta(days=1)),
         # `nonce` de formularios de correspondencia ya gastados (el token vence a la hora).
         "communication_form_tokens": purge_spent_tokens(
+            system_context(record.org_id), older_than=now - timedelta(days=1)
+        ),
+        # Conexiones con Microsoft en curso, usadas o abandonadas (vencen a los 10 minutos).
+        "mail_oauth_flows": purge_flows(
             system_context(record.org_id), older_than=now - timedelta(days=1)
         ),
     }
