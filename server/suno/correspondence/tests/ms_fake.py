@@ -142,8 +142,11 @@ class FakeMicrosoft:
     ) -> None:
         self.force(part, error(status, code, headers), times)
 
-    def fail_token(self, code: str, status: int = 400) -> None:
-        self.force("/token", reply(status, {"error": code, "error_description": "AADSTS0: texto"}))
+    def fail_token(self, code: str, status: int = 400, numbers: tuple[int, ...] = ()) -> None:
+        data: dict[str, Any] = {"error": code, "error_description": "AADSTS0: texto"}
+        if numbers:
+            data["error_codes"] = list(numbers)
+        self.force("/token", reply(status, data))
 
     def urls(self, part: str = "") -> list[str]:
         return [unquote(url) for _m, url, _h, _b in self.requests if part in unquote(url)]

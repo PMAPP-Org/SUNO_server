@@ -241,7 +241,8 @@ def _result_of(exc: ReaderError) -> str:
         return str(MailOAuthResult.ADMIN)
     if exc.kind == APP:
         logger.error(
-            "Microsoft rechazó la credencial de la app de SUNO: revisa SUNO_MS_CLIENT_SECRET."
+            "Microsoft rechazó la app de SUNO: revisa SUNO_MS_CLIENT_ID, SUNO_MS_CLIENT_SECRET y "
+            "que la app siga activa en Microsoft Entra."
         )
         return str(MailOAuthResult.UNAVAILABLE)
     if exc.kind in (NETWORK, TLS, THROTTLED):

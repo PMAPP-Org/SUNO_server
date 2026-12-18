@@ -19,10 +19,12 @@ Errores de conexión o de autenticación: la cuenta pasa a `error`, espera el do
 (hasta 1 h) y a las 24 h de racha pasa a `paused`. Tres fallas **de autenticación** seguidas la
 pausan antes (⚑D10): reintentar una contraseña mala bloquea el buzón en algunos proveedores.
 
-Microsoft (C3, spec 3.4): un permiso retirado o un buzón compartido sin acceso pausan **de
-inmediato** (reintentar no sirve); `Retry-After` manda sobre la espera creciente, con el mismo
-tope de 1 h; y una credencial inválida de la app de SUNO no es culpa de la cuenta: no cuenta como
-falla ni la pausa.
+Microsoft (C3, spec 3.4): un permiso retirado o un buzón sin acceso pausan **de inmediato**
+(reintentar no sirve). Solo se borra el token cuando el servidor de tokens dice que ya no sirve
+(`invalid_grant`, `interaction_required`, `consent_required`); con lo demás se conserva y
+«Reanudar» sirve cuando se arregla. `Retry-After` manda sobre la espera creciente, con el mismo
+tope de 1 h. Una falla de la app de SUNO (secreto, id, app borrada o desactivada en Entra) no es
+culpa de la cuenta: no cuenta como falla ni la pausa.
 """
 
 from __future__ import annotations
@@ -84,7 +86,7 @@ from .mail_reader import (
 from .mail_secrets import MailSecretError, encrypt_secret, ingest_configured
 from .ms_config import load_config
 from .ms_http import Transport
-from .ms_identity import APP, PERMISSION
+from .ms_identity import APP, PERMISSION, REFUSED
 
 __all__ = [
     "AUTH_FAILURES_TO_PAUSE",
@@ -199,7 +201,10 @@ def _mark_app_failure(
 ) -> str:
     """La credencial de la app de SUNO no sirve: se avisa y se espera, sin contarla como falla de
     la cuenta."""
-    logger.error("Microsoft rechazó la credencial de la app de SUNO: revisa SUNO_MS_CLIENT_SECRET.")
+    logger.error(
+        "Microsoft rechazó la app de SUNO: revisa SUNO_MS_CLIENT_ID, SUNO_MS_CLIENT_SECRET y que "
+        "la app siga activa en Microsoft Entra."
+    )
     scoped_qs(ctx, MailAccount).filter(pk=account.pk).update(
         last_error=message[:300], last_error_at=now, next_sync_at=now + APP_RETRY
     )
@@ -231,7 +236,7 @@ def _mark_failure(
             delay = min(retry_after, MAX_BACKOFF)
         status = str(MailAccountStatus.ERROR)
         text = message[:300]
-        if kind in (PERMISSION, MAILBOX):
+        if kind in (PERMISSION, REFUSED, MAILBOX):
             status = str(MailAccountStatus.PAUSED)
         elif now - since >= PAUSE_AFTER:
             status, text = str(MailAccountStatus.PAUSED), f"{message} {PAUSED_24H}"[:300]

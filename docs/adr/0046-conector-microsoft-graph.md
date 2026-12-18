@@ -23,7 +23,7 @@ Spec: `plans/2026-12-15-correspondencia-c3-microsoft-design.md`. Plan: `plans/20
 
 **6. Sondeo cada 5 minutos, sin webhooks.** Las notificaciones no existen con permisos delegados en buzones compartidos, exigen un punto público más y hay que renovarlas.
 
-**7. Una falla se trata según de quién es.** Permiso retirado o buzón sin acceso: pausa inmediata. Límite de ritmo: se espera lo que diga Microsoft. Credencial de la app inválida: es de SUNO, no pausa ninguna cuenta.
+**7. Una falla se trata según de quién es.** Permiso retirado o buzón sin acceso: pausa inmediata. El token se borra solo cuando el servidor de tokens dice que ya no sirve (`invalid_grant`, `interaction_required`, `consent_required`); con cualquier otra negativa, también un 403 de Graph, se conserva y «Reanudar» sirve cuando se arregla. Límite de ritmo: se espera lo que diga Microsoft. Credencial de la app inválida, o la app que no existe o está desactivada (`unauthorized_client` con `AADSTS700016`, `70001` o `7000112`): es de SUNO, no pausa ninguna cuenta. Estas dos distinciones se agregaron en la revisión de código de C3.
 
 **8. Sin dependencias nuevas.** `http.client` con destinos fijos, sin redirecciones, con tope de bytes y plazo absoluto; `PyJWT` y `cryptography` ya eran dependencias.
 

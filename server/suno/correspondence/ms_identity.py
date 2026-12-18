@@ -39,6 +39,7 @@ __all__ = [
     "CONSUMERS",
     "PERMISSION",
     "PERMISSION_LOST",
+    "REFUSED",
     "Claims",
     "Tokens",
     "admin_consent_url",
@@ -53,7 +54,11 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 #: Tipos de falla propios de Microsoft (se suman a los de `mail_reader`).
+#: El token de renovación ya no sirve: la cuenta se pausa y el token se borra.
 PERMISSION = "permission"
+#: Microsoft se niega, pero el token puede volver a servir: la cuenta se pausa y lo conserva.
+REFUSED = "refused"
+#: La app de SUNO no sirve (secreto, id, app borrada o desactivada): no es culpa de la cuenta.
 APP = "app"
 PERMISSION_LOST = "Microsoft retiró el permiso: vuelve a conectar la cuenta."
 APP_UNAVAILABLE = "La conexión con Microsoft no está disponible."
@@ -67,18 +72,15 @@ CONSUMERS = "9188040d-6c67-4c5b-b112-36a304b66dad"
 
 BASE_SCOPES = ("openid", "profile", "email", "offline_access", "User.Read", "Mail.Read")
 SHARED_SCOPE = "Mail.Read.Shared"
-#: Errores del servidor de tokens que solo se arreglan conectando otra vez. `unauthorized_client`:
-#: el administrador quitó la app de su organización (AADSTS700016).
-_RECONNECT = frozenset(
-    {
-        "access_denied",
-        "consent_required",
-        "interaction_required",
-        "invalid_grant",
-        "login_required",
-        "unauthorized_client",
-    }
-)
+#: Errores con los que el servidor de tokens dice que el token de renovación ya no sirve: se borra
+#: (revisión de C3: solo estos tres).
+_TOKEN_GONE = frozenset({"consent_required", "interaction_required", "invalid_grant"})
+#: Microsoft se niega, pero no dice que el token haya muerto: se pausa sin borrarlo.
+_REFUSED = frozenset({"access_denied", "login_required", "unauthorized_client"})
+#: `unauthorized_client` con estos números AADSTS es de la app de SUNO, no de la cuenta: id
+#: equivocado o app que no está en la organización (70001, 700016) o desactivada (7000112).
+#: Pausar cuentas por eso las dejaría todas paradas por un error de configuración.
+_APP_GONE = frozenset({70001, 700016, 7000112})
 _TEMPORARY = frozenset({"temporarily_unavailable", "server_error"})
 _GUID = re.compile(r"^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 _CODE = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
@@ -158,10 +160,12 @@ def _token_error(response: HttpResponse) -> ReaderError:
         return ReaderError(
             THROTTLED, TRY_LATER, retry_after=retry_after(response.headers), code=code
         )
-    if code == "invalid_client":
+    if code == "invalid_client" or (code == "unauthorized_client" and _APP_GONE & set(numbers)):
         return ReaderError(APP, APP_UNAVAILABLE, code=code)
-    if code in _RECONNECT:
+    if code in _TOKEN_GONE:
         return ReaderError(PERMISSION, PERMISSION_LOST, code=code)
+    if code in _REFUSED:
+        return ReaderError(REFUSED, PERMISSION_LOST, code=code)
     if code in _TEMPORARY or response.status >= 500:
         return ReaderError(NETWORK, DOWN, retry_after=retry_after(response.headers), code=code)
     return ReaderError(PROTOCOL, UNEXPECTED, code=code)

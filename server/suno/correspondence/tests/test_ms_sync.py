@@ -393,7 +393,7 @@ class ErrorTests(MicrosoftTestCase):
     """Cada fila de la tabla 3.4 de la spec."""
 
     def test_permission_lost_pauses_at_once_and_deletes_the_token(self) -> None:
-        for code in ("invalid_grant", "interaction_required"):
+        for code in ("invalid_grant", "interaction_required", "consent_required"):
             with self.subTest(code=code):
                 MailAccount.objects.filter(pk=self.w.account.pk).update(
                     status="active", secret=encrypt_secret(self.w.account.pk, self.ms.grant())
@@ -407,9 +407,54 @@ class ErrorTests(MicrosoftTestCase):
         assert event is not None
         self.assertEqual(event.metadata, {"before": "active", "after": "paused", "automatic": True})
 
-    def test_a_denied_own_mailbox_is_a_lost_permission(self) -> None:
-        self.ms.fail("/messages", 403, "ErrorAccessDenied")
+    def test_other_refusals_pause_and_keep_the_token(self) -> None:
+        # Revisión de C3: solo el servidor de tokens dice que el token ya no sirve
+        # (`invalid_grant`, `interaction_required`, `consent_required`); lo demás pausa sin
+        # borrarlo, y «Reanudar» sirve cuando se arregla.
+        for code in ("unauthorized_client", "access_denied", "login_required"):
+            with self.subTest(code=code):
+                secret = encrypt_secret(self.w.account.pk, self.ms.grant())
+                MailAccount.objects.filter(pk=self.w.account.pk).update(
+                    status="active", secret=secret
+                )
+                self.ms.fail_token(code)
+                self.assertEqual(self.w.sync().status, "paused")
+                account = self.w.reload()
+                self.assertEqual(bytes(account.secret), secret)
+                self.assertIn("vuelve a conectar la cuenta", account.last_error)
+
+    def test_an_app_missing_in_entra_never_pauses_nor_deletes_tokens(self) -> None:
+        # Revisión de C3: AADSTS700016 (id equivocado, app borrada o quitada) es de SUNO.
+        secret = bytes(self.w.reload().secret)
+        with self.assertLogs("suno.correspondence.mail_sync", logging.ERROR):
+            logging.getLogger("suno.correspondence").setLevel(logging.ERROR)
+            for _ in range(3):
+                self.ms.fail_token("unauthorized_client", numbers=(700016,))
+                self.assertEqual(self.w.sync().status, "app_unavailable")
+        account = self.w.reload()
+        self.assertEqual((account.status, bytes(account.secret)), ("active", secret))
+        self.assertIn("no está disponible", account.last_error)
+
+    def test_a_denied_own_mailbox_pauses_and_keeps_the_token(self) -> None:
+        # Revisión de C3: un 403 de Graph no dice que el token ya no sirva.
+        self.ms.fail("/messages", 403, "ErrorAccessDenied", times=5)
         self.assertEqual(self.w.sync().status, "paused")
+        account = self.w.reload()
+        self.assertIn(str(decrypt_secret(account.pk, account.secret)), self.ms.valid_refresh)
+        self.assertIn("negó el acceso a este buzón", account.last_error)
+
+    def test_a_denied_stored_delta_link_on_the_own_mailbox(self) -> None:
+        self.ms.add(message(1))
+        self.w.sync()
+        # Solo la marca: se vuelve a leer por fecha y la cuenta sigue (⚑D7).
+        self.ms.fail("/delta", 403, "ErrorAccessDenied", times=2)
+        self.assertEqual(self.w.sync().status, "ok")
+        # La marca y el buzón: pausa, con el token guardado.
+        self.w.sync()
+        self.ms.fail("/messages", 403, "ErrorAccessDenied", times=10)
+        self.assertEqual(self.w.sync().status, "paused")
+        account = self.w.reload()
+        self.assertIn(str(decrypt_secret(account.pk, account.secret)), self.ms.valid_refresh)
 
     def test_401_with_a_fresh_token_counts_as_authentication(self) -> None:
         for expected in ("error", "error", "paused"):

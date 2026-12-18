@@ -132,10 +132,12 @@ Hazlo antes de que venza. Las cuentas no se tocan ni hay que volver a conectarla
 | Lo que se ve | Qué significa | Qué hacer |
 |---|---|---|
 | **Sin conectar** | Nadie ha autorizado la cuenta. | **Conectar con Microsoft**. |
-| "Microsoft retiró el permiso" y en pausa | Alguien retiró el permiso, un administrador cerró las sesiones o restableció la contraseña, o pasaron 90 días sin leer la cuenta. | **Volver a conectar**. No se pierde correo. |
+| "Microsoft retiró el permiso" y en pausa, **sin** «Reanudar» | El token ya no sirve: alguien retiró el permiso, un administrador cerró las sesiones o restableció la contraseña, o pasaron 90 días sin leer la cuenta. SUNO borró el token. | **Volver a conectar**. No se pierde correo. |
+| "Microsoft retiró el permiso" y en pausa, **con** «Reanudar» | Microsoft se negó (acceso denegado, inicio de sesión exigido o la app quitada de esa organización), pero no dijo que el token muriera. SUNO lo conservó. | Si se arregló en Microsoft, **Reanudar**; si no, **Volver a conectar**. |
+| "Microsoft negó el acceso a este buzón" | Graph respondió 403 en el buzón propio: una política del buzón o del administrador. El token se conserva. | Revisar el permiso en Microsoft y **Reanudar**, o **Volver a conectar**. |
 | "La persona que conectó la cuenta ya no tiene acceso a este buzón" | Le quitaron el acceso al buzón compartido. | Devolvérselo y **Reanudar**, o que otra persona lo conecte. |
 | "Microsoft pidió esperar" | Se pasó el límite de peticiones. | Nada: SUNO espera lo que pidió Microsoft. |
-| "La conexión con Microsoft no está disponible" | Venció o cambió el secreto de la app. | Renovar el secreto. |
+| "La conexión con Microsoft no está disponible" | Es de la app de SUNO, no de la cuenta: venció o cambió el secreto, el id está mal, o la app se borró o se desactivó en Entra (`AADSTS700016`, `70001`, `7000112`). Ninguna cuenta se pausa ni pierde su token. | Renovar el secreto, o revisar `SUNO_MS_CLIENT_ID` y que la app siga activa en Entra. |
 | "Iniciaste sesión con otra cuenta" | La cuenta de Microsoft no es la escrita. | Conectar con la correcta, o marcar "Es un buzón compartido". |
 | "La conexión venció" | Pasaron 10 minutos o se abrió en otra sesión. | Empezar otra vez desde la lista. |
 | Error de Microsoft `AADSTS50011` | La dirección de regreso no coincide con la registrada. | Revisar los pasos 1 y 2, letra por letra. |

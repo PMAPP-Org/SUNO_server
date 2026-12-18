@@ -19,6 +19,7 @@ from suno.correspondence.ms_http import MicrosoftHttp
 from suno.correspondence.ms_identity import (
     APP,
     PERMISSION,
+    REFUSED,
     admin_consent_url,
     authorize_url,
     exchange_code,
@@ -123,7 +124,9 @@ class TokenTests(IdentityTestCase):
             "invalid_grant": PERMISSION,
             "interaction_required": PERMISSION,
             "consent_required": PERMISSION,
-            "unauthorized_client": PERMISSION,
+            "unauthorized_client": REFUSED,
+            "access_denied": REFUSED,
+            "login_required": REFUSED,
             "invalid_client": APP,
             "temporarily_unavailable": NETWORK,
             "invalid_scope": PROTOCOL,
@@ -140,6 +143,23 @@ class TokenTests(IdentityTestCase):
             self.assertNotIn("AADSTS", caught.exception.message)
             self.assertNotIn("el-token", "".join(logs.output))
             self.assertNotIn(APP_KEY, "".join(logs.output))
+
+    def test_an_app_missing_or_disabled_is_a_failure_of_suno(self) -> None:
+        # Revisión de C3: AADSTS700016 y compañía son de la app de SUNO (id equivocado, borrada o
+        # desactivada en Entra), no de la cuenta: no pausan ni borran el token.
+        for number in (70001, 700016, 7000112):
+            self.ms.fail_token("unauthorized_client", numbers=(number,))
+            with (
+                self.subTest(number=number),
+                self.assertLogs("suno.correspondence.ms_identity"),
+                self.assertRaises(ReaderError) as caught,
+            ):
+                self.refresh()
+            self.assertEqual(caught.exception.kind, APP)
+        self.ms.fail_token("unauthorized_client", numbers=(50000,))
+        with self.assertLogs("suno"), self.assertRaises(ReaderError) as caught:
+            self.refresh()
+        self.assertEqual(caught.exception.kind, REFUSED)
 
     def test_throttled_and_down(self) -> None:
         self.ms.force("/token", reply(429, {}, {"retry-after": "90"}))

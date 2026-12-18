@@ -41,15 +41,22 @@ from .mail_secrets import decrypt_secret
 from .ms_config import MicrosoftConfig
 from .ms_graph import AccessDenied, GraphClient, Page, SyncReset
 from .ms_http import UNEXPECTED, MicrosoftHttp, Transport
-from .ms_identity import PERMISSION, PERMISSION_LOST, refresh_tokens
+from .ms_identity import refresh_tokens
 
 __all__ = ["MAILBOX", "MAILBOX_LOST", "GraphReader", "metadata_headers", "open_graph_reader"]
 
 logger = logging.getLogger(__name__)
 
-#: Falla propia: el token sirve, pero el buzón compartido ya no se puede leer.
+#: Falla propia: el token sirve, pero el buzón ya no se puede leer. Pausa la cuenta y conserva el
+#: token: «Reanudar» sirve cuando vuelve el acceso.
 MAILBOX = "mailbox"
 MAILBOX_LOST = "La persona que conectó la cuenta ya no tiene acceso a este buzón."
+#: Revisión de C3: un 403 de Graph en el buzón propio no dice que el token haya muerto (lo dice el
+#: servidor de tokens); puede ser una política del buzón o del administrador.
+MAILBOX_DENIED = (
+    "Microsoft negó el acceso a este buzón. Revisa el permiso en Microsoft y reanuda la cuenta, "
+    "o vuelve a conectarla."
+)
 NO_MAILBOX = "Microsoft no encontró el buzón de esta cuenta."
 #: Nombres fijos de Graph (no dependen del idioma del buzón).
 FOLDERS = ((str(MailFolderRole.INBOX), "inbox"), (str(MailFolderRole.SENT), "sentitems"))
@@ -292,7 +299,7 @@ class GraphReader:
         if self.account.is_shared:
             return ReaderError(MAILBOX, MAILBOX_LOST)
         if exc.status == 403:
-            return ReaderError(PERMISSION, PERMISSION_LOST)
+            return ReaderError(MAILBOX, MAILBOX_DENIED)
         return ReaderError(PROTOCOL, NO_MAILBOX)
 
 
