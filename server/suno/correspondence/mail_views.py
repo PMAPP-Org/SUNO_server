@@ -62,6 +62,9 @@ from .mail_inbox import (
 )
 from .mail_rules import create_rule, move_rule, rule_from_message, sample_matches, update_rule
 from .mail_secrets import Secret, ingest_configured
+from .ms_config import microsoft_configured
+from .ms_connect import probe_microsoft
+from .ms_identity import APP_UNAVAILABLE
 from .org_views import _ctx, _page
 from .views import _context
 
@@ -71,6 +74,12 @@ ACTIONS = {
     "reanudar": (resume_account, "Cuenta reanudada."),
     "desactivar": (disable_account, "Cuenta desactivada: se borró la contraseña guardada."),
 }
+DISABLED_MICROSOFT = (
+    "Cuenta desactivada: se borró el permiso guardado. También puedes retirarlo en Microsoft, en "
+    "las aplicaciones de tu cuenta."
+)
+CREATED_MICROSOFT = "Cuenta guardada. Pulsa «Conectar con Microsoft» para autorizar la lectura."
+NEW_MICROSOFT = "Guarda la cuenta y conéctala con Microsoft: después se puede probar."
 
 
 def _manager(request: HttpRequest) -> RequestContext:
@@ -91,13 +100,28 @@ def _account(ctx: RequestContext, account_id: UUID) -> MailAccount:
 # --- Cuentas -------------------------------------------------------------------------------
 
 
+def _connect_label(account: MailAccount, microsoft: bool) -> str:
+    """El botón de la cuenta: vacío si no es de Microsoft, si ya funciona o si falta configurar."""
+    if not account.is_microsoft or not microsoft or account.status == "active":
+        return ""
+    return "Volver a conectar" if account.connected_at else "Conectar con Microsoft"
+
+
 @login_required(login_url="platform_login")
 @require_GET
 def accounts(request: HttpRequest) -> HttpResponse:
     ctx = _manager(request)
     counters = account_counters(ctx)
+    microsoft = microsoft_configured()
     rows = [
-        (account, counters.get(account.pk, {"filed": 0, "inbox": 0, "discarded": 0}))
+        {
+            "account": account,
+            "counts": counters.get(account.pk, {"filed": 0, "inbox": 0, "discarded": 0}),
+            "connect": _connect_label(account, microsoft),
+            # Microsoft sin permiso guardado: no se reanuda, se vuelve a conectar.
+            "can_resume": account.status in ("paused", "disabled")
+            and (bool(account.secret) or not account.is_microsoft),
+        }
         for account in scoped_qs(ctx, MailAccount)
         .select_related("default_project")
         .order_by("address")
@@ -105,6 +129,8 @@ def accounts(request: HttpRequest) -> HttpResponse:
     return _page(
         request, ctx, "suno/correspondence/mail_accounts.html", rows=rows,
         configured=ingest_configured(),
+        microsoft_missing=not microsoft and any(row["account"].is_microsoft for row in rows),
+        microsoft_down=any(row["account"].last_error == APP_UNAVAILABLE for row in rows),
     )  # fmt: skip
 
 
@@ -112,29 +138,39 @@ def _account_form(
     request: HttpRequest, ctx: RequestContext, account: MailAccount | None
 ) -> HttpResponse:
     projects = scoped_qs(ctx, Project).order_by("name")
+    microsoft = microsoft_configured()
     errors: list[str] = []
     result: ConnectionResult | None = None
     if request.method == "POST":
-        form = AccountForm(request.POST, projects=projects)
+        form = AccountForm(request.POST, projects=projects, microsoft=microsoft)
         action = request.POST.get("accion", "guardar")
         if action == "precargar":
             data = request.POST.copy()
             preset = PROVIDERS.get(data.get("provider", ""), PROVIDERS["other"])
             data["host"] = preset.host
             data["security"] = preset.security
-            form = AccountForm(data, projects=projects)
+            form = AccountForm(data, projects=projects, microsoft=microsoft)
             form.is_valid()
         elif form.is_valid():
             data_obj = form.to_data()
             password: str = Secret(form.cleaned_data.get("password") or "")
             try:
-                if action == "probar":
+                if action == "probar" and data_obj.is_microsoft:
+                    if account is None or not account.is_microsoft:
+                        raise CorrespondenceRejected([NEW_MICROSOFT])
+                    result = probe_microsoft(ctx, account)
+                elif action == "probar":
                     if not password and account is not None:
                         password = stored_password(ctx, account, data_obj)
                     result = probe_connection(ctx, data_obj, password)
                 elif account is None:
                     create_account(ctx, data_obj, password)
-                    messages.success(request, "Cuenta vinculada: se leerá en la próxima corrida.")
+                    messages.success(
+                        request,
+                        CREATED_MICROSOFT
+                        if data_obj.is_microsoft
+                        else "Cuenta vinculada: se leerá en la próxima corrida.",
+                    )
                     return redirect("correspondence_org:accounts")
                 else:
                     update_account(ctx, account.pk, data_obj, password)
@@ -154,12 +190,14 @@ def _account_form(
                 "since": default_since(timezone.localdate()),
             }
         )
-        form = AccountForm(initial=initial, projects=projects)
+        form = AccountForm(initial=initial, projects=projects, microsoft=microsoft)
     provider = str(form["provider"].value() or "other")
     return _page(
         request, ctx, "suno/correspondence/mail_account_form.html", form=form, account=account,
         errors=errors, result=result, help=PROVIDERS.get(provider, PROVIDERS["other"]).help,
-        configured=ingest_configured(),
+        configured=ingest_configured(), is_microsoft=provider == "microsoft",
+        microsoft_configured=microsoft,
+        connect=_connect_label(account, microsoft) if account is not None else "",
     )  # fmt: skip
 
 
@@ -194,6 +232,8 @@ def account_action(request: HttpRequest, account_id: UUID) -> HttpResponse:
         elif action in ACTIONS:
             function, done = ACTIONS[action]
             function(ctx, account.pk)
+            if action == "desactivar" and account.is_microsoft:
+                done = DISABLED_MICROSOFT
             messages.success(request, done)
     except CorrespondenceRejected as exc:
         for error in exc.errors[:5]:
