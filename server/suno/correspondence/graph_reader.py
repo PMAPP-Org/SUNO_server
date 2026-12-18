@@ -269,6 +269,9 @@ class GraphReader:
                 external_id=external_id,
                 conversation_id=conversation if len(conversation) <= MAX_CONVERSATION_ID else "",
                 complete=False,
+                # Si la lista viene, aunque sin `In-Reply-To` ni `References`, Microsoft entregó
+                # las cabeceras: el correo no responde a nada.
+                thread_headers=isinstance(row.get("internetMessageHeaders"), list),
             )
 
     @staticmethod

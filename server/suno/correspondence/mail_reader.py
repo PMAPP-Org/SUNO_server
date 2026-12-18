@@ -99,6 +99,10 @@ class Item:
     conversation_id: str = ""
     #: `False`: `headers` sale de los metadatos del proveedor y se completa con el `.eml`.
     complete: bool = True
+    #: `False`: los metadatos no traían las cabeceras del hilo (`In-Reply-To`, `References`).
+    #: Microsoft puede omitirlas en Enviados; ignorar ese correo sin descargarlo sería decidir a
+    #: ciegas (revisión de C3).
+    thread_headers: bool = True
 
 
 class Reader(Protocol):

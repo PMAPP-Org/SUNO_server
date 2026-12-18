@@ -50,7 +50,9 @@ from suno.core.models import (
     MailAccount,
     MailAccountStatus,
     MailFolderCursor,
+    MailFolderRole,
     MailMessage,
+    MailMode,
 )
 from suno.core.scoping import mail_ingest_user, scoped_qs
 
@@ -343,6 +345,20 @@ def _sync_folder(
         report.add(outcome.kind)
 
 
+def _blind_sent(account: MailAccount, folder: str, item: Item) -> bool:
+    """Revisión de C3: en modo personal, un enviado de Microsoft sin `internetMessageHeaders` se
+    ignoraría sin saber si responde a un hilo ya radicado. Se descarga y se decide con las
+    cabeceras del `.eml`, como en IMAP. Es lo más simple y seguro: no depende de que la
+    conversación de Outlook sea la misma en otros buzones, y solo cuesta descargar esos enviados.
+    Los Recibidos no lo necesitan: el remitente y las reglas se ven en los metadatos."""
+    return (
+        account.mode == MailMode.PERSONAL
+        and folder == MailFolderRole.SENT
+        and not item.complete
+        and not item.thread_headers
+    )
+
+
 def _one(
     ctx: RequestContext,
     account: MailAccount,
@@ -362,11 +378,18 @@ def _one(
     decision, index = classify_headers(
         ctx, account, folder, headers, rules, conversation_id=item.conversation_id
     )
-    if decision.action == IGNORE:
+
+    def skip(outcome: str = IGNORED) -> Outcome:
         advance(ctx, cursor.pk, uidvalidity, uid)
-        return Outcome(IGNORED)
+        return Outcome(outcome)
+
+    provisional = decision.action == IGNORE
+    if provisional and not _blind_sent(account, folder, item):
+        return skip()
 
     def too_large(size: int) -> Outcome:
+        if provisional:
+            return skip()
         return record_too_large(
             ctx, account, cursor.pk, folder, uidvalidity, uid, size, headers, decision, **identity
         )
@@ -378,8 +401,7 @@ def _one(
     except MessageTooLarge as exc:
         return too_large(exc.size)
     if raw is None:
-        advance(ctx, cursor.pk, uidvalidity, uid)
-        return Outcome(DUPLICATE)
+        return skip(IGNORED if provisional else DUPLICATE)
     if len(raw) > MAX_EML_BYTES:
         return too_large(len(raw))
     if not item.complete:
@@ -391,6 +413,8 @@ def _one(
         )
         if again.action != IGNORE:
             decision, index = again, full_index
+        elif provisional:
+            return skip()
     return ingest_message(
         ctx, account, cursor.pk, folder, uidvalidity, uid, raw, headers, decision, index,
         store=store, **identity,

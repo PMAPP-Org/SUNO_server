@@ -279,8 +279,8 @@ class ThreadTests(MicrosoftTestCase):
     def sent(self, number: int, to: str = "Ana <ana@interventoria.com>", **extra: Any) -> None:
         self.ms.add(
             message(
-                number, NOW, sender="Obra <obra@constructora.com>", to=to, conversation="hilo",
-                **extra,
+                number, NOW, sender="Obra <obra@constructora.com>", to=to,
+                **{"conversation": "hilo", **extra},
             ),
             "sentitems",
         )  # fmt: skip
@@ -318,6 +318,22 @@ class ThreadTests(MicrosoftTestCase):
         MailAccount.objects.filter(pk=self.w.account.pk).update(mode="personal")
         self.sent(2, to="Otro <otro@desconocido.co>")
         self.assertEqual(self.w.sync().counts, {"inbox": 1})
+
+    def test_personal_mode_a_sent_mail_without_thread_headers_is_downloaded(self) -> None:
+        # Revisión de C3: sin `internetMessageHeaders`, ignorar un enviado con los metadatos es
+        # provisional; se decide con las cabeceras del `.eml`.
+        self.first()
+        MailAccount.objects.filter(pk=self.w.account.pk).update(mode="personal")
+        unknown = "Otro <otro@desconocido.co>"
+        self.sent(2, to=unknown, in_reply_to="<1@x>", with_headers=False, conversation="otra")
+        self.sent(3, to=unknown, with_headers=False, conversation="otra-mas")
+        self.sent(4, to=unknown, conversation="y-otra")
+        self.assertEqual(self.w.sync().counts, {"inbox": 1, "ignored": 2})
+        self.assertEqual(MailMessage.objects.get(external_id="AAk2=").reason, "thread")
+        # El 3 se descargó para decidir; el 4 traía las cabeceras y no hizo falta.
+        self.assertEqual(len(self.ms.urls("AAk3=/$value")), 1)
+        self.assertEqual(len(self.ms.urls("AAk4=/$value")), 0)
+        self.assertFalse(MailMessage.objects.filter(external_id__in=["AAk3=", "AAk4="]).exists())
 
     def test_an_unverified_party_waits(self) -> None:
         self.first()
