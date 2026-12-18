@@ -376,6 +376,16 @@ class ProbeAndLinkTests(ConnectTestCase):
         self.assertIn("vuelve a conectar", self.probe().error)
         self.assertEqual(self.reload().status, "active")
 
+    def test_a_network_failure_in_the_sent_folder_is_not_hidden(self) -> None:
+        # Revisión de C3: solo «sin acceso» a Enviados se tolera; la red o el ritmo, no.
+        self.finish(self.start())
+        for status, text in ((503, "no respondió bien"), (429, "pidió esperar")):
+            with self.subTest(status=status):
+                self.ms.fail("sentitems", status)
+                found = self.probe()
+                self.assertFalse(found.ok)
+                self.assertIn(text, found.error)
+
     def test_admin_link(self) -> None:
         self.assertIn("/organizations/v2.0/adminconsent?", admin_link(self.account))
         self.finish(self.start())

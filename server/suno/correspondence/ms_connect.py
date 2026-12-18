@@ -398,9 +398,12 @@ def probe_microsoft(
         return ConnectionResult(ok=False, error=str(exc))
     try:
         client.check_folder("sentitems")
-    except (AccessDenied, SyncReset, ReaderError):
+    except (AccessDenied, SyncReset):
         # Solo compartieron Recibidos: la cuenta funciona sin Enviados.
         return ConnectionResult(ok=True, folders=("Recibidos",))
+    except ReaderError as exc:
+        # La red o el ritmo de Microsoft no son «sin Enviados» (revisión de C3).
+        return ConnectionResult(ok=False, error=str(exc))
     return ConnectionResult(ok=True, folders=("Recibidos", "Enviados"), sent_folder="Enviados")
 
 
