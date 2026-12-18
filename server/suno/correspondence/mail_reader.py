@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Protocol
 
 from suno.core.models import MailFolderCursor
@@ -29,6 +30,7 @@ __all__ = [
     "TLS",
     "Item",
     "LeaseLost",
+    "MessageTooLarge",
     "Reader",
     "ReaderError",
     "SyncReport",
@@ -45,10 +47,24 @@ class ReaderError(Exception):
     """Falla del proveedor. `kind` decide la espera; `message` es seguro para mostrarlo: nunca
     lleva la respuesta cruda ni una credencial."""
 
-    def __init__(self, kind: str, message: str) -> None:
+    def __init__(
+        self, kind: str, message: str, *, retry_after: timedelta | None = None, code: str = ""
+    ) -> None:
         self.kind = kind
         self.message = message
+        #: Lo que el proveedor pidió esperar (`Retry-After`), si lo dijo.
+        self.retry_after = retry_after
+        #: Código del proveedor (`invalid_grant`…), para decidir; no se muestra.
+        self.code = code
         super().__init__(message)
+
+
+class MessageTooLarge(Exception):
+    """El correo pasa del tope: se supo al descargarlo (Graph no dice el tamaño antes)."""
+
+    def __init__(self, size: int) -> None:
+        self.size = size
+        super().__init__(size)
 
 
 class LeaseLost(Exception):
