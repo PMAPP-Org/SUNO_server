@@ -41,8 +41,11 @@ class BrandingTests(SimpleTestCase):
         response = self.client.get("/admin/login/")
         self.assertContains(response, "suno/css/admin.css")
         self.assertNotContains(response, "suno/brand/Logo_Principal.png")
-        for field in ("username", "password", "otp_token", "csrfmiddlewaretoken"):
+        for field in ("username", "password", "csrfmiddlewaretoken"):
             self.assertContains(response, f'name="{field}"')
+        # django-otp >= 1.8 pide el código en un segundo paso, cuando la contraseña ya es
+        # correcta (lo prueba `test_admin_mfa`); el primer formulario no lo muestra.
+        self.assertNotContains(response, 'name="otp_token"')
 
     @override_settings(ADMIN_REQUIRE_OTP=False)
     def test_temporary_mfa_exception_remains_visible(self):

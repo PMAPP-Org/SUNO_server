@@ -108,7 +108,7 @@ La llave la genera quien administra el servidor, en su propio equipo: `ssh-keyge
 - [ ] `curl -s -o /dev/null -w '%{http_code}' https://<dominio>/v1/readyz` devuelve `200`.
 - [ ] `curl -sI https://<dominio>/v1/healthz` incluye una sola cabecera `strict-transport-security`.
 - [ ] Un login de prueba desde la app funciona.
-- [ ] `/admin/` responde 404 desde fuera de `CADDY_ADMIN_ALLOWED_IPS` y, por túnel SSH, pide usuario, contraseña **y código** de la app de autenticación.
+- [ ] `/admin/` responde 404 desde fuera de `CADDY_ADMIN_ALLOWED_IPS` y, por túnel SSH, pide usuario y contraseña y, en un segundo paso, el **código** de la app de autenticación (django-otp ≥ 1.8).
 - [ ] En Grafana todo está en verde y en Alertmanager no hay alertas críticas.
 
 ## Rollback
