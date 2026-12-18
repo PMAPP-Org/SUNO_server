@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.25.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.25.0...v0.25.1) (2026-12-18)
+
+
+### Corregido
+
+* **docker:** parchea login y passwd en la imagen (CVE-2026-150246) ([#194](https://github.com/PMAPP-Org/SUNO_server/issues/194)) ([cc117cb](https://github.com/PMAPP-Org/SUNO_server/commit/cc117cbe019cf6cac0d25f2fa6798f422e7bc13b))
+
+
+### Dependencias y build
+
+* **deps:** bump prom/blackbox-exporter from v0.29.1 to v0.30.0 in /infra ([#190](https://github.com/PMAPP-Org/SUNO_server/issues/190)) ([05e9e6b](https://github.com/PMAPP-Org/SUNO_server/commit/05e9e6beeb80e2037d9df9cb5493659165798e2d))
+* **deps:** bump the python group in /server with 8 updates ([#191](https://github.com/PMAPP-Org/SUNO_server/issues/191)) ([bbe01b9](https://github.com/PMAPP-Org/SUNO_server/commit/bbe01b90d3d65ed2a4447a8bbfc4717f15fd9fb7))
+
 ## [0.25.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.24.0...v0.25.0) (2026-12-13)
 
 
