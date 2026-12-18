@@ -7,7 +7,8 @@ Lo llama el periódico `correspondence.sync_mail` (una vez por organización) y 
    otro proceso que llegue a la vez no la lee. Se suelta al terminar (y vence solo si el proceso
    muere).
 2. Un **lector** según el proveedor (`mail_reader.Reader`, C3): abre la sesión, dice qué carpetas
-   se leen y entrega los correos nuevos de cada una. El de IMAP es `imap_reader`.
+   se leen y entrega los correos nuevos de cada una. El de IMAP es `imap_reader`; el de
+   Microsoft, `graph_reader`.
 3. Hasta `MAIL_SYNC_BATCH` correos por carpeta y `MAIL_SYNC_BUDGET_SECONDS` por cuenta (⚑D7): lo
    demás queda para la siguiente corrida.
 4. Por correo: decisión con las cabeceras, y el cuerpo solo si entra. Un correo que revienta por
@@ -17,6 +18,11 @@ Lo llama el periódico `correspondence.sync_mail` (una vez por organización) y 
 Errores de conexión o de autenticación: la cuenta pasa a `error`, espera el doble cada vez
 (hasta 1 h) y a las 24 h de racha pasa a `paused`. Tres fallas **de autenticación** seguidas la
 pausan antes (⚑D10): reintentar una contraseña mala bloquea el buzón en algunos proveedores.
+
+Microsoft (C3, spec 3.4): un permiso retirado o un buzón compartido sin acceso pausan **de
+inmediato** (reintentar no sirve); `Retry-After` manda sobre la espera creciente, con el mismo
+tope de 1 h; y una credencial inválida de la app de SUNO no es culpa de la cuenta: no cuenta como
+falla ni la pausa.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
@@ -46,7 +53,8 @@ from suno.core.models import (
 from suno.core.scoping import mail_ingest_user, scoped_qs
 
 from .classify import IGNORE
-from .eml import MAX_EML_BYTES
+from .eml import MAX_EML_BYTES, merge_headers, parse_headers
+from .graph_reader import MAILBOX, open_graph_reader
 from .imap import Connector
 from .imap_reader import SENT_NAMES, open_imap_reader, pick_sent_folder
 from .mail_ingest import (
@@ -58,6 +66,7 @@ from .mail_ingest import (
     classify_headers,
     ingest_message,
     load_rules,
+    locked_cursor,
     record_too_large,
 )
 from .mail_net import MailTargetRejected, Resolver
@@ -67,11 +76,15 @@ from .mail_reader import (
     PROTOCOL,
     Item,
     LeaseLost,
+    MessageTooLarge,
     Reader,
     ReaderError,
     SyncReport,
 )
-from .mail_secrets import MailSecretError, ingest_configured
+from .mail_secrets import MailSecretError, encrypt_secret, ingest_configured
+from .ms_config import load_config
+from .ms_http import Transport
+from .ms_identity import APP, PERMISSION
 
 __all__ = [
     "AUTH_FAILURES_TO_PAUSE",
@@ -94,6 +107,10 @@ AUTH_FAILURES_TO_PAUSE = 3
 QUARANTINED = "No se pudo procesar este correo: ábrelo en el webmail."
 PAUSED_24H = "Lleva 24 horas fallando: la cuenta quedó en pausa. Revisa y reanúdala."
 PAUSED_AUTH = "El servidor rechazó la contraseña tres veces: la cuenta quedó en pausa."
+PAUSED_MICROSOFT = "Pasó tres veces seguidas: la cuenta quedó en pausa. Vuelve a conectarla."
+RECONNECT = "El permiso guardado no se puede descifrar: vuelve a conectar la cuenta."
+#: Espera si falla la credencial de la app de SUNO: las cuentas vuelven solas al corregirla.
+APP_RETRY = timedelta(minutes=15)
 UNEXPECTED = "La lectura falló por un error inesperado; se reintentará."
 
 
@@ -161,23 +178,69 @@ def _mark_success(ctx: RequestContext, account: MailAccount, now: datetime) -> N
     )
 
 
+def _store_token(
+    ctx: RequestContext, account: MailAccount, owner: str, refresh: str, now: datetime
+) -> bool:
+    """Guarda el token de renovación nuevo si la cuenta sigue siendo de esta corrida y nadie
+    cambió la credencial entretanto (el gestor la volvió a conectar o la desactivó)."""
+    new = encrypt_secret(account.pk, refresh)
+    stored = (
+        scoped_qs(ctx, MailAccount)
+        .filter(pk=account.pk, sync_lease_owner=owner, secret=bytes(account.secret))
+        .update(secret=new, updated_at=now)
+    )
+    if stored == 1:
+        account.secret = new
+    return stored == 1
+
+
+def _mark_app_failure(
+    ctx: RequestContext, account: MailAccount, message: str, now: datetime
+) -> str:
+    """La credencial de la app de SUNO no sirve: se avisa y se espera, sin contarla como falla de
+    la cuenta."""
+    logger.error("Microsoft rechazó la credencial de la app de SUNO: revisa SUNO_MS_CLIENT_SECRET.")
+    scoped_qs(ctx, MailAccount).filter(pk=account.pk).update(
+        last_error=message[:300], last_error_at=now, next_sync_at=now + APP_RETRY
+    )
+    return "app_unavailable"
+
+
 def _mark_failure(
-    ctx: RequestContext, account: MailAccount, kind: str, message: str, now: datetime
+    ctx: RequestContext,
+    account: MailAccount,
+    kind: str,
+    message: str,
+    now: datetime,
+    retry_after: timedelta | None = None,
 ) -> str:
     """Espera creciente (el intervalo, el doble, … hasta 1 h) y pausa a las 24 h o a la tercera
     falla de autenticación. Devuelve el estado nuevo."""
+    if kind == APP:
+        return _mark_app_failure(ctx, account, message, now)
     with transaction.atomic():
         row = scoped_qs(ctx, MailAccount).select_for_update().get(pk=account.pk)
+        if row.is_microsoft and bytes(row.secret) != bytes(account.secret):
+            # La volvieron a conectar durante la corrida: la falla es del token anterior.
+            return row.status
         failures = row.failure_count + 1
         auth_failures = row.auth_failure_count + 1 if kind == AUTH else 0
         since = row.error_since or now
         delay = min(_interval() * (2 ** min(failures - 1, 12)), MAX_BACKOFF)
+        if retry_after is not None:
+            delay = min(retry_after, MAX_BACKOFF)
         status = str(MailAccountStatus.ERROR)
         text = message[:300]
-        if now - since >= PAUSE_AFTER:
+        if kind in (PERMISSION, MAILBOX):
+            status = str(MailAccountStatus.PAUSED)
+        elif now - since >= PAUSE_AFTER:
             status, text = str(MailAccountStatus.PAUSED), f"{message} {PAUSED_24H}"[:300]
         elif auth_failures >= AUTH_FAILURES_TO_PAUSE:
-            status, text = str(MailAccountStatus.PAUSED), f"{message} {PAUSED_AUTH}"[:300]
+            why = PAUSED_MICROSOFT if row.is_microsoft else PAUSED_AUTH
+            status, text = str(MailAccountStatus.PAUSED), f"{message} {why}"[:300]
+        if kind == PERMISSION:
+            # El token ya no sirve: no se guarda (mismo criterio que al desactivar, ⚑D12 de C2).
+            row.secret = b""
         before = row.status
         if row.status in (MailAccountStatus.ACTIVE, MailAccountStatus.ERROR):
             row.status = status
@@ -190,7 +253,7 @@ def _mark_failure(
         row.save(
             update_fields=[
                 "status", "last_error", "last_error_at", "error_since", "failure_count",
-                "auth_failure_count", "next_sync_at",
+                "auth_failure_count", "next_sync_at", "secret",
             ]
         )  # fmt: skip
         if row.status == MailAccountStatus.PAUSED and before != MailAccountStatus.PAUSED:
@@ -211,8 +274,8 @@ def _quarantine(
 ) -> None:
     headers = item.headers
     with transaction.atomic():
-        locked = scoped_qs(ctx, MailFolderCursor).select_for_update().get(pk=cursor.pk)
-        if locked.last_uid >= item.uid:
+        locked = locked_cursor(ctx, cursor.pk, item.uidvalidity, item.uid, item.external_id)
+        if locked is None:
             return
         scoped_qs(ctx, MailMessage).create(
             org_id=ctx.org_id,
@@ -221,6 +284,8 @@ def _quarantine(
             folder_name=locked.name,
             uid=item.uid,
             uidvalidity=item.uidvalidity,
+            external_id=item.external_id,
+            conversation_id=item.conversation_id,
             size=item.size,
             message_id="",
             from_address=headers.sender.email[:254] if headers.sender else "",
@@ -231,8 +296,9 @@ def _quarantine(
             note=QUARANTINED,
             received_at=timezone.now(),
         )
-        locked.last_uid = item.uid
-        locked.save(update_fields=["last_uid"])
+        if item.uid is not None:
+            locked.last_uid = item.uid
+            locked.save(update_fields=["last_uid"])
 
 
 def _sync_folder(
@@ -265,7 +331,8 @@ def _sync_folder(
         except ReaderError:
             raise
         except Exception:  # noqa: BLE001 — ⚑D18: el correo va a la bandeja y la cuenta sigue
-            logger.exception("Correo %s de la cuenta %s no se pudo procesar.", item.uid, account.pk)
+            which = item.uid if item.uid is not None else item.external_id
+            logger.exception("Correo %s de la cuenta %s no se pudo procesar.", which, account.pk)
             _quarantine(ctx, account, cursor, item)
             outcome = Outcome("unreadable")
         report.add(outcome.kind)
@@ -281,30 +348,47 @@ def _one(
 ) -> Outcome:
     folder, headers = cursor.role, item.headers
     uidvalidity, uid = item.uidvalidity, item.uid
+    identity = {"external_id": item.external_id, "conversation_id": item.conversation_id}
     if already_seen(ctx, account, headers.message_id, ""):
         # Spec 2, paso 5, antes de descargar: ya se leyó en otra carpeta o cuenta, o ya está
         # radicado a mano.
         advance(ctx, cursor.pk, uidvalidity, uid)
         return Outcome(DUPLICATE)
-    decision, index = classify_headers(ctx, account, folder, headers, rules)
+    decision, index = classify_headers(
+        ctx, account, folder, headers, rules, conversation_id=item.conversation_id
+    )
     if decision.action == IGNORE:
         advance(ctx, cursor.pk, uidvalidity, uid)
         return Outcome(IGNORED)
-    if item.size > MAX_EML_BYTES:
+
+    def too_large(size: int) -> Outcome:
         return record_too_large(
-            ctx, account, cursor.pk, folder, uidvalidity, uid, item.size, headers, decision
+            ctx, account, cursor.pk, folder, uidvalidity, uid, size, headers, decision, **identity
         )
-    raw = item.fetch()
+
+    if item.size > MAX_EML_BYTES:
+        return too_large(item.size)
+    try:
+        raw = item.fetch()
+    except MessageTooLarge as exc:
+        return too_large(exc.size)
     if raw is None:
         advance(ctx, cursor.pk, uidvalidity, uid)
         return Outcome(DUPLICATE)
     if len(raw) > MAX_EML_BYTES:
-        return record_too_large(
-            ctx, account, cursor.pk, folder, uidvalidity, uid, len(raw), headers, decision
+        return too_large(len(raw))
+    if not item.complete:
+        # Microsoft: se decidió con los metadatos. El `.eml` trae las cabeceras completas (el hilo
+        # de un enviado, por ejemplo), así que la decisión final es la misma que en IMAP.
+        headers = merge_headers(parse_headers(raw, tz=ZoneInfo(settings.TIME_ZONE)), headers)
+        again, full_index = classify_headers(
+            ctx, account, folder, headers, rules, conversation_id=item.conversation_id
         )
+        if again.action != IGNORE:
+            decision, index = again, full_index
     return ingest_message(
         ctx, account, cursor.pk, folder, uidvalidity, uid, raw, headers, decision, index,
-        store=store,
+        store=store, **identity,
     )  # fmt: skip
 
 
@@ -318,6 +402,7 @@ def sync_account(
     resolver: Resolver | None = None,
     store: BlobStore | None = None,
     clock: Callable[[], float] = time.monotonic,
+    transport: Transport | None = None,
 ) -> SyncReport:
     """Lee una cuenta. `force` (Sincronizar ahora) no espera a `next_sync_at`. `now` fija la
     hora (pruebas); si no, cada paso usa la hora real (revisión de C2: el arriendo y los estados
@@ -346,9 +431,23 @@ def sync_account(
         ):
             report.status = "skipped"
             return report
+        config = load_config() if account.is_microsoft else None
+        if account.is_microsoft and config is None:
+            report.status = "not_configured"
+            return report
         reader: Reader | None = None
         try:
-            reader = open_imap_reader(ctx, account, connector=connector, resolver=resolver)
+            if config is not None:
+                reader = open_graph_reader(
+                    ctx,
+                    account,
+                    config,
+                    save_token=lambda new: _store_token(ctx, account, owner, new, current()),
+                    started=current(),
+                    transport=transport,
+                )
+            else:
+                reader = open_imap_reader(ctx, account, connector=connector, resolver=resolver)
             deadline = clock() + float(settings.MAIL_SYNC_BUDGET_SECONDS)
             rules = load_rules(ctx, account)
             for cursor in reader.cursors():
@@ -359,13 +458,16 @@ def sync_account(
             report.status, report.partial = "lease_lost", True
             return report
         except MailSecretError as exc:
-            report.status = _mark_failure(ctx, account, AUTH, str(exc), current())
+            text = RECONNECT if account.is_microsoft else str(exc)
+            report.status = _mark_failure(ctx, account, AUTH, text, current())
             return report
         except MailTargetRejected as exc:
             report.status = _mark_failure(ctx, account, NETWORK, str(exc), current())
             return report
         except ReaderError as exc:
-            report.status = _mark_failure(ctx, account, exc.kind, exc.message, current())
+            report.status = _mark_failure(
+                ctx, account, exc.kind, exc.message, current(), exc.retry_after
+            )
             return report
         except Exception:  # noqa: BLE001 — revisión de C2: una falla inesperada no revienta el job
             # Cuenta como falla de protocolo: espera creciente, error visible y pausa a las 24 h.
@@ -388,6 +490,7 @@ def sync_organization(
     connector: Connector | None = None,
     resolver: Resolver | None = None,
     store: BlobStore | None = None,
+    transport: Transport | None = None,
 ) -> dict[str, Any]:
     """El periódico: las cuentas activas o con error que ya toca leer, la menos reciente
     primero."""
@@ -409,8 +512,9 @@ def sync_organization(
     for account_id in due:
         # Sin `now=moment`: cada cuenta usa la hora real al tomarla (revisión de C2).
         report = sync_account(
-            ctx, account_id, now=now, connector=connector, resolver=resolver, store=store
-        )
+            ctx, account_id, now=now, connector=connector, resolver=resolver, store=store,
+            transport=transport,
+        )  # fmt: skip
         totals[report.status] = totals.get(report.status, 0) + 1
         for kind, count in report.counts.items():
             totals[kind] = totals.get(kind, 0) + count

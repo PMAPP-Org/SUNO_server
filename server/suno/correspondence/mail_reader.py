@@ -10,6 +10,7 @@ anterior ya quedó guardado. Si la corrida se corta, el generador se cierra dond
 un avance que no ocurrió.
 
 - `imap_reader.ImapReader`: C2, sin cambio de comportamiento.
+- `graph_reader.GraphReader`: Microsoft Graph (C3).
 """
 
 from __future__ import annotations
@@ -86,11 +87,18 @@ class Item:
     """Un correo por leer: lo que hace falta para decidir antes de descargarlo."""
 
     headers: HeaderInfo
+    #: Bytes del correo; 0 si el proveedor no lo dice.
     size: int
-    #: El `.eml` completo; `None` si ya no está.
+    #: El `.eml` completo; `None` si ya no está. Puede lanzar `MessageTooLarge`.
     fetch: Callable[[], bytes | None]
-    uidvalidity: int
-    uid: int
+    #: Identidad en IMAP…
+    uidvalidity: int | None = None
+    uid: int | None = None
+    #: … o en Microsoft Graph (id inmutable). Exactamente una de las dos.
+    external_id: str = ""
+    conversation_id: str = ""
+    #: `False`: `headers` sale de los metadatos del proveedor y se completa con el `.eml`.
+    complete: bool = True
 
 
 class Reader(Protocol):
