@@ -121,3 +121,63 @@ Para crear a mano en GitHub con la etiqueta `known-issue`. Cada uno enlaza a [AD
 **Cómo se nota.** Solo en el log del servidor, con un 502 durante una conexión.
 
 **Qué haría falta.** Aplicar el mismo filtro al registrador por defecto de Caddy.
+
+---
+
+## 11. Correspondencia: si una organización quita la app de SUNO, sus cuentas no se pausan
+
+**Qué pasa.** Desde la revisión de código de C3, `unauthorized_client` con AADSTS 70001, 700016 o 7000112 se trata como falla de la app de SUNO: ninguna cuenta se pausa ni pierde su token, y la lista muestra «La conexión con Microsoft no está disponible». Microsoft da el mismo 700016 cuando el administrador de **una** organización quita la app de su Entra. Entonces las cuentas de esa organización reintentan cada 15 minutos con un aviso que manda a hablar con quien opera SUNO, cuando lo que hace falta es que su administrador vuelva a aprobar la app.
+
+**Por qué se dejó así.** Lo más común es un error de configuración de SUNO (id equivocado, app borrada o desactivada) y pausar todas las cuentas por eso es peor. Por la respuesta del servidor de tokens no se distinguen los dos casos.
+
+**Cómo se nota.** Todas las cuentas de una sola organización con «no está disponible» mientras las de las demás leen bien.
+
+**Qué haría falta.** Si la falla se repite solo en las cuentas de un `ms_tenant_id`, mostrar en ellas el enlace de aprobación del administrador. Otra opción es pausarlas al cabo de un día.
+
+---
+
+## 12. Correspondencia: la lista de números AADSTS de «app no encontrada» es fija
+
+**Qué pasa.** `ms_identity._APP_GONE` reconoce 70001, 700016 y 7000112. Si Microsoft usa otro número para el mismo caso, la falla cae en «pausa sin borrar el token»: no se pierde nada, pero las cuentas se pausan aunque la causa sea la app.
+
+**Por qué se dejó así.** Microsoft pide decidir por el campo `error`, y los números solo se usan para no pausar cuentas por un error de SUNO.
+
+**Cómo se nota.** Todas las cuentas de Microsoft en pausa a la vez, con «Reanudar» disponible.
+
+**Qué haría falta.** Revisar la lista con la tabla de códigos de Microsoft cuando cambie, o avisar cuando muchas cuentas se pausen a la vez.
+
+---
+
+## 13. Correspondencia: un enlace de Graph hacia `/users/<id>` en una cuenta propia detiene la lectura
+
+**Qué pasa.** Desde la revisión de código de C3, `@odata.nextLink` y `@odata.deltaLink` solo se siguen si son del mismo buzón: `me` en una cuenta propia, y `users/<correo>` en un buzón compartido. Si Microsoft devolviera para una cuenta propia un enlace con `users/<id>` (el GUID del usuario), la corrida terminaría con error en vez de seguirlo.
+
+**Por qué se dejó así.** Es la opción segura: el token de acceso sirve para todos los buzones que esa persona puede abrir. La documentación y las pruebas de Microsoft muestran enlaces con el mismo prefijo que la petición, pero no se ha probado con una cuenta real.
+
+**Cómo se nota.** Una cuenta de Microsoft en error con «Microsoft respondió algo que SUNO no esperaba» desde la segunda página o desde la marca guardada.
+
+**Qué haría falta.** Probarlo con cuentas reales (Task 14, paso 3) y, si ocurre, aceptar también `users/<ms_user_id>`.
+
+---
+
+## 14. Correspondencia: en modo personal se descargan los enviados que llegan sin cabeceras de hilo
+
+**Qué pasa.** Si Microsoft no entrega `internetMessageHeaders` en un enviado de una cuenta en modo personal, SUNO lo descarga para decidir con las cabeceras del `.eml`, aunque al final lo ignore. El modo personal promete no descargar lo que no entra.
+
+**Por qué se dejó así.** Sin esas cabeceras no se sabe si el correo responde a un hilo ya radicado. Se descarta en memoria y no se guarda. La otra opción, buscar la conversación de Outlook en las demás cuentas de la organización, no se hizo: no está garantizado que `conversationId` coincida entre buzones y podría ligar un correo a la obra de otro buzón.
+
+**Cómo se nota.** Más tráfico hacia Graph en cuentas personales con muchos enviados.
+
+**Qué haría falta.** Medirlo con cuentas reales. Si pesa, pedir solo `internetMessageHeaders` de ese correo antes de descargarlo entero.
+
+---
+
+## 15. Correspondencia: volver a una versión anterior a la 0037 exige un paso a mano
+
+**Qué pasa.** El rollback automático de `deploy.sh` levanta la imagen anterior sobre el esquema nuevo. El C2 de antes ve las cuentas de Microsoft como IMAP sin servidor y las marca con error, y a las 24 h las pausa. No se conecta a ninguna parte.
+
+**Por qué se dejó así.** Revertir la migración borra los tokens y pasa las cuentas a IMAP desactivadas, así que no conviene hacerlo de forma automática.
+
+**Cómo se nota.** Tras un rollback, las cuentas de Microsoft con un error de servidor IMAP.
+
+**Qué haría falta.** Seguir el runbook (`docs/operacion/despliegue.md`, «Release de Microsoft 365 y Outlook»): revertir la `0037` o pausar antes las cuentas de Microsoft.

@@ -259,3 +259,12 @@ Las decisiones ⚑D1–⚑D27 del [plan de implementación](2026-12-15-correspon
 - **Spec 1.1 y 1.4, campos que no lista:** `MailOAuthFlow.session_hash` y `result`; `MailFolderCursor.read_from`.
 - **Spec 2.2, paso 5:** también en una cuenta propia se lee Recibidos (⚑D12); en una compartida, Enviados es opcional (⚑D9).
 - **Spec 4, "Página de retorno":** además del `no-referrer` hace falta que Caddy no lo pise y que su log no guarde el código (⚑D18).
+
+### Cambios de la revisión de código (2026-12-18)
+
+La tabla de arriba es la del plan tal como se aprobó. La revisión de código cambió estas decisiones (fila 62 de `docs/bugs/historial.md`):
+
+- **⚑D13:** `unauthorized_client` con AADSTS 70001, 700016 o 7000112 es falla de la app de SUNO, como `invalid_client`: no pausa cuentas. El token se borra solo con `invalid_grant`, `interaction_required` y `consent_required`. Las demás negativas (`unauthorized_client`, `access_denied`, `login_required`) y el `403` de Graph en el buzón propio pausan **conservando** el token.
+- **⚑D11:** en modo personal, un enviado sin `internetMessageHeaders` se descarga para decidir con las cabeceras del `.eml`, en vez de ignorarse con los metadatos.
+- **Spec 4, "Destinos fijos":** además del esquema, el servidor y la ruta, el enlace de Graph debe ser del mismo buzón (`me` o `users('<correo>')` del compartido).
+- **Spec 2.4:** desactivar gasta las conexiones en curso; una que vuelve después no reactiva la cuenta.
