@@ -70,7 +70,10 @@ def public_origin(value: str) -> str:
         return ""
     if parts.scheme != "https" and not (parts.scheme == "http" and host in _LOCAL):
         return ""
-    return f"{parts.scheme}://{host}" + (f":{port}" if port else "")
+    # El puerto por defecto no se escribe: Microsoft compara la dirección de regreso como texto y
+    # la registrada en Entra no lo lleva (revisión de C3).
+    default = {"https": 443, "http": 80}[parts.scheme]
+    return f"{parts.scheme}://{host}" + (f":{port}" if port and port != default else "")
 
 
 def _client_secret() -> Secret:

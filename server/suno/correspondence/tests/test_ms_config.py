@@ -78,6 +78,9 @@ class OriginTests(unittest.TestCase):
             "https://registros.ejemplo.com:8443": "https://registros.ejemplo.com:8443",
             "http://localhost:8000": "http://localhost:8000",
             "https://localhost": "https://localhost",
+            # Revisión de C3: el puerto por defecto no se escribe (Microsoft compara el texto).
+            "https://registros.ejemplo.com:443": "https://registros.ejemplo.com",
+            "http://localhost:80": "http://localhost",
             "http://registros.ejemplo.com": "",
             "https://:80": "",
             "https://x.co/ruta": "",
