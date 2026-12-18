@@ -8,6 +8,11 @@ leídos por la ingesta y reglas de clasificación.
   segura con dos cuentas leyendo a la vez el mismo correo (⚑D5).
 - `MailRule.priority` es única por organización y **diferida**: así se intercambian dos
   prioridades dentro de una transacción (⚑D19).
+
+Pieza C3 (Microsoft 365 y Outlook): `provider = microsoft` usa OAuth en lugar de servidor, usuario
+y contraseña. `MailAccount.secret` guarda entonces el token de renovación, cifrado igual. Los
+`CHECK` exigen los datos de IMAP solo en IMAP, y una sola identidad por correo: UID o
+`external_id`.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ class MailProvider(models.TextChoices):
     GMAIL = "gmail", "Gmail"
     WORKSPACE = "workspace", "Google Workspace"
     OTHER = "other", "Otro servidor IMAP"
+    MICROSOFT = "microsoft", "Microsoft 365 / Outlook"
 
 
 class MailSecurity(models.TextChoices):
@@ -41,10 +47,26 @@ class MailMode(models.TextChoices):
 
 
 class MailAccountStatus(models.TextChoices):
+    #: Solo Microsoft: la cuenta existe y nadie la ha autorizado todavía.
+    PENDING = "pending", "Sin conectar"
     ACTIVE = "active", "Activa"
     ERROR = "error", "Con error"
     PAUSED = "paused", "En pausa"
     DISABLED = "disabled", "Desactivada"
+
+
+class MailOAuthResult(models.TextChoices):
+    """En qué terminó una conexión con Microsoft (los textos están en `ms_views`)."""
+
+    CONNECTED = "connected", "Conectada"
+    WRONG_ACCOUNT = "wrong_account", "Otra cuenta"
+    NO_MAILBOX = "no_mailbox", "Sin acceso al buzón"
+    ADMIN = "admin", "Falta el administrador"
+    CANCELLED = "cancelled", "Cancelada"
+    CHANGED = "changed", "La cuenta cambió"
+    FORBIDDEN = "forbidden", "Sin permiso en SUNO"
+    UNAVAILABLE = "unavailable", "Microsoft no disponible"
+    FAILED = "failed", "Falló"
 
 
 class MailFolderRole(models.TextChoices):
@@ -98,15 +120,33 @@ class MailAccount(OrgScopedModel):
     provider = models.CharField(
         max_length=12, choices=MailProvider.choices, verbose_name="proveedor"
     )
-    host = models.CharField(max_length=253, verbose_name="servidor IMAP")
-    port = models.PositiveSmallIntegerField(default=993, verbose_name="puerto")
-    security = models.CharField(
-        max_length=10, choices=MailSecurity.choices, default=MailSecurity.SSL
+    #: Servidor, puerto, seguridad y usuario: obligatorios en IMAP y vacíos en Microsoft.
+    host = models.CharField(max_length=253, blank=True, verbose_name="servidor IMAP")
+    port = models.PositiveSmallIntegerField(
+        null=True, blank=True, default=993, verbose_name="puerto"
     )
-    username = models.CharField(max_length=254, verbose_name="usuario")
-    #: Contraseña cifrada (`mail_secrets.encrypt_secret`). Vacía: no hay contraseña guardada
-    #: (por ejemplo, tras desactivar la cuenta, ⚑D12).
+    security = models.CharField(
+        max_length=10, blank=True, choices=MailSecurity.choices, default=MailSecurity.SSL
+    )
+    username = models.CharField(max_length=254, blank=True, verbose_name="usuario")
+    #: Contraseña (IMAP) o token de renovación (Microsoft), cifrado
+    #: (`mail_secrets.encrypt_secret`). Vacío: no hay credencial guardada (por ejemplo, tras
+    #: desactivar la cuenta, ⚑D12).
     secret = models.BinaryField(default=b"", editable=False)
+    #: Microsoft: el buzón es compartido; lo lee la persona que conectó la cuenta.
+    #: Con `db_default` (aquí y en las columnas nuevas de abajo): la versión anterior, que no las
+    #: conoce, sigue pudiendo insertar filas durante el despliegue o tras un rollback (ADR-0025).
+    is_shared = models.BooleanField(
+        default=False, db_default=False, verbose_name="buzón compartido"
+    )
+    #: Identidad estable de quien autorizó (`tid` y `oid`) y su correo, solo para mostrarlo.
+    ms_tenant_id = models.CharField(max_length=36, blank=True, editable=False, db_default="")
+    ms_user_id = models.CharField(max_length=36, blank=True, editable=False, db_default="")
+    ms_username = models.CharField(
+        max_length=254, blank=True, db_default="", verbose_name="conectada por"
+    )
+    connected_at = models.DateTimeField(null=True, blank=True)
+    connected_by = _author("conectó", null=True)
     mode = models.CharField(max_length=10, choices=MailMode.choices, verbose_name="modo")
     default_project = models.ForeignKey(
         "core.Project",
@@ -150,19 +190,45 @@ class MailAccount(OrgScopedModel):
             models.CheckConstraint(
                 condition=Q(address=Lower("address")), name="mail_account_address_lower"
             ),
+            # IMAP con todos sus datos; Microsoft sin ninguno.
             models.CheckConstraint(
-                condition=Q(security="ssl", port=993) | Q(security="starttls", port=143),
-                name="mail_account_port_security",
+                condition=Q(
+                    ~Q(provider="microsoft"),
+                    ~Q(host=""),
+                    ~Q(username=""),
+                    # Explícito: con el puerto nulo, la comparación de abajo da NULL y pasaría.
+                    Q(port__isnull=False),
+                    Q(security="ssl", port=993) | Q(security="starttls", port=143),
+                )
+                | Q(provider="microsoft", host="", port__isnull=True, security="", username=""),
+                name="mail_account_server",
             ),
             models.CheckConstraint(
-                condition=Q(provider__in=["hostinger", "gmail", "workspace", "other"]),
+                condition=Q(provider__in=["hostinger", "gmail", "workspace", "other", "microsoft"]),
                 name="mail_account_provider",
+            ),
+            # Lo propio de Microsoft queda vacío en las demás, y `pending` no guarda token.
+            models.CheckConstraint(
+                condition=Q(provider="microsoft")
+                | Q(
+                    is_shared=False,
+                    ms_tenant_id="",
+                    ms_user_id="",
+                    ms_username="",
+                    connected_at__isnull=True,
+                    connected_by__isnull=True,
+                ),
+                name="mail_account_microsoft_only",
+            ),
+            models.CheckConstraint(
+                condition=~Q(status="pending") | Q(provider="microsoft", secret=b""),
+                name="mail_account_pending",
             ),
             models.CheckConstraint(
                 condition=Q(mode__in=["dedicated", "personal"]), name="mail_account_mode"
             ),
             models.CheckConstraint(
-                condition=Q(status__in=["active", "error", "paused", "disabled"]),
+                condition=Q(status__in=["pending", "active", "error", "paused", "disabled"]),
                 name="mail_account_status",
             ),
         ]
@@ -170,9 +236,66 @@ class MailAccount(OrgScopedModel):
     def __str__(self) -> str:
         return self.address
 
+    @property
+    def is_microsoft(self) -> bool:
+        return self.provider == MailProvider.MICROSOFT
+
+
+class MailOAuthFlow(OrgScopedModel):
+    """Una conexión con Microsoft en curso (C3, spec 1.4). Vence a los 10 minutos y sirve una
+    sola vez. Del `state` y de la sesión solo se guarda la huella; el `code_verifier` va cifrado
+    y se borra al usarlo. `security.purge_logs` borra las filas de más de un día."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(MailAccount, on_delete=models.CASCADE, related_name="oauth_flows")
+    user = models.ForeignKey("core.AppUser", on_delete=models.CASCADE, related_name="+")
+    state_hash = models.CharField(max_length=64, unique=True)
+    session_hash = models.CharField(max_length=64)
+    code_verifier = models.BinaryField(default=b"", editable=False)
+    nonce = models.CharField(max_length=64)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    #: Vacío hasta que Microsoft devuelve al usuario.
+    result = models.CharField(max_length=16, blank=True, choices=MailOAuthResult.choices)
+
+    class Meta:
+        db_table = "mail_oauth_flow"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    result__in=[
+                        "",
+                        "connected",
+                        "wrong_account",
+                        "no_mailbox",
+                        "admin",
+                        "cancelled",
+                        "changed",
+                        "forbidden",
+                        "unavailable",
+                        "failed",
+                    ]
+                ),
+                name="mail_oauth_flow_result",
+            ),
+            models.CheckConstraint(
+                condition=Q(expires_at__gt=F("created_at")), name="mail_oauth_flow_expires"
+            ),
+            models.CheckConstraint(
+                condition=Q(used_at__isnull=True) | Q(code_verifier=b""),
+                name="mail_oauth_flow_used_clean",
+            ),
+        ]
+        indexes = [models.Index(fields=["org", "created_at"], name="mail_oauth_flow_created_idx")]
+
 
 class MailFolderCursor(OrgScopedModel):
-    """Hasta dónde se leyó una carpeta (spec 1.2)."""
+    """Hasta dónde se leyó una carpeta (spec 1.2).
+
+    IMAP usa `uidvalidity` y `last_uid`. Microsoft usa `read_from` (lo recibido antes de esa hora
+    ya se leyó) y `delta_link` (la dirección con la que sigue `messages/delta`; vacía mientras se
+    lee lo anterior)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(MailAccount, on_delete=models.CASCADE, related_name="cursors")
@@ -181,6 +304,8 @@ class MailFolderCursor(OrgScopedModel):
     name = models.CharField(max_length=300)
     uidvalidity = models.BigIntegerField(null=True, blank=True)
     last_uid = models.BigIntegerField(default=0)
+    delta_link = models.TextField(blank=True, default="", db_default="")
+    read_from = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "mail_folder_cursor"
@@ -282,8 +407,12 @@ class MailMessage(OrgScopedModel):
     #: Nombre real de la carpeta al leerlo: con el UIDVALIDITY y el UID identifica el correo en
     #: el servidor (dos carpetas de enviados pueden compartir UIDVALIDITY; revisión de C2).
     folder_name = models.CharField(max_length=300, default="")
-    uid = models.BigIntegerField()
-    uidvalidity = models.BigIntegerField()
+    uid = models.BigIntegerField(null=True, blank=True)
+    uidvalidity = models.BigIntegerField(null=True, blank=True)
+    #: Id inmutable de Microsoft Graph; vacío en IMAP. Distingue mayúsculas.
+    external_id = models.CharField(max_length=1024, blank=True, default="", db_default="")
+    #: Conversación de Outlook: reconoce un hilo cuando faltan las cabeceras (C3, spec 3.3).
+    conversation_id = models.CharField(max_length=512, blank=True, default="", db_default="")
     message_id = models.CharField(max_length=998, blank=True)
     #: Huella del `.eml`; vacía si no se descargó (demasiado grande).
     sha256 = models.CharField(max_length=64, blank=True)
@@ -376,6 +505,17 @@ class MailMessage(OrgScopedModel):
                 condition=Q(folder_role__in=["inbox", "sent"]), name="mail_message_folder_role"
             ),
             models.CheckConstraint(condition=Q(uid__gt=0), name="mail_message_uid_positive"),
+            # Exactamente una identidad: el UID de IMAP o el id de Microsoft.
+            models.CheckConstraint(
+                condition=Q(uid__isnull=False, uidvalidity__isnull=False, external_id="")
+                | Q(~Q(external_id=""), uid__isnull=True, uidvalidity__isnull=True),
+                name="mail_message_one_identity",
+            ),
+            models.UniqueConstraint(
+                fields=["account", "external_id"],
+                condition=~Q(external_id=""),
+                name="mail_message_external_id_uq",
+            ),
             models.CheckConstraint(
                 condition=Q(
                     reason__in=[
@@ -426,6 +566,11 @@ class MailMessage(OrgScopedModel):
                 name="mail_message_inbox_project_idx",
             ),
             models.Index(fields=["communication"], name="mail_message_communication_idx"),
+            models.Index(
+                fields=["account", "conversation_id"],
+                condition=Q(communication__isnull=False) & ~Q(conversation_id=""),
+                name="mail_message_conversation_idx",
+            ),
         ]
 
     def __str__(self) -> str:
