@@ -137,6 +137,9 @@ class DetailTests(ProjectPagesCase):
         self.assertContains(page, "Falta el concepto del diseñador.")
         self.assertContains(page, f"/{notice.pk}/")
         self.assertContains(page, "Nueva fecha límite: 07/05/2026")
+        # En el tope ya no se ofrece el formulario: el servicio lo rechazaría siempre.
+        self.assertContains(page, "Ya no se puede prorrogar más")
+        self.assertNotContains(page, "Prorrogar</button>")
         response = self.client.post(
             f"{self.root}{item.pk}/prorrogar/", {"new_due_on": "", "reason": ""}, follow=True
         )

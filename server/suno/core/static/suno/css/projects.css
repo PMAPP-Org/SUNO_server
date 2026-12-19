@@ -390,6 +390,21 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .co-signal-overdue { border-color: var(--suno-red); color: var(--suno-red); font-weight: 600; }
 .co-signal-today { border-color: var(--suno-red); font-weight: 600; }
 .co-signal-soon { border-color: var(--suno-amber); }
+/* "Mis pendientes" y la lista (C4a): a 1440 px caben todas las columnas, con "Tomarla" a la vista;
+   en el teléfono cada fila es una ficha, para que el estado no quede fuera de la pantalla. */
+.co-followup td.pj-name { min-width: 170px; overflow-wrap: anywhere; }
+.co-followup td.pj-wrap { min-width: 100px; }
+.co-followup td.co-side { min-width: 84px; white-space: normal; }
+.co-followup .co-inline-form .button { margin-top: 4px; }
+.co-after { margin-top: 16px; }
+@media (max-width: 767px) {
+  .co-followup thead { display: none; }
+  .co-followup tr, .co-followup td { display: block; }
+  .co-followup tr { padding: 8px 0; border-bottom: 1px solid var(--suno-line); }
+  .co-followup td, .co-followup td.pj-wrap { max-width: none; padding: 2px 0; border: 0; white-space: normal; }
+  .co-followup td:first-child { font-weight: 600; }
+  .co-followup td[data-label]::before { content: attr(data-label) ": "; color: var(--suno-muted); }
+}
 .co-closed, .co-no_response_needed, .co-void { color: var(--suno-muted); }
 .co-form { display: grid; gap: 16px; }
 .co-form fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }

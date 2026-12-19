@@ -44,7 +44,10 @@
   <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="responsable" value=""><p class="co-actions"><button class="button secondary" type="submit">Soltarla</button></p></form>
   {% endif %}
   {% if can_extend %}
-  <h3>Prorrogar</h3>
+  <h3 class="co-after">Prorrogar</h3>
+  {% if extension_cap and extension_cap <= communication.response_due_on %}
+  <p class="cl-note">Ya no se puede prorrogar más: la Ley 1755 permite hasta el doble del plazo inicial, que se cumple el {{ extension_cap|date:"d/m/Y" }}.</p>
+  {% else %}
   <p class="cl-note">{% if extension_cap %}Este tipo está sujeto a la Ley 1755: la nueva fecha puede ir hasta el {{ extension_cap|date:"d/m/Y" }}, el doble del plazo inicial.{% else %}Este tipo no tiene tope de ley.{% endif %} SUNO no envía correos: informa tú a la contraparte el motivo y la nueva fecha.</p>
   <form method="post" action="{% url 'correspondence:extend' project.pk communication.pk %}" class="co-form">
     <div class="co-grid">
@@ -55,6 +58,7 @@
     {% csrf_token %}
     <p class="co-actions"><button class="button secondary" type="submit">Prorrogar</button></p>
   </form>
+  {% endif %}
   {% endif %}
 </section>
 {% endif %}

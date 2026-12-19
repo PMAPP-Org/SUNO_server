@@ -17,7 +17,7 @@
     <button class="button" type="submit">Filtrar</button>
   </form>
   {% if filters.section %}<p class="cl-note">Viendo una sección de Mis pendientes. <a href="{% url 'correspondence_org:followup_list' %}">Ver todas las pendientes</a></p>{% endif %}
-  {% if can_export %}<p class="co-actions"><a class="button secondary" href="{% url 'correspondence_org:followup_export' %}{% if filters.query %}?{{ filters.query }}{% endif %}">Exportar (Excel)</a></p>{% endif %}
+  {% if can_export %}<p class="co-actions co-after"><a class="button secondary" href="{% url 'correspondence_org:followup_export' %}{% if filters.query %}?{{ filters.query }}{% endif %}">Exportar (Excel)</a></p>{% endif %}
 </section>
 <section class="pj-panel">
   {% if rows %}
