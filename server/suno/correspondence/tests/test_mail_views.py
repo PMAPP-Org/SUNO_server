@@ -133,6 +133,18 @@ class MailPagesTests(TestCase):
         self.assertEqual(used, [PASSWORD])
         self.assertNotContains(page, PASSWORD)
 
+    @override_settings(RATE_LIMITS={"mail_probe:user": (0, 300)})
+    def test_probe_over_the_limit_says_to_wait(self) -> None:
+        """#180: pasado el límite, la página lo dice y no se abre ninguna conexión."""
+        data = self.form(
+            provider="hostinger", address=self.w.account.address, host="imap.hostinger.com",
+            password="", accion="probar", mode="dedicated", default_project="",
+        )  # fmt: skip
+        with mock.patch("suno.correspondence.mail_accounts.ImapSession.open") as opened:
+            page = self.client.post(f"{ROOT}cuentas/{self.w.account.pk}/", data)
+        self.assertContains(page, "Probaste la conexión muchas veces seguidas")
+        opened.assert_not_called()
+
     def test_a_new_server_never_receives_the_stored_password(self) -> None:
         """Regresión (revisión de C2, crítico): "Probar" o "Guardar" con otro servidor y sin
         contraseña usaba la guardada."""

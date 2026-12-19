@@ -375,6 +375,15 @@ class ProbeAndLinkTests(ConnectTestCase):
         self.assertIn("vuelve a conectar", self.probe().error)
         self.assertEqual(self.reload().status, "active")
 
+    def test_probe_has_the_same_limit_as_imap(self) -> None:
+        """#180: también la prueba de Microsoft cuenta contra el límite del usuario."""
+        self.finish(self.start())
+        with (
+            override_settings(RATE_LIMITS={"mail_probe:user": (0, 300)}),
+            self.assertRaises(CorrespondenceRejected),
+        ):
+            self.probe()
+
     def test_a_network_failure_in_the_sent_folder_is_not_hidden(self) -> None:
         # Revisión de C3: solo «sin acceso» a Enviados se tolera; la red o el ritmo, no.
         self.finish(self.start())
