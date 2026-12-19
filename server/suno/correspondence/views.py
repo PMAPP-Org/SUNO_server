@@ -74,7 +74,15 @@ from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .followup import assign, extend, extension_cap, release, set_project_settings, take
+from .followup import (
+    assign,
+    exceeded_cap,
+    extend,
+    extension_cap,
+    release,
+    set_project_settings,
+    take,
+)
 from .followup_queries import load_settings
 from .followup_rules import followup_signal
 from .forms import (
@@ -475,6 +483,11 @@ def edit(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
                 errors = exc.errors
             else:
                 messages.success(request, "Comunicación guardada.")
+                cap = exceeded_cap(ctx, project, saved)
+                if cap is not None:
+                    messages.warning(
+                        request, f"La fecha límite pasa del tope de la Ley 1755 ({cap:%d/%m/%Y})."
+                    )
                 return redirect("correspondence:detail", project.pk, saved.pk)
     else:
         form = CommunicationForm(initial=initial, editing=True, **choices)

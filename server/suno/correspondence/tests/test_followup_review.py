@@ -309,3 +309,28 @@ class NavigationTests(ReviewCase):
         )
 
 
+@skip_without_db
+class ManualCapTests(ReviewCase):
+    """Mejora A: editar la fecha a mano puede pasar del tope de la Ley 1755, pero se avisa."""
+
+    WARNING = "La fecha límite pasa del tope de la Ley 1755 (07/05/2026)."
+
+    def test_a_warning_and_not_a_block(self) -> None:
+        w = self.w
+        petition = CommunicationType.objects.get(org=w.org, name="Derecho de petición")
+        item = register(w, data(w, type_id=petition.pk, response_due_on=date(2026, 4, 15)))
+        self.client.force_login(w.contributor)
+        for due, warned in (("2026-05-07", False), ("2026-05-08", True)):
+            with self.subTest(due=due):
+                self.edit(item, self.opened(item), response_due_on=due)
+                self.assertEqual(item.response_due_on, date.fromisoformat(due))
+                page = self.client.get(f"{self.root}{item.pk}/").content.decode()
+                self.assertEqual(self.WARNING in page, warned)
+                self.assertEqual("pj-message-warning" in page, warned)
+
+    def test_other_types_do_not_warn(self) -> None:
+        item = register(self.w)
+        self.edit(item, self.opened(item), response_due_on="2026-12-01")
+        self.assertNotContains(self.client.get(f"{self.root}{item.pk}/"), "Ley 1755 (")
+
+

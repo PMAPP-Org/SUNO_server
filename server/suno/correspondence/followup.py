@@ -46,6 +46,7 @@ from .states import INBOUND, OPEN_STATES, OUTBOUND
 
 __all__ = [
     "assign",
+    "exceeded_cap",
     "extend",
     "extension_cap",
     "release",
@@ -185,6 +186,18 @@ def extension_cap(
         # Una fecha límite mal escrita (hacia el año 6000) no deja con error el detalle. Con
         # `None` parecería que el tipo no tiene tope.
         return date.max
+
+
+def exceeded_cap(
+    ctx: RequestContext, project: Project, communication: Communication
+) -> date | None:
+    """El tope de la Ley 1755 si la fecha límite de una entrante lo pasa. Editar la fecha a mano no
+    se bloquea (spec 1.4), solo se avisa; el tope estricto es el de la prórroga (ADR-0047)."""
+    due = communication.response_due_on
+    if communication.direction != INBOUND or due is None:
+        return None
+    cap = extension_cap(ctx, project, communication)
+    return cap if cap is not None and due > cap else None
 
 
 def _notice(ctx: RequestContext, project: Project, number: str) -> Communication | None:
