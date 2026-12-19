@@ -75,17 +75,17 @@ class FollowupQueryCase(TestCase):
 
 @skip_without_db
 class SameRuleTests(FollowupQueryCase):
-    def check(self, settings: FollowupSettings) -> None:
+    def check(self, settings: FollowupSettings, today: date = TODAY) -> None:
         """Todas las filas, para cada rol: la sección en SQL es la de `section_of`, una sola, y el
         contador es la suma de las urgentes."""
-        cut = cutoffs(TODAY, settings)
+        cut = cutoffs(today, settings)
         for user in (self.w.admin, self.w.contributor, self.w.viewer):
             ctx = self.w.ctx(user)
             audience = audience_for(ctx)
             expected: dict[Any, str | None] = {}
             urgent = 0
             for row in Communication.objects.all():
-                state = current_state(ctx, row, TODAY)
+                state = current_state(ctx, row, today)
                 section = section_of(
                     direction=row.direction, state=state, due=row.response_due_on,
                     assignee_id=effective_assignee_id(ctx, row), audience=audience, cut=cut,
@@ -99,9 +99,9 @@ class SameRuleTests(FollowupQueryCase):
                 for pk in rows.filter(condition).values_list("pk", flat=True):
                     self.assertIsNone(found[pk], "una comunicación en dos secciones")
                     found[pk] = code
-            with self.subTest(user=user.username, settings=settings):
+            with self.subTest(user=user.username, settings=settings, today=today):
                 self.assertEqual(found, expected)
-                self.assertEqual(urgent_count(ctx, TODAY), urgent)
+                self.assertEqual(urgent_count(ctx, today), urgent)
 
     def test_sql_matches_the_pure_rule(self) -> None:
         w = self.w
@@ -135,6 +135,16 @@ class SameRuleTests(FollowupQueryCase):
             stale_after_business_days=10, updated_by=w.admin,
         )  # fmt: skip
         self.check(FollowupSettings(1, 1, 10))
+
+    def test_on_days_without_work(self) -> None:
+        """Sábado, domingo y festivo (San José): los cortes caen en días no hábiles."""
+        w = self.w
+        for direction, assignee, due in itertools.product(
+            ("IN", "OUT"), (None, w.admin, w.contributor), DATES
+        ):
+            comm(w, due, direction=direction, assignee=assignee)
+        for today in (date(2026, 3, 21), date(2026, 3, 22), date(2026, 3, 23)):
+            self.check(FollowupSettings(), today)
 
 
 @skip_without_db
