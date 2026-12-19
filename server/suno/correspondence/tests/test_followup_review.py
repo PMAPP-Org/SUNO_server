@@ -334,3 +334,16 @@ class ManualCapTests(ReviewCase):
         self.assertNotContains(self.client.get(f"{self.root}{item.pk}/"), "Ley 1755 (")
 
 
+@skip_without_db
+class RegisterStateTests(ReviewCase):
+    """Mejora B: en el registro de la obra, lo que no está por vencer dice «Pendiente»."""
+
+    def test_pending_does_not_repeat_the_date(self) -> None:
+        item = comm(self.w, date(2026, 4, 8))
+        comm(self.w, date(2026, 3, 24))
+        page = self.client.get(self.root)
+        self.assertContains(page, '<span class="co-state co-signal-ok">Pendiente</span>')
+        self.assertNotContains(page, "Vence el 08/04/2026")
+        self.assertContains(page, "Vence en 1 día hábil")
+        self.assertContains(self.client.get(f"{self.root}{item.pk}/"), "Vence el 08/04/2026")
+        self.assertContains(self.client.get(PENDING + "todas/"), "Vence el 08/04/2026")

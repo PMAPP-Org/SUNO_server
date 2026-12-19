@@ -57,7 +57,7 @@
           <td class="pj-name">{{ row.subject }}</td>
           <td class="pj-wrap">{{ party|default:"—" }}</td>
           <td class="pj-wrap">{{ assignee|default:"—" }}</td>
-          <td><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ state }}{% endif %}">{% if signal %}{{ signal.text }}{% else %}{{ state_label }}{% endif %}</span></td>
+          <td><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ state_label }}{% endif %}</span></td>
           <td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td>
         </tr>
       {% endfor %}
