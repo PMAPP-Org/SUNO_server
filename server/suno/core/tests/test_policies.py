@@ -30,6 +30,7 @@ from suno.core.access import AccessScope, Section, SectionRole
 from suno.core.access_services import LEGACY_GRANTS
 from suno.core.context import RequestContext, SectionAccess
 from suno.core.models import (
+    Communication,
     Contract,
     CostEntry,
     Device,
@@ -458,6 +459,13 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_read_unassigned_mail": ORG,
             "can_discard_mail": project(),
             "can_discard_unassigned_mail": ORG,
+            # Correspondencia C4a: responsables, prórroga y seguimiento.
+            "can_reassign_correspondence": project(),
+            "can_take_correspondence": Communication(org_id=ORG, project_id=uuid.uuid4()),
+            "can_extend_correspondence": project(),
+            "can_manage_correspondence_followup": ORG,
+            "can_see_unassigned_correspondence": ORG,
+            "can_see_escalated_correspondence": ORG,
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -945,3 +953,71 @@ class CorrespondencePolicyTests(SimpleTestCase):
         self.assertFalse(policies.can_discard_unassigned_mail(limited, ORG))
         with self.assertRaises(policies.PolicyDenied):
             policies.check_manage_mail_ingest(self.actor(SectionRole.CONTRIBUTOR), ORG)
+
+
+class CorrespondenceFollowupPolicyTests(SimpleTestCase):
+    """C4a, spec 2 (⚑D2, ⚑D5): reasignar y prorrogar, el Gestor; tomar o soltar, quien liga
+    respuestas, si no tiene responsable o es suya; la configuración, el Gestor de toda la
+    organización."""
+
+    def actor(
+        self,
+        role: Any,
+        *,
+        scope: Any = AccessScope.ORGANIZATION,
+        projects: frozenset[uuid.UUID] = frozenset(),
+    ) -> RequestContext:
+        return RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.VIEWER}),
+            section_access=(
+                SectionAccess(
+                    section=Section.CORRESPONDENCE, role=role, scope=scope, project_ids=projects
+                ),
+            ),
+        )
+
+    def item(self, site: Project, assignee: uuid.UUID | None = None) -> Communication:
+        return Communication(org_id=ORG, project_id=site.id, assignee_id=assignee)
+
+    def test_role_matrix(self) -> None:
+        site = project()
+        #: reasignar, tomar sin responsable, tomar la de otro, tomar la propia, prorrogar,
+        #: configurar, ver sin responsable, ver escaladas
+        cases = {
+            SectionRole.MANAGER: (True, True, False, True, True, True, True, True),
+            SectionRole.CONTRIBUTOR: (False, True, False, True, False, False, True, False),
+            SectionRole.VIEWER: (False, False, False, False, False, False, False, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(
+                    (
+                        policies.can_reassign_correspondence(actor, site),
+                        policies.can_take_correspondence(actor, self.item(site)),
+                        policies.can_take_correspondence(actor, self.item(site, OTHER_USER)),
+                        policies.can_take_correspondence(actor, self.item(site, USER)),
+                        policies.can_extend_correspondence(actor, site),
+                        policies.can_manage_correspondence_followup(actor, ORG),
+                        policies.can_see_unassigned_correspondence(actor, ORG),
+                        policies.can_see_escalated_correspondence(actor, ORG),
+                    ),
+                    expected,
+                )
+
+    def test_project_scope(self) -> None:
+        site, other = project(), project()
+        limited = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({site.id})
+        )
+        self.assertTrue(policies.can_reassign_correspondence(limited, site))
+        self.assertFalse(policies.can_reassign_correspondence(limited, other))
+        self.assertFalse(policies.can_take_correspondence(limited, self.item(other)))
+        self.assertTrue(policies.can_extend_correspondence(limited, site))
+        # La configuración de la organización pide toda la organización; ver secciones, no.
+        self.assertFalse(policies.can_manage_correspondence_followup(limited, ORG))
+        self.assertTrue(policies.can_see_escalated_correspondence(limited, ORG))
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_manage_correspondence_followup(limited, ORG)

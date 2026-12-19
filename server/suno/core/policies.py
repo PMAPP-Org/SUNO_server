@@ -46,6 +46,7 @@ __all__ = [
     "PROJECT_READ_ALL_ROLES",
     "SUPERVISION_ROLES",
     "WRITE_RECORD_ROLES",
+    "AssignableResource",
     "PolicyDenied",
     "can_approve_costs",
     "can_approve_labor",
@@ -68,6 +69,12 @@ __all__ = [
     "can_read_unassigned_mail",
     "can_update_correspondence",
     "can_void_correspondence",
+    "can_extend_correspondence",
+    "can_manage_correspondence_followup",
+    "can_reassign_correspondence",
+    "can_see_escalated_correspondence",
+    "can_see_unassigned_correspondence",
+    "can_take_correspondence",
     "check_add_correspondence_contacts",
     "check_close_correspondence",
     "check_create_correspondence",
@@ -83,6 +90,12 @@ __all__ = [
     "check_read_unassigned_mail",
     "check_update_correspondence",
     "check_void_correspondence",
+    "check_extend_correspondence",
+    "check_manage_correspondence_followup",
+    "check_reassign_correspondence",
+    "check_see_escalated_correspondence",
+    "check_see_unassigned_correspondence",
+    "check_take_correspondence",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -257,6 +270,14 @@ class PayrollResource(OrgScopedResource, Protocol):
     """Una nómina importada ya resuelta: quién la importó."""
 
     imported_by_id: UUID
+
+
+class AssignableResource(OrgScopedResource, Protocol):
+    """Una comunicación con su responsable **efectivo** ya resuelto (correspondencia C4a):
+    `None` si no tiene o si el que tiene perdió el acceso."""
+
+    project_id: UUID
+    assignee_id: UUID | None
 
 
 class PolicyDenied(HttpError):
@@ -892,6 +913,49 @@ def can_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> bool:
     return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.REVERSE)
 
 
+# Correspondencia C4a (spec 2, ⚑D2, ⚑D5). El Colaborador ya tiene `assign` (C1: ligar
+# respuestas); reasignar a otra persona pide además `review` (actuar sobre el trabajo de otro,
+# como `can_modify_record`), que solo tiene el Gestor. La matriz no cambia.
+
+
+def can_reassign_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Asignar, reasignar o quitar el responsable de cualquier comunicación: el Gestor."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.ASSIGN) and _correspondence(
+        ctx, project.org_id, project.id, Capability.REVIEW
+    )
+
+
+def can_take_correspondence(ctx: RequestContext, item: AssignableResource) -> bool:
+    """Tomar una comunicación sin responsable o soltar la propia: quien liga respuestas
+    (Gestor y Colaborador). Nunca quitársela a otro."""
+    return item.assignee_id in (None, ctx.user_id) and _correspondence(
+        ctx, item.org_id, item.project_id, Capability.ASSIGN
+    )
+
+
+def can_extend_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Prorrogar lo que debemos (Ley 1755): el Gestor (`schedule`, como los plazos)."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.SCHEDULE)
+
+
+def can_manage_correspondence_followup(ctx: RequestContext, org_id: UUID) -> bool:
+    """Configuración del seguimiento de la organización: el Gestor de toda la organización."""
+    return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.SCHEDULE)
+
+
+def can_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
+    """Sección "Sin responsable" de "Mis pendientes" (en las obras que lee): quien puede
+    tomarlas."""
+    return _correspondence_any_scope(ctx, org_id, Capability.ASSIGN)
+
+
+def can_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
+    """Sección "Escaladas" (en las obras que lee): el Gestor."""
+    return _correspondence_any_scope(ctx, org_id, Capability.ASSIGN) and _correspondence_any_scope(
+        ctx, org_id, Capability.REVIEW
+    )
+
+
 def check_read_record(ctx: RequestContext, record: OrgScopedResource) -> None:
     if not can_read_record(ctx, record):
         raise _denial(ctx, record.org_id)
@@ -1209,4 +1273,34 @@ def check_discard_mail(ctx: RequestContext, project: ProjectResource) -> None:
 
 def check_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> None:
     if not can_discard_unassigned_mail(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_reassign_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_reassign_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_take_correspondence(ctx: RequestContext, item: AssignableResource) -> None:
+    if not can_take_correspondence(ctx, item):
+        raise _denial(ctx, item.org_id)
+
+
+def check_extend_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_extend_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_manage_correspondence_followup(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_manage_correspondence_followup(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_see_unassigned_correspondence(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_see_escalated_correspondence(ctx, org_id):
         raise _denial(ctx, org_id)

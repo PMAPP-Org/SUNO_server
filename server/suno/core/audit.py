@@ -278,6 +278,11 @@ class AuditAction:
     MAIL_RULE_MOVED = "mail_rule.moved"
     MAIL_MESSAGE_FILED = "mail_message.filed"
     MAIL_MESSAGE_DISCARDED = "mail_message.discarded"
+    # Correspondencia (pieza C4a): responsables, prórroga y seguimiento.
+    COMMUNICATION_ASSIGNED = "communication.assigned"
+    COMMUNICATION_EXTENDED = "communication.extended"
+    CORRESPONDENCE_PROJECT_SETTINGS_CHANGED = "correspondence_project_settings.changed"
+    CORRESPONDENCE_SETTINGS_CHANGED = "correspondence_settings.changed"
 
 
 def hash_ip(ip: str | None) -> str | None:
