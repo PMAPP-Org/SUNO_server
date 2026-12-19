@@ -34,7 +34,7 @@ La ingesta abre conexiones salientes a servidores que escribe un usuario, guarda
 - El worker abre conexiones salientes a 993/143 (`docs/arquitectura/contenedores.md`); en producción salen (`ufw default allow outgoing`), pero un proveedor de hosting podría bloquearlas.
 - `MailMessage` y los `.eml` no se borran: son el respaldo de lo radicado y del descarte (`docs/seguridad/retencion.md`).
 - La matriz no cambia: cuatro políticas nuevas sobre la sección `CORRESPONDENCE`.
-- Limitaciones conocidas (borradores en `plans/2026-12-12-correspondencia-c2-issues.md`): sin IMAP IDLE (hasta 5 min de demora); Microsoft 365 hasta C3; contraseñas de aplicación de Google sujetas a su política; sin purga de descartados; el mismo correo en dos cuentas entra por la primera; sin carpetas distintas de Recibidos y Enviados; "Probar conexión" sin límite de frecuencia.
+- Limitaciones conocidas (borradores en `plans/2026-12-12-correspondencia-c2-issues.md`): sin IMAP IDLE (hasta 5 min de demora); Microsoft 365 hasta C3; contraseñas de aplicación de Google sujetas a su política; sin purga de descartados; el mismo correo en dos cuentas entra por la primera; sin carpetas distintas de Recibidos y Enviados; un `Message-ID` que repite otro correo distinto (remitente, asunto o fecha) no se guarda, solo se cuenta aparte (`reused_id`) y se avisa en el log (#182). Resueltas después: "Probar conexión" tiene límite de intentos por usuario con `core/ratelimit.py` (#180); el índice de `Communication.message_id` es sobre su MD5, como el de `mail_message` (#185).
 
 ## Alternativas descartadas
 

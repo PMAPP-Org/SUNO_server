@@ -6,8 +6,8 @@
   auditoría (solo `credential_changed`), ni en las vistas, ni en el Admin.
 - Desactivar borra la contraseña guardada (⚑D12): una cuenta que no se usa no debe guardar una
   credencial; para volver hay que escribirla otra vez.
-- "Probar conexión" no escribe nada: conecta, inicia sesión y lista las carpetas, con una espera
-  corta (⚑D20).
+- "Probar conexión" no cambia la cuenta: conecta, inicia sesión y lista las carpetas, con una
+  espera corta (⚑D20) y un límite de intentos por usuario (`limit_probe`, #180).
 - "Sincronizar ahora" encola un job de esa cuenta (`correspondence.sync_mail_account`); una
   segunda petición mientras hay uno pendiente no encola otro (clave de idempotencia).
 - Microsoft (C3): la cuenta se crea sin credencial, en `pending`, y se autoriza en `ms_connect`.
@@ -32,7 +32,7 @@ from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
 
-from suno.core import audit
+from suno.core import audit, ratelimit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
 from suno.core.models import (
@@ -75,6 +75,7 @@ __all__ = [
     "create_account",
     "default_since",
     "disable_account",
+    "limit_probe",
     "lock_cursors",
     "pause_account",
     "request_sync",
@@ -89,6 +90,8 @@ MAIL_SYNC_ACCOUNT = "correspondence.sync_mail_account"
 MAX_SINCE_DAYS = 365
 DEFAULT_SINCE_DAYS = 30
 MAX_PASSWORD = 512
+PROBE_SCOPE = "mail_probe:user"
+PROBE_LIMITED = "Probaste la conexión muchas veces seguidas. Espera {seconds} s y vuelve a probar."
 
 
 @dataclass(frozen=True)
@@ -232,6 +235,16 @@ def _metadata(account: MailAccount) -> dict[str, Any]:
 def _check(ctx: RequestContext) -> None:
     if not can_manage_mail_ingest(ctx, ctx.org_id):
         raise PermissionDenied
+
+
+def limit_probe(ctx: RequestContext) -> None:
+    """Cuenta un intento de "Probar conexión" del usuario (#180), con el limitador de la API
+    (`core/ratelimit.py`, ámbito `mail_probe:user`): cada prueba abre una conexión saliente a un
+    servidor que eligió quien prueba. Solo cuentan los intentos que conectan."""
+    try:
+        ratelimit.hit(PROBE_SCOPE, str(ctx.user_id))
+    except ratelimit.RateLimited as exc:
+        raise CorrespondenceRejected([PROBE_LIMITED.format(seconds=exc.retry_after)]) from exc
 
 
 def _fields(ctx: RequestContext, data: AccountData) -> dict[str, Any]:
@@ -556,11 +569,13 @@ def probe_connection(
     connector: Connector | None = None,
     resolver: Resolver | None = None,
 ) -> ConnectionResult:
-    """Conecta, inicia sesión y lista las carpetas. No guarda nada."""
+    """Conecta, inicia sesión y lista las carpetas. No guarda nada (salvo el contador del
+    limitador, #180)."""
     _check(ctx)
     errors = account_errors(data, timezone.localdate()) + _password_errors(password)
     if errors:
         return ConnectionResult(ok=False, error=" ".join(errors))
+    limit_probe(ctx)
     try:
         target = resolve_target(data.host, PORTS[data.security], data.security, resolver=resolver)
         session = ImapSession.open(

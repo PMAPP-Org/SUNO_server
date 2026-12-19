@@ -284,6 +284,8 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
     "refresh:token": (10, 60),
     "presign:user": (120, 60),
     "presign:ip": (600, 60),
+    # "Probar conexión" de las cuentas de correo (#180): cada prueba abre una conexión saliente.
+    "mail_probe:user": (10, 300),
 }
 
 # --- Autenticación JWT (ADR-008, Paso 7) -----------------------------------

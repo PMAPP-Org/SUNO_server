@@ -53,6 +53,7 @@ from .mail_accounts import (
     MICROSOFT_CONNECT,
     MICROSOFT_NOT_CONFIGURED,
     ConnectionResult,
+    limit_probe,
     lock_cursors,
 )
 from .mail_reader import NETWORK, TLS, ReaderError
@@ -378,6 +379,7 @@ def probe_microsoft(
     config = _config()
     if not bytes(account.secret):
         return ConnectionResult(ok=False, error=MICROSOFT_CONNECT)
+    limit_probe(ctx)
     http = _http(transport)
     try:
         current = decrypt_secret(account.pk, account.secret)

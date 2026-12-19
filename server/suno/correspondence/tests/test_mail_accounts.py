@@ -237,6 +237,27 @@ class AccountServiceTests(TestCase):
         )  # fmt: skip
         self.assertIn("dirección interna", private.error)
 
+    @override_settings(RATE_LIMITS={"mail_probe:user": (2, 300)})
+    def test_probe_has_a_limit_per_user(self) -> None:
+        """#180: "Probar conexión" tenía frecuencia libre. Solo cuentan los intentos que
+        conectan, y el límite es de cada usuario."""
+        network = FakeNetwork(FakeMailbox(username="obra@constructora.com", password=SECRET))
+
+        def probe(ctx: Any, password: str = SECRET) -> Any:
+            return probe_connection(
+                ctx, account_data(), password, connector=network.connector,
+                resolver=public_resolver(),
+            )  # fmt: skip
+
+        for _ in range(3):
+            self.assertFalse(probe(self.ctx, password="").ok)  # sin contraseña: no conecta
+        self.assertTrue(probe(self.ctx).ok)
+        self.assertFalse(probe(self.ctx, password="mala").ok)
+        with self.assertRaises(CorrespondenceRejected) as caught:
+            probe(self.ctx)
+        self.assertIn("Espera", caught.exception.errors[0])
+        self.assertTrue(probe(corr_world("Otra").ctx()).ok)
+
     def test_another_organization_is_a_404(self) -> None:
         from django.http import Http404
 

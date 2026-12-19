@@ -157,10 +157,10 @@ class ReadingTests(MicrosoftTestCase):
 
     def test_deduplicates_against_imap_and_by_message_id(self) -> None:
         other = make_account(self.w.corr, address="otra@constructora.com")
-        inbox_message(self.w.corr, other, message_id="<1@x>")
+        inbox_message(self.w.corr, other, message_id="<1@x>", subject="Correo 1")
         self.ms.add(message(1))
         self.ms.add(message(2))
-        self.ms.add(message(3, message_id="<2@x>"))
+        self.ms.add(message(3, message_id="<2@x>", subject="Correo 2"))  # copia del 2 (#182)
         self.assertEqual(self.w.sync().counts, {"duplicate": 2, "inbox": 1})
         # El repetido ni se descargó.
         self.assertEqual(len(self.ms.urls("$value")), 1)
