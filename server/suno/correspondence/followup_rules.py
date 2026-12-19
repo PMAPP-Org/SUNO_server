@@ -71,6 +71,9 @@ URGENT = (OVERDUE_MINE, TODAY_MINE, ESCALATED)
 LEAD_RANGE = (1, 15)
 ESCALATE_RANGE = (1, 30)
 STALE_RANGE = (10, 120)
+#: Más atrás no se cuentan los días hábiles: el calendario no alcanza para un año mal escrito
+#: (`0026-03-20`) y una sola fila dejaría con error toda la lista.
+COUNTED_YEARS = 10
 
 
 @dataclass(frozen=True)
@@ -183,7 +186,8 @@ def followup_signal(
     if state not in (PENDING, OVERDUE) or due is None:
         return None
     if state == OVERDUE:
-        late = business_days_between(due, today)
+        recent = today.year - due.year <= COUNTED_YEARS
+        late = business_days_between(due, today) if recent else 0
         text = f"Vencida hace {_days(late)}" if late >= 1 else f"Venció el {due:%d/%m/%Y}"
         return Signal("overdue", text)
     if due == today:

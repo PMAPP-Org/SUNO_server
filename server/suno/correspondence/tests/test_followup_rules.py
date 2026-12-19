@@ -128,12 +128,20 @@ class SignalTests(SimpleTestCase):
             # ⚑D19: sábado y domingo.
             (OVERDUE, date(2026, 3, 21), date(2026, 3, 22), "overdue", "Venció el 21/03/2026"),
             (PENDING, date(2026, 3, 22), date(2026, 3, 21), "soon", "Vence el 22/03/2026"),
+            # Un año mal escrito (0026) no tumba la página: no se cuentan los días hábiles.
+            (OVERDUE, date(1990, 3, 20), TODAY, "overdue", "Venció el 20/03/1990"),
         ]
         for state, due, today, code, text in cases:
             with self.subTest(due=due, today=today):
                 found = followup_signal(state, due, today, settings)
                 assert found is not None
                 self.assertEqual((found.code, found.text), (code, text))
+
+    def test_a_year_typed_wrong_does_not_break_the_page(self) -> None:
+        found = followup_signal(OVERDUE, date(26, 3, 20), TODAY, FollowupSettings())
+        assert found is not None
+        self.assertEqual(found.code, "overdue")
+        self.assertIn("Venció el 20/03/", found.text)
 
     def test_no_signal_when_closed_or_without_date(self) -> None:
         self.assertIsNone(followup_signal(ANSWERED_ON_TIME, TODAY, TODAY, FollowupSettings()))
