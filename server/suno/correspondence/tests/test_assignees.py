@@ -17,6 +17,7 @@ from suno.core.tests.dbsupport import (
     setup_test_database,
     teardown_test_database,
 )
+from suno.correspondence.access import readable_projects
 from suno.correspondence.assignees import (
     assignable_users,
     assignee_options,
@@ -59,7 +60,7 @@ class AssigneeTests(TestCase):
         # Sin Proyectos no podría abrir la comunicación (⚑D3).
         revoke(w.viewer, Section.PROJECTS)
         self.assertFalse(is_assignable(w.ctx(), w.project.pk, w.viewer.pk))
-        self.assertIn(elsewhere, correspondence_people(w.ctx()))
+        self.assertIn(elsewhere, correspondence_people(w.ctx(), readable_projects(w.ctx())))
 
     def test_losing_access_reads_as_unassigned_and_keeps_the_field(self) -> None:
         w = self.w

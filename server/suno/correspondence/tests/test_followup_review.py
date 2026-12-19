@@ -10,7 +10,7 @@ from unittest import mock
 from django.test import TestCase
 
 from suno.authn.tests.factories import make_user
-from suno.core.access import SectionRole
+from suno.core.access import AccessScope, SectionRole
 from suno.core.models import AppUser, Communication, CommunicationType, Role
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -20,9 +20,13 @@ from suno.core.tests.dbsupport import (
 from suno.correspondence.common import CorrespondenceRejected
 from suno.correspondence.deadlines import latest_due
 from suno.correspondence.followup import assign, extend, extension_cap
+from suno.correspondence.mail_sync import ingest_context, sync_account
 
 from .factories import TODAY, corr_world, data, grant_correspondence, register
-from .followup_factories import comm
+from .followup_factories import comm, revoke
+from .mail_factories import mail_world, with_mail_settings
+from .mail_samples import eml
+from .test_followup_ingest import prepare
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -246,3 +250,29 @@ class TakeTests(ReviewCase):
             self.assertContains(self.client.get(url), 'name="accion" value="tomar"')
         self.press(w.contributor, "tomar")
         self.assertContains(self.client.get(detail), 'name="accion" value="soltar"')
+
+
+@skip_without_db
+class PeopleFilterTests(ReviewCase):
+    """M1: el filtro «Responsable» no nombra a quien solo está en obras que el usuario no ve."""
+
+    def names(self, user: AppUser) -> set[str]:
+        self.client.force_login(user)
+        return {label for _, label in self.client.get(PENDING + "todas/").context["people"]}
+
+    def test_only_people_of_the_visible_projects(self) -> None:
+        w = self.w
+        elsewhere = make_user(w.org, username="solo-otra-obra", role=Role.VIEWER)
+        grant_correspondence(w, elsewhere, SectionRole.CONTRIBUTOR,
+                             scope=AccessScope.PROJECTS, projects=[w.other_project])  # fmt: skip
+        here = make_user(w.org, username="en-esta-obra", role=Role.VIEWER)
+        grant_correspondence(w, here, SectionRole.CONTRIBUTOR,
+                             scope=AccessScope.PROJECTS, projects=[w.project])  # fmt: skip
+        everyone = {str(w.admin), str(w.contributor), str(w.viewer)}
+        for role in (SectionRole.CONTRIBUTOR, SectionRole.VIEWER):
+            grant_correspondence(w, w.contributor, role,
+                                 scope=AccessScope.PROJECTS, projects=[w.project])  # fmt: skip
+            self.assertEqual(self.names(w.contributor), everyone | {str(here)})
+        self.assertEqual(self.names(w.admin), everyone | {str(here), str(elsewhere)})
+
+

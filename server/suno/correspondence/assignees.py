@@ -133,13 +133,16 @@ def assignable_users(ctx: RequestContext, project: Project) -> list[AppUser]:
     return _by_name(_members(ctx, project.pk))
 
 
-def correspondence_people(ctx: RequestContext) -> list[AppUser]:
-    """Quienes tienen la sección, con cualquier alcance: el filtro "Responsable" de la lista de
-    la organización."""
-    grants = scoped_qs(ctx, SectionGrant).filter(
-        user_id=OuterRef("user_id"), section=str(Section.CORRESPONDENCE), active=True
+def correspondence_people(ctx: RequestContext, projects: QuerySet[Project]) -> list[AppUser]:
+    """Quienes pueden ser responsables en alguna de `projects` (las obras que ve el usuario): el
+    filtro "Responsable" de la lista de la organización. No nombra a quien solo está en otras
+    (revisión de C4a, M1). Cubre a todo responsable efectivo de una comunicación visible."""
+    user, project = OuterRef(OuterRef("user_id")), OuterRef("pk")
+    shared = projects.filter(
+        _covers(ctx, str(Section.CORRESPONDENCE), user, project)
+        & _covers(ctx, str(Section.PROJECTS), user, project)
     )
-    members = scoped_qs(ctx, Membership).filter(user__is_active=True).filter(Exists(grants))
+    members = scoped_qs(ctx, Membership).filter(user__is_active=True).filter(Exists(shared))
     return _by_name(members.select_related("user"))
 
 

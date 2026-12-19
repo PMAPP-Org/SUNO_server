@@ -108,7 +108,9 @@ def followup_list(request: HttpRequest) -> HttpResponse:
         page=page,
         rows=[_row(row, today, settings) for row in page.object_list],
         projects=projects,
-        people=[(str(user.pk), str(user)) for user in correspondence_people(ctx)],
+        people=[
+            (str(user.pk), str(user)) for user in correspondence_people(ctx, readable_projects(ctx))
+        ],
         entities=scoped_qs(ctx, CorrespondenceEntity).order_by("name"),
         directions=Direction.choices,
         states=_list_states(settings),
