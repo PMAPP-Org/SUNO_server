@@ -35,7 +35,7 @@ from suno.core.policies import (
 from suno.core.scoping import lock_organization, scoped_qs
 from suno.materials.common import lock_project
 
-from .assignees import Assignable, apply_assignment, check_assignee
+from .assignees import Assignable, apply_assignment, check_assignee, effective_assignee_id
 from .catalog import resolve_term
 from .common import CorrespondenceRejected, clean_reason
 from .deadlines import doubled_due_date, latest_due
@@ -44,7 +44,15 @@ from .followup_rules import FollowupSettings, settings_errors
 from .services import current_state, due_too_far, locked_communication
 from .states import INBOUND, OPEN_STATES, OUTBOUND
 
-__all__ = ["assign", "extend", "extension_cap", "set_org_settings", "set_project_settings"]
+__all__ = [
+    "assign",
+    "extend",
+    "extension_cap",
+    "release",
+    "set_org_settings",
+    "set_project_settings",
+    "take",
+]
 
 
 def assign(
@@ -59,6 +67,38 @@ def assign(
         communication = locked_communication(ctx, project, communication_id)
         apply_assignment(ctx, project, communication, user_id)
     return communication
+
+
+def _take_or_release(
+    ctx: RequestContext, project: Project, communication_id: UUID, *, taking: bool
+) -> Communication:
+    if not can_take_correspondence(ctx, Assignable(project.org_id, project.pk, None)):
+        raise PermissionDenied
+    with transaction.atomic():
+        lock_project(ctx, project)
+        communication = locked_communication(ctx, project, communication_id)
+        effective = effective_assignee_id(ctx, communication)
+        if effective is not None and effective != ctx.user_id:
+            name = communication.assignee
+            raise CorrespondenceRejected(
+                [f"Ya la tomó {name}." if taking else f"Ahora la tiene {name}: no se soltó."]
+            )
+        if effective is None and not taking:
+            raise CorrespondenceRejected(["Ya estaba sin responsable."])
+        apply_assignment(ctx, project, communication, ctx.user_id if taking else None)
+    return communication
+
+
+def take(ctx: RequestContext, project: Project, communication_id: UUID) -> Communication:
+    """«Tomarla»: solo si no tiene responsable o ya es de quien la toma, también para el Gestor
+    (revisión de C4a, I3). Con una página vieja, un mensaje dice quién la tiene; reasignarla a
+    propósito es `assign`."""
+    return _take_or_release(ctx, project, communication_id, taking=True)
+
+
+def release(ctx: RequestContext, project: Project, communication_id: UUID) -> Communication:
+    """«Soltarla»: solo la propia."""
+    return _take_or_release(ctx, project, communication_id, taking=False)
 
 
 def set_project_settings(

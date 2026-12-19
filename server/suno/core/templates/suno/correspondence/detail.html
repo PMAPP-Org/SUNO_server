@@ -39,9 +39,9 @@
     <button class="button secondary" type="submit">Asignar</button>
   </form>
   {% elif can_take %}
-  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="responsable" value="{{ request.user.pk }}"><p class="co-actions"><button class="button secondary" type="submit">Tomarla</button></p></form>
+  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="tomar"><p class="co-actions"><button class="button secondary" type="submit">Tomarla</button></p></form>
   {% elif can_release %}
-  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="responsable" value=""><p class="co-actions"><button class="button secondary" type="submit">Soltarla</button></p></form>
+  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="soltar"><p class="co-actions"><button class="button secondary" type="submit">Soltarla</button></p></form>
   {% endif %}
   {% if can_extend %}
   <h3 class="co-after">Prorrogar</h3>

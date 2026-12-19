@@ -9,7 +9,9 @@ from unittest import mock
 
 from django.test import TestCase
 
-from suno.core.models import AppUser, Communication, CommunicationType
+from suno.authn.tests.factories import make_user
+from suno.core.access import SectionRole
+from suno.core.models import AppUser, Communication, CommunicationType, Role
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -19,13 +21,14 @@ from suno.correspondence.common import CorrespondenceRejected
 from suno.correspondence.deadlines import latest_due
 from suno.correspondence.followup import assign, extend, extension_cap
 
-from .factories import TODAY, corr_world, data, register
+from .factories import TODAY, corr_world, data, grant_correspondence, register
 from .followup_factories import comm
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
+PENDING = "/plataforma/correspondencia/pendientes/"
 REASON = "Falta el concepto del diseñador."
 
 
@@ -173,3 +176,73 @@ class FarDueDateTests(ReviewCase):
     def test_a_leap_day(self) -> None:
         self.assertEqual(latest_due(date(2024, 2, 29)), date(2034, 2, 28))
         self.assertEqual(latest_due(date(9995, 1, 1)), date.max)
+
+
+@skip_without_db
+class TakeTests(ReviewCase):
+    """I3: tomar no es reasignar. El segundo en pulsar ve quién la tomó, y nadie se la quita."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.second = make_user(self.w.org, username="colab-2", role=Role.VIEWER)
+        grant_correspondence(self.w, self.second, SectionRole.CONTRIBUTOR)
+        self.item = comm(self.w, TODAY)
+
+    def press(self, user: AppUser, action: str, **extra: str) -> Any:
+        self.client.force_login(user)
+        response = self.client.post(
+            f"{self.root}{self.item.pk}/responsable/", {"accion": action, **extra}, follow=True
+        )
+        self.item.refresh_from_db()
+        return response
+
+    def test_the_second_one_sees_who_took_it(self) -> None:
+        w = self.w
+        self.press(w.contributor, "tomar", volver="pendientes")
+        self.assertEqual(self.item.assignee_id, w.contributor.pk)
+        # Otro Colaborador y un Gestor, los dos con la página vieja.
+        for user in (self.second, w.admin):
+            with self.subTest(user=user.username):
+                page = self.press(user, "tomar", volver="pendientes")
+                self.assertContains(page, f"Ya la tomó {w.contributor}.")
+                self.assertEqual(page.redirect_chain[-1][0], PENDING)
+                self.assertEqual(self.item.assignee_id, w.contributor.pk)
+        page = self.press(self.second, "tomar")
+        self.assertEqual(page.redirect_chain[-1][0], f"{self.root}{self.item.pk}/")
+        # La propia, otra vez: no es un error.
+        self.assertNotContains(self.press(w.contributor, "tomar"), "Ya la tomó")
+
+    def test_releasing_one_that_is_now_of_another(self) -> None:
+        w = self.w
+        self.press(w.contributor, "tomar")
+        assign(w.ctx(), w.project, self.item.pk, self.second.pk)
+        for user in (w.contributor, w.admin):
+            page = self.press(user, "soltar")
+            self.assertContains(page, f"Ahora la tiene {self.second}: no se soltó.")
+            self.assertEqual(self.item.assignee_id, self.second.pk)
+        assign(w.ctx(), w.project, self.item.pk, None)
+        self.assertContains(self.press(w.contributor, "soltar"), "Ya estaba sin responsable.")
+
+    def test_taking_one_whose_assignee_lost_access(self) -> None:
+        w = self.w
+        assign(w.ctx(), w.project, self.item.pk, self.second.pk)
+        AppUser.objects.filter(pk=self.second.pk).update(is_active=False)
+        self.press(w.contributor, "tomar")
+        self.assertEqual(self.item.assignee_id, w.contributor.pk)
+
+    def test_without_permission_it_is_still_403(self) -> None:
+        w = self.w
+        self.assertEqual(self.press(w.viewer, "tomar").status_code, 403)
+        self.assertEqual(self.press(w.viewer, "soltar").status_code, 403)
+        assign(w.ctx(), w.project, self.item.pk, self.second.pk)
+        direct = self.press(w.contributor, "", responsable=str(w.contributor.pk))
+        self.assertEqual(direct.status_code, 403)
+
+    def test_the_buttons_send_the_action(self) -> None:
+        w = self.w
+        self.client.force_login(w.contributor)
+        detail = f"{self.root}{self.item.pk}/"
+        for url in (PENDING, detail):
+            self.assertContains(self.client.get(url), 'name="accion" value="tomar"')
+        self.press(w.contributor, "tomar")
+        self.assertContains(self.client.get(detail), 'name="accion" value="soltar"')

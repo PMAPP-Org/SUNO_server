@@ -74,7 +74,7 @@ from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .followup import assign, extend, extension_cap, set_project_settings
+from .followup import assign, extend, extension_cap, release, set_project_settings, take
 from .followup_queries import load_settings
 from .followup_rules import followup_signal
 from .forms import (
@@ -579,6 +579,20 @@ def assign_view(request: HttpRequest, project_id: UUID, communication_id: UUID) 
     project = get_correspondence_project(ctx, project_id)
     communication = get_communication(ctx, project, communication_id)
     to_pending = request.POST.get("volver") == "pendientes"
+    action = request.POST.get("accion")
+    if action in ("tomar", "soltar"):
+        taking = action == "tomar"
+        service = take if taking else release
+        return _act(
+            request,
+            project,
+            communication.pk,
+            lambda: service(ctx, project, communication.pk),
+            "La comunicación quedó a tu cargo."
+            if taking
+            else "La comunicación quedó sin responsable.",
+            to_pending=to_pending,
+        )
     form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
     if not form.is_valid():
         messages.error(request, NOT_ASSIGNABLE)
