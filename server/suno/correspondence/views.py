@@ -19,7 +19,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -101,6 +101,8 @@ from .queries import (
     register_rows,
 )
 from .services import (
+    EditConflict,
+    Shown,
     attach_original,
     close_without_response,
     current_state,
@@ -373,6 +375,7 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
 
 def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any]:
     entities, contacts = recipients_of(ctx, communication)
+    assignee = str(effective_assignee_id(ctx, communication) or "")
     return {
         "type": str(communication.type_id),
         "subject": communication.subject,
@@ -390,8 +393,47 @@ def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any
         "source_url": communication.source_url,
         "requires_response": communication.requires_response,
         "response_due_on": communication.response_due_on,
-        "assignee": str(effective_assignee_id(ctx, communication) or ""),
+        "assignee": assignee,
+        "shown_due": communication.response_due_on.isoformat()
+        if communication.response_due_on
+        else "",
+        "shown_assignee": assignee,
     }
+
+
+def _shown(sent: Mapping[str, str]) -> Shown:
+    """Los ocultos del formulario. Si faltan o no se entienden cuentan como "nada": si la
+    comunicación tiene fecha o responsable, se avisa en vez de pisarlos."""
+    try:
+        due = date.fromisoformat(sent.get("shown_due", ""))
+    except ValueError:
+        due = None
+    try:
+        assignee = UUID(sent.get("shown_assignee", ""))
+    except ValueError:
+        assignee = None
+    return Shown(due=due, assignee_id=assignee)
+
+
+def _refreshed(
+    ctx: RequestContext, project: Project, communication_id: UUID, sent: QueryDict
+) -> CommunicationForm:
+    """El formulario tras un `EditConflict`: conserva lo escrito, pone los valores actuales en lo
+    que el usuario no había tocado y la nueva referencia, para poder volver a guardar."""
+    current = get_communication(ctx, project, communication_id)
+    initial = _initial(ctx, current)
+    values = sent.copy()
+    if sent.get("response_due_on", "") == sent.get("shown_due", ""):
+        values["response_due_on"] = initial["shown_due"]
+    if sent.get("assignee", "") == sent.get("shown_assignee", ""):
+        values["assignee"] = initial["assignee"]
+    values["shown_due"] = initial["shown_due"]
+    values["shown_assignee"] = initial["shown_assignee"]
+    form = CommunicationForm(
+        values, initial=initial, editing=True, **_choices(ctx, project, keep=current)
+    )
+    form.is_valid()
+    return form
 
 
 @login_required(login_url="platform_login")
@@ -404,26 +446,38 @@ def edit(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
         raise PermissionDenied
     choices = _choices(ctx, project, keep=communication)
     errors: list[str] = []
+    initial = _initial(ctx, communication)
     if request.method == "POST":
-        form = CommunicationForm(
-            request.POST, initial=_initial(ctx, communication), editing=True, **choices
+        sent = request.POST.copy()
+        shown = _shown(sent)
+        # Un campo fijo no viaja: sin él, el usuario no tocó el responsable (⚑D22).
+        assign = sent.get("assignee", sent.get("shown_assignee", "")) != sent.get(
+            "shown_assignee", ""
         )
+        if not assign:
+            # Lo que vio puede ya no estar en la lista (perdió el acceso): no es error suyo.
+            sent["assignee"] = initial["assignee"]
+        form = CommunicationForm(sent, initial=initial, editing=True, **choices)
         if form.is_valid():
             try:
-                update_communication(
+                saved = update_communication(
                     ctx,
                     project,
                     communication.pk,
                     form.to_data(direction=communication.direction),
-                    assign="assignee" in form.changed_data,
+                    assign=assign,
+                    shown=shown,
                 )
+            except EditConflict as exc:
+                errors = exc.errors
+                form = _refreshed(ctx, project, communication.pk, sent)
             except CorrespondenceRejected as exc:
                 errors = exc.errors
             else:
                 messages.success(request, "Comunicación guardada.")
-                return redirect("correspondence:detail", project.pk, communication.pk)
+                return redirect("correspondence:detail", project.pk, saved.pk)
     else:
-        form = CommunicationForm(initial=_initial(ctx, communication), editing=True, **choices)
+        form = CommunicationForm(initial=initial, editing=True, **choices)
     return _render(
         request,
         ctx,

@@ -185,7 +185,7 @@ class FormTests(ProjectPagesCase):
             "type": str(w.oficio.pk), "subject": "Solicitud de información",
             "document_date": TODAY.isoformat(), "received_on": TODAY.isoformat(),
             "sender_entity": str(w.supervisor.pk), "requires_response": "on",
-            "response_due_on": "2026-04-08", **extra,
+            "response_due_on": "2026-04-08", "shown_due": "2026-04-08", **extra,
         }  # fmt: skip
 
     def new(self, user: Any, **extra: Any) -> Any:
@@ -223,7 +223,9 @@ class FormTests(ProjectPagesCase):
         w = self.w
         item = register(w, data(w, assignee_id=w.viewer.pk))
         path = f"{item.pk}/editar/"
-        self.post(path, **self.values(assignee=str(w.contributor.pk)))
+        self.post(
+            path, **self.values(assignee=str(w.contributor.pk), shown_assignee=str(w.viewer.pk))
+        )
         item.refresh_from_db()
         self.assertEqual(item.assignee_id, w.contributor.pk)
         # De otra persona, al Colaborador le sale fijo y editar lo demás no lo toca.
@@ -231,7 +233,12 @@ class FormTests(ProjectPagesCase):
         self.client.force_login(w.contributor)
         page = self.client.get(self.root + path)
         self.assertTrue(page.context["form"].fields["assignee"].disabled)
-        self.post(path, **self.values(subject="Otro", assignee=str(w.contributor.pk)))
+        self.post(
+            path,
+            **self.values(
+                subject="Otro", assignee=str(w.contributor.pk), shown_assignee=str(w.viewer.pk)
+            ),
+        )
         item.refresh_from_db()
         self.assertEqual((item.subject, item.assignee_id), ("Otro", w.viewer.pk))
 

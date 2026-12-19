@@ -100,6 +100,10 @@ class CommunicationForm(forms.Form):
         required=False,
     )
     assignee = forms.ChoiceField(label="Responsable", required=False)
+    #: Al editar: la fecha límite y el responsable que vio el usuario (revisión de C4a, I1). Solo
+    #: sirven para detectar que cambiaron mientras editaba; nunca dan permisos.
+    shown_due = forms.CharField(required=False, widget=forms.HiddenInput)
+    shown_assignee = forms.CharField(required=False, widget=forms.HiddenInput)
 
     def __init__(
         self,
@@ -129,6 +133,8 @@ class CommunicationForm(forms.Form):
         if editing:
             for name in ("token", "proposed_requires", "proposed_due", "direction", "responds_to"):
                 del self.fields[name]
+        else:
+            del self.fields["shown_due"], self.fields["shown_assignee"]
 
     def to_data(self, direction: str | None = None) -> CommunicationData:
         values = self.cleaned_data

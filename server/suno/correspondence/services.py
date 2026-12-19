@@ -57,7 +57,12 @@ from suno.core.policies import (
 from suno.core.scoping import scoped_qs
 from suno.materials.common import lock_project
 
-from .assignees import apply_assignment, check_assignee, default_assignee_id
+from .assignees import (
+    apply_assignment,
+    check_assignee,
+    default_assignee_id,
+    effective_assignee_id,
+)
 from .catalog import default_prefix
 from .common import CorrespondenceRejected, clean_reason
 from .files import StagedFile, load_upload, register_staged, verify_staged
@@ -73,6 +78,8 @@ __all__ = [
     "unlink_response",
     "void_communication",
     "CommunicationData",
+    "EditConflict",
+    "Shown",
     "current_state",
     "data_errors",
     "filing_number",
@@ -632,6 +639,33 @@ EDITABLE = (
 )  # fmt: skip
 
 
+@dataclass(frozen=True)
+class Shown:
+    """Lo que mostraba el formulario de edición al abrirse (revisión de C4a, I1)."""
+
+    due: date | None
+    assignee_id: UUID | None
+
+
+class EditConflict(CorrespondenceRejected):
+    """La fecha límite o el responsable cambiaron mientras alguien editaba."""
+
+
+def _check_shown(ctx: RequestContext, communication: Communication, shown: Shown) -> None:
+    """Con la fila bloqueada. El responsable que cuenta es el efectivo, el que se muestra."""
+    errors: list[str] = []
+    due = communication.response_due_on
+    if due != shown.due:
+        now = f"Ahora es el {due:%d/%m/%Y}." if due else "Ahora no tiene fecha límite."
+        errors.append(f"La fecha límite cambió mientras editabas: revísala. {now}")
+    if effective_assignee_id(ctx, communication) != shown.assignee_id:
+        name = communication.assignee if effective_assignee_id(ctx, communication) else None
+        now = f"Ahora es {name}." if name else "Ahora no tiene responsable."
+        errors.append(f"El responsable cambió mientras editabas: revísalo. {now}")
+    if errors:
+        raise EditConflict(errors)
+
+
 def update_communication(
     ctx: RequestContext,
     project: Project,
@@ -639,10 +673,12 @@ def update_communication(
     data: CommunicationData,
     *,
     assign: bool = False,
+    shown: Shown | None = None,
 ) -> Communication:
     """Spec 4: asunto, resumen, tipo, fechas, partes, referencia, enlace y respuesta requerida
     con su fecha límite. El radicado, el sentido y el proyecto no se tocan; una anulada no se
-    edita (⚑D14). `assign`: aplica también `data.assignee_id`, con las reglas de C4a (⚑D22)."""
+    edita (⚑D14). `assign`: aplica también `data.assignee_id`, con las reglas de C4a (⚑D22).
+    `shown`: lo que vio quien edita; si ya no es lo actual, `EditConflict` y no se guarda nada."""
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
     errors = data_errors(data, timezone.localdate())
@@ -655,6 +691,8 @@ def update_communication(
             raise CorrespondenceRejected(["Una comunicación anulada no se edita."])
         if data.direction != communication.direction:
             raise CorrespondenceRejected(["El sentido de una comunicación no se cambia."])
+        if shown is not None:
+            _check_shown(ctx, communication, shown)
         if communication.requires_response and not data.requires_response:
             # Sin esto, los vínculos y el cierre quedan huérfanos y vuelven a contar si se marca
             # de nuevo (regresión de la revisión de C1).
