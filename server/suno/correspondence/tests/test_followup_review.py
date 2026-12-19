@@ -276,3 +276,24 @@ class PeopleFilterTests(ReviewCase):
         self.assertEqual(self.names(w.admin), everyone | {str(here), str(elsewhere)})
 
 
+@skip_without_db
+class IngestAssigneeTests(TestCase):
+    """M3: en la ingesta el responsable es opcional; si deja de ser válido, se radica sin él."""
+
+    def test_losing_access_before_filing(self) -> None:
+        with_mail_settings(self)
+        w = mail_world()
+        prepare(w.corr)
+        w.mailbox.folders["INBOX"].add(1, eml(), date(2026, 3, 17))
+        revoke(w.corr.contributor)
+        ctx = ingest_context(w.corr.org.pk)
+        # `filing_data` lo leyó cuando aún tenía acceso.
+        with mock.patch(
+            "suno.correspondence.mail_ingest.default_assignee_id",
+            return_value=w.corr.contributor.pk,
+        ):
+            report = sync_account(ctx, w.account.pk, force=True, **w.run_kwargs())
+        self.assertEqual(report.counts, {"filed": 1})
+        self.assertIsNone(Communication.objects.get().assignee_id)
+
+

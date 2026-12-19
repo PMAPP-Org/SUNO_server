@@ -497,15 +497,22 @@ def _create(
     message_id: str,
     nonce: str | None,
     extra: dict[str, Any] | None = None,
+    optional_assignee: bool = False,
 ) -> Communication:
     """El registro, dentro de la transacción de quien llama: proyecto → `nonce` → contador →
-    comunicaciones citadas (⚑D24)."""
+    comunicaciones citadas (⚑D24). Con `optional_assignee` (la ingesta), un responsable que ya no
+    es válido se omite en vez de rechazar (revisión de C4a, M3)."""
     today = timezone.localdate()
     lock_project(ctx, project)
     if nonce is not None:
         _spend(ctx, nonce)
     kind, parties = _checked(ctx, data, None)
-    assignee = check_assignee(ctx, project, data.assignee_id)
+    try:
+        assignee = check_assignee(ctx, project, data.assignee_id)
+    except CorrespondenceRejected:
+        if not optional_assignee:
+            raise
+        assignee = None
     prefix = _fixed_prefix(ctx, project)
     year = today.year
     sequence = _next_sequence(ctx, project, data.direction, year)
@@ -625,7 +632,14 @@ def file_from_mail(
         raise CorrespondenceRejected(errors)
     with transaction.atomic():
         return _create(
-            ctx, project, data, files=files, message_id=message_id, nonce=None, extra=extra
+            ctx,
+            project,
+            data,
+            files=files,
+            message_id=message_id,
+            nonce=None,
+            extra=extra,
+            optional_assignee=True,
         )
 
 
