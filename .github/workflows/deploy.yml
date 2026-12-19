@@ -158,8 +158,11 @@ jobs:
             admin_ips_cmd="if grep -q '^CADDY_ADMIN_ALLOWED_IPS=' infra/.env; then sed -i 's|^CADDY_ADMIN_ALLOWED_IPS=.*|${line}|' infra/.env; else { echo; echo '${line}'; } >> infra/.env; fi"
             echo "Admin allowlist: ${ADMIN_ALLOWED_IPS}" >> "$GITHUB_STEP_SUMMARY"
           fi
+          # El puerto 22 del VPS a veces no responde a un runner. Se reintenta solo
+          # la conexión: una vez dentro, deploy.sh nunca corre dos veces.
           set +e
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o ConnectTimeout=20 -o ConnectionAttempts=10 \
             "deploy@${DEPLOY_HOST}" \
             "if [ -d /opt/suno/.git ]; then repo_dir=/opt/suno; elif [ -d /opt/visitacampo/.git ]; then repo_dir=/opt/visitacampo; else echo \"No existe un clon de SUNO en /opt/suno ni en la ruta heredada\" >&2; exit 1; fi; cd \"\$repo_dir\" && ${otp_cmd} && ${admin_ips_cmd} && git fetch --quiet --tags origin master:refs/remotes/origin/master && script=\$(mktemp) && git show '${SCRIPT_REVISION}:infra/scripts/deploy.sh' > \"\$script\" && chmod 700 \"\$script\" && DEPLOY_SH_DETACHED=1 REPO_DIR=\"\$repo_dir\" bash \"\$script\" '${VERSION}' '${REF}'; code=\$?; rm -f \"\${script:-}\"; exit \$code"
           code=$?
