@@ -1,5 +1,6 @@
 """Formularios de la ingesta de correo (correspondencia C2, spec 6). Sin JavaScript (ADR-0020):
-"Usar los datos del proveedor" y "Probar" son envíos del formulario."""
+"Usar este proveedor" y "Probar" son envíos del formulario. Con Microsoft (C3) no hay servidor,
+usuario ni contraseña: la plantilla no los muestra y `to_data` los deja vacíos."""
 
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ class AccountForm(forms.Form):
     address = forms.EmailField(label="Correo", max_length=254)
     host = forms.CharField(label="Servidor IMAP", max_length=253, required=False)
     security = forms.ChoiceField(
-        label="Seguridad", choices=MailSecurity.choices, initial=MailSecurity.SSL
+        label="Seguridad", choices=MailSecurity.choices, initial=MailSecurity.SSL, required=False
     )
     username = forms.CharField(
         label="Usuario (casi siempre, el mismo correo)", max_length=254, required=False
@@ -53,6 +54,7 @@ class AccountForm(forms.Form):
         strip=False,
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}, render_value=False),
     )
+    is_shared = forms.BooleanField(label="Es un buzón compartido", required=False)
     mode = forms.ChoiceField(label="Modo", choices=MailMode.choices, widget=forms.RadioSelect)
     default_project = forms.ChoiceField(label="Obra por defecto (opcional)", required=False)
     since = forms.DateField(label="Leer desde", widget=_date())
@@ -60,25 +62,35 @@ class AccountForm(forms.Form):
         label="Carpeta de enviados (solo si no se detecta)", max_length=300, required=False
     )
 
-    def __init__(self, *args: Any, projects: Iterable[Project], **kwargs: Any) -> None:
+    def __init__(
+        self, *args: Any, projects: Iterable[Project], microsoft: bool = True, **kwargs: Any
+    ) -> None:
+        """`microsoft`: el servidor tiene configurada la app de Microsoft."""
         super().__init__(*args, **kwargs)
         fields: Any = self.fields
         fields["default_project"].choices = EMPTY + [(str(p.pk), p.name) for p in projects]
+        if not microsoft:
+            fields["provider"].choices = [
+                (value, f"{label} (no configurado)" if value == MailProvider.MICROSOFT else label)
+                for value, label in MailProvider.choices
+            ]
 
     def to_data(self) -> AccountData:
         values = self.cleaned_data
         project = values.get("default_project")
         address = values["address"].strip().lower()
+        microsoft = values["provider"] == MailProvider.MICROSOFT
         return AccountData(
             address=address,
             provider=values["provider"],
-            host=values.get("host") or PROVIDERS[values["provider"]].host,
-            security=values["security"],
-            username=(values.get("username") or "").strip() or address,
+            host="" if microsoft else values.get("host") or PROVIDERS[values["provider"]].host,
+            security="" if microsoft else values.get("security") or str(MailSecurity.SSL),
+            username="" if microsoft else (values.get("username") or "").strip() or address,
             mode=values["mode"],
             since=values["since"],
             default_project_id=UUID(project) if project else None,
-            sent_folder=values.get("sent_folder") or "",
+            sent_folder="" if microsoft else values.get("sent_folder") or "",
+            is_shared=microsoft and bool(values.get("is_shared")),
         )
 
     @staticmethod
@@ -95,6 +107,7 @@ class AccountForm(forms.Form):
             else "",
             "since": account.since,
             "sent_folder": account.sent_folder,
+            "is_shared": account.is_shared,
         }
 
 

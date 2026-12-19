@@ -40,7 +40,8 @@
 | Llave de subida Android (`.jks`) | Firmar las releases de la app | Gestor de secretos + environment `release` de GitHub | git (`.gitignore`), equipos personales | No rotable fácilmente: custodia estricta (R-19) |
 | Contraseña de Grafana | Panel de monitoreo | `.env` del servidor | git | Anual |
 | Token de GitHub de despliegue / `RELEASE_PLEASE_TOKEN` | Automatización | Environment `release` | Repositorio, código | Caducidad ≤ 1 año (token *fine-grained*) |
-| `SUNO_MAIL_SECRET_KEYS` (llaves Fernet) | Cifrar las contraseñas de las cuentas de correo (C2) | Archivo de secreto (`SUNO_MAIL_SECRET_KEYS_FILE`) o `.env` del servidor (600); copia en el gestor de secretos | git, logs, CI | Anual o ante sospecha (`rotate_mail_secrets`, `docs/operacion/incidentes.md`) |
+| `SUNO_MAIL_SECRET_KEYS` (llaves Fernet) | Cifrar las contraseñas de las cuentas de correo (C2) y los tokens de renovación de Microsoft (C3) | Archivo de secreto (`SUNO_MAIL_SECRET_KEYS_FILE`) o `.env` del servidor (600); copia en el gestor de secretos | git, logs, CI | Anual o ante sospecha (`rotate_mail_secrets`, `docs/operacion/incidentes.md`) |
+| `SUNO_MS_CLIENT_SECRET` (app de SUNO en Microsoft Entra) | Pedir los tokens de las cuentas de Microsoft (C3) | Archivo de secreto (`SUNO_MS_CLIENT_SECRET_FILE`) o `.env` del servidor (600); copia en el gestor de secretos | git, logs, CI, chat y correo | Antes de vencer (365 días o menos) o ante sospecha (`docs/operacion/microsoft-entra.md`) |
 
 ## 4. Proveedores (A.5.19–A.5.23)
 
@@ -49,6 +50,7 @@
 | GitHub (Microsoft) | Código, CI, GHCR, releases | Código; secretos de release | Compromiso de cuenta, cadena de suministro de actions | MFA obligatorio para colaboradores; permisos mínimos; actions por SHA (hecho) |
 | Proveedor del VPS (por elegir) | Cómputo y disco del servidor | Todos los datos en uso | Disponibilidad, acceso físico | Certificaciones (ISO 27001/SOC 2), ubicación de los datos, backups propios |
 | Cloudflare (R2) | Almacenamiento de adjuntos y backups | Fotos; backups cifrados | Transferencia internacional (Ley 1581); disponibilidad | Términos de tratamiento de datos (DPA), región, bucket lock |
+| Microsoft (Entra ID y Graph) | Autorizar y leer las cuentas de correo de Microsoft de cada cliente (C3) | Los correos ya están en Microsoft; SUNO recibe una copia | Retiro del permiso, vencimiento del secreto de la app, cambios del API | App sin editor verificado; permisos solo de lectura; aviso de vencimiento del secreto |
 | Let's Encrypt (vía Caddy) | Certificados TLS | Nombre de dominio | Fallo de renovación | Alerta `TlsCertExpiringSoon` (hecho) |
 | PyPI, pub.dev, Docker Hub, GHCR | Dependencias e imágenes | — | Paquete malicioso | Hashes, digests, espera de 7 días, escaneo (hecho) |
 | Proveedor de SMTP (por elegir) | Correos de alerta | Direcciones del equipo | Alertas que no llegan | Probar el envío al desplegar |

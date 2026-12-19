@@ -262,3 +262,41 @@ sequenceDiagram
 ```
 
 Un correo que no se puede radicar solo (falta el remitente en el directorio, una regla apunta a un tipo inactivo, no hay plazo) queda en "Por clasificar" con el motivo; desde allí se radica con el formulario de C1, que reutiliza los blobs guardados y marca el correo como radicado en la misma transacción.
+
+## Microsoft 365 y Outlook (C3)
+
+Conectar una cuenta y leerla por Microsoft Graph ([ADR-0046](../adr/0046-conector-microsoft-graph.md)). Desde "clasificar" en adelante es el flujo de C2.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor G as Gestor (navegador)
+    participant A as api (ms_views + ms_connect)
+    participant PG as PostgreSQL
+    participant L as login.microsoftonline.com
+    participant M as graph.microsoft.com
+    participant W as worker (mail_sync + graph_reader)
+
+    G->>A: POST conectar (CSRF)
+    A->>PG: MailOAuthFlow: huella del state y de la sesión, code_verifier cifrado (10 min)
+    A-->>G: 302 a Microsoft (PKCE, state, nonce, solo lectura)
+    G->>L: inicia sesión y aprueba
+    L-->>G: 302 a /microsoft/retorno/?code&state
+    G->>A: GET retorno (cookie SameSite=Lax)
+    A->>PG: gasta el flujo: mismo usuario, misma sesión, vigente y sin usar
+    A->>L: code + code_verifier + secreto de la app → tokens
+    A->>L: llaves públicas → valida el id_token
+    A->>M: /me y Recibidos: ¿es la cuenta escrita?, ¿se puede leer?
+    A->>PG: cursores → organización → cuenta: token cifrado, cuenta activa, auditoría
+    A-->>G: 302 a la página de resultado, sin el código
+
+    W->>PG: arriendo de la cuenta
+    W->>L: token de renovación → token de acceso (y uno de renovación nuevo)
+    W->>PG: guarda el nuevo antes de leer
+    loop Recibidos y Enviados
+        W->>M: primero por fecha; después messages/delta (solo metadatos)
+        W->>M: $value del correo que entra (≤ 25 MB)
+        W->>PG: un correo, una transacción (C2)
+        W->>PG: avance, al terminar cada página
+    end
+```

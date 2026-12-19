@@ -1,0 +1,29 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf9f2">
+  <title>Aprobación en Microsoft 365 · SUNO</title>
+  <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
+  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261108-topo-v1">
+  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261112-names-v1">
+  <link rel="stylesheet" href="{% static 'suno/css/projects.css' %}?v=20261218-corresp-c3">
+</head>
+<body class="workspace-page pj-page">
+  <main class="workspace-content">
+    <section class="workspace-heading"><div><p class="editorial-label">SUNO · Microsoft 365</p>
+      <h1>{% if approved %}Puedes cerrar esta página{% else %}La aprobación no se completó{% endif %}</h1></div></section>
+    <section class="pj-panel">
+      {% if approved %}
+      <p>Si aprobaste SUNO en Microsoft 365, avisa a la persona que te envió el enlace: ya puede conectar la cuenta de correo desde SUNO.</p>
+      {% else %}
+      <p>Microsoft no registró la aprobación. Puedes abrir el enlace otra vez con una cuenta de administrador de la empresa.</p>
+      {% endif %}
+      <p class="cl-note">Esta página no cambia nada en SUNO. El permiso se puede retirar en el centro de administración de Microsoft Entra, en «Aplicaciones empresariales».</p>
+    </section>
+  </main>
+</body>
+</html>

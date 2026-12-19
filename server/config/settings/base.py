@@ -440,6 +440,20 @@ MAIL_SYNC_LEASE_SECONDS = 900
 MAIL_SYNC_HARD_LIMIT_SECONDS = 300
 MAIL_SYNC_MAX_BYTES = 256 * 1024 * 1024
 
+# --- Microsoft 365 y Outlook (correspondencia C3, ADR-0046) ----------------
+# La app de SUNO registrada en Microsoft Entra (docs/operacion/microsoft-entra.md). Sin estas
+# variables, o sin la llave de arriba, el proveedor Microsoft aparece como "No configurado".
+SUNO_MS_CLIENT_ID = os.environ.get("SUNO_MS_CLIENT_ID", "")
+SUNO_MS_CLIENT_SECRET = os.environ.get("SUNO_MS_CLIENT_SECRET", "")
+SUNO_MS_CLIENT_SECRET_FILE = os.environ.get("SUNO_MS_CLIENT_SECRET_FILE", "")
+# Origen público del servidor (`https://registros.tudominio.com`, sin ruta). Con él se arma la
+# dirección de retorno de Microsoft; nunca con la cabecera `Host`. El compose lo deriva de
+# CADDY_DOMAIN.
+SUNO_PUBLIC_ORIGIN = os.environ.get("SUNO_PUBLIC_ORIGIN", "")
+# Conectar una cuenta son hasta seis peticiones a Microsoft dentro de una petición web: plazo
+# total.
+MS_CONNECT_TIMEOUT_SECONDS = 20
+
 # --- Retención de trazas de seguridad (docs/seguridad/retencion.md) --------
 # AuditEvent: un año, lo bastante para investigar un incidente y para la
 # revisión anual del SGSI (ISO 27001 A.8.15). Los registros de axes guardan

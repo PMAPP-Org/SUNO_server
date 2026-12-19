@@ -8,29 +8,35 @@
 <section class="pj-panel">
   {% if not configured %}<p class="pj-message pj-message-error" role="alert">Ingesta no configurada: falta la llave del servidor (SUNO_MAIL_SECRET_KEYS). Pídela a quien opera SUNO.</p>
   {% else %}<p class="co-actions"><a class="button" href="{% url 'correspondence_org:account_new' %}">Vincular una cuenta</a></p>{% endif %}
+  {% if microsoft_missing %}<p class="pj-message pj-message-error" role="alert">Microsoft: no configurado en este servidor. Las cuentas de Microsoft no se leen. Pídelo a quien opera SUNO.</p>
+  {% elif microsoft_down %}<p class="pj-message pj-message-error" role="alert">La conexión con Microsoft no está disponible. No es un problema de tus cuentas: avisa a quien opera SUNO.</p>{% endif %}
   {% if rows %}
   <div class="pj-scroll">
     <table class="pj-table co-table">
       <caption class="sr-only">Cuentas de correo</caption>
       <thead><tr><th scope="col">Cuenta</th><th scope="col">Obra por defecto</th><th scope="col">Estado</th><th scope="col">Último error</th><th scope="col">Últimos 7 días</th><th scope="col">Acciones</th></tr></thead>
       <tbody>
-      {% for account, counts in rows %}
+      {% for row in rows %}{% with account=row.account counts=row.counts %}
         <tr>
-          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small></td>
+          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small>{% if account.is_shared %}<br><small class="cl-note co-break">Buzón compartido{% if account.ms_username %} · Conectada por {{ account.ms_username }}{% endif %}</small>{% endif %}</td>
           <td class="pj-wrap">{{ account.default_project.name|default:"—" }}</td>
-          <td>{% if account.status == "error" or account.status == "paused" %}<span class="pj-late">{{ account.get_status_display }}</span>{% else %}{{ account.get_status_display }}{% endif %}<br><small class="cl-note">Última lectura: {{ account.last_sync_at|date:"d/m/Y H:i"|default:"nunca" }}</small></td>
+          <td>{% if account.status == "error" or account.status == "paused" or account.status == "pending" %}<span class="pj-late">{{ account.get_status_display }}</span>{% else %}{{ account.get_status_display }}{% endif %}<br><small class="cl-note">Última lectura: {{ account.last_sync_at|date:"d/m/Y H:i"|default:"nunca" }}</small></td>
           <td class="pj-wrap">{% if account.last_error %}<span class="pj-late">{{ account.last_error }}</span><br><small class="cl-note">{{ account.last_error_at|date:"d/m/Y H:i" }}</small>{% else %}—{% endif %}</td>
           <td>{{ counts.filed }} radicado{{ counts.filed|pluralize }}<br><small class="cl-note">{{ counts.inbox }} en bandeja · {{ counts.discarded }} descartado{{ counts.discarded|pluralize }}</small></td>
-          <td class="pj-wrap">
+          <td class="pj-wrap co-account-actions">
+            {% if row.connect %}<form method="post" action="{% url 'correspondence_org:account_connect' account.pk %}" class="co-connect">
+              {% csrf_token %}
+              <button class="button" type="submit">{{ row.connect }}</button>
+            </form>{% endif %}
             <form method="post" action="{% url 'correspondence_org:account_action' account.pk %}" class="co-inline-form">
               {% csrf_token %}
               {% if account.status == "active" or account.status == "error" %}<button class="text-link" type="submit" name="accion" value="sincronizar">Sincronizar ahora</button> · <button class="text-link" type="submit" name="accion" value="pausar">Pausar</button>{% endif %}
-              {% if account.status == "paused" or account.status == "disabled" %}<button class="text-link" type="submit" name="accion" value="reanudar">Reanudar</button>{% endif %}
-              {% if account.status != "disabled" %} · <button class="text-link" type="submit" name="accion" value="desactivar">Desactivar</button>{% endif %}
+              {% if row.can_resume %}<button class="text-link" type="submit" name="accion" value="reanudar">Reanudar</button>{% endif %}
+              {% if account.status != "disabled" %}{% if account.status == "active" or account.status == "error" or row.can_resume %} · {% endif %}<button class="text-link" type="submit" name="accion" value="desactivar">Desactivar</button>{% endif %}
             </form>
           </td>
         </tr>
-      {% endfor %}
+      {% endwith %}{% endfor %}
       </tbody>
     </table>
   </div>

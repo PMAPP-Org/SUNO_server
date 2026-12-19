@@ -10,6 +10,7 @@
   válida usa la fecha de llegada).
 - C2: `parse_headers` lee solo las cabeceras (lo que trae `BODY.PEEK[HEADER]`), con
   `In-Reply-To`, `References` y `Bcc`, para decidir antes de descargar el cuerpo.
+- C3: Microsoft da esos datos como metadatos; `merge_headers` los completa con el `.eml`.
 """
 
 from __future__ import annotations
@@ -36,6 +37,8 @@ __all__ = [
     "ParsedEmail",
     "clean_file_name",
     "html_to_text",
+    "merge_headers",
+    "message_ids",
     "parse_eml",
     "parse_headers",
 ]
@@ -219,12 +222,33 @@ def _sent_on(message: EmailMessage, tz: tzinfo, fallback: date | None = None) ->
     return moment.astimezone(tz).date()
 
 
+def message_ids(value: str, limit: int) -> tuple[str, ...]:
+    """Los `<id@dominio>` de una cabecera `In-Reply-To` o `References`."""
+    return tuple(_MESSAGE_IDS.findall(value)[:limit])
+
+
 def _ids(message: Message, header: str, limit: int) -> tuple[str, ...]:
     try:
         value = str(message.get(header) or "")
     except _PARSE_ERRORS:
         return ()
-    return tuple(_MESSAGE_IDS.findall(value)[:limit])
+    return message_ids(value, limit)
+
+
+def merge_headers(message: HeaderInfo, metadata: HeaderInfo) -> HeaderInfo:
+    """C3: las cabeceras del `.eml`, completadas con los metadatos del proveedor. Un enviado de
+    Outlook no siempre trae `Bcc` en su MIME, y un borrador enviado puede no traer `Date`."""
+    return HeaderInfo(
+        sender=message.sender or metadata.sender,
+        to=message.to or metadata.to,
+        cc=message.cc or metadata.cc,
+        bcc=message.bcc or metadata.bcc,
+        subject=message.subject or metadata.subject,
+        message_id=message.message_id or metadata.message_id,
+        in_reply_to=message.in_reply_to or metadata.in_reply_to,
+        references=message.references or metadata.references,
+        sent_at=message.sent_at or metadata.sent_at,
+    )
 
 
 def parse_headers(data: bytes, *, tz: tzinfo) -> HeaderInfo:

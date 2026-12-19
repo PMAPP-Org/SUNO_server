@@ -53,6 +53,12 @@ x-server: &server
     SUNO_MAIL_SECRET_KEYS_FILE: ${SUNO_MAIL_SECRET_KEYS_FILE:-}
     SUNO_MAIL_HOST_ALLOWLIST: ${SUNO_MAIL_HOST_ALLOWLIST:-}
     JOB_MAIL_SYNC_INTERVAL_SECONDS: ${JOB_MAIL_SYNC_INTERVAL_SECONDS:-300}
+    # Correspondencia C3 (Microsoft Graph): vacías, Microsoft queda "No configurado". `api` cambia
+    # el código por los tokens y `worker` lee el correo: los dos las necesitan.
+    SUNO_MS_CLIENT_ID: ${SUNO_MS_CLIENT_ID:-}
+    SUNO_MS_CLIENT_SECRET: ${SUNO_MS_CLIENT_SECRET:-}
+    SUNO_MS_CLIENT_SECRET_FILE: ${SUNO_MS_CLIENT_SECRET_FILE:-}
+    SUNO_PUBLIC_ORIGIN: ${SUNO_PUBLIC_ORIGIN:-https://${CADDY_DOMAIN}}
   volumes:
     # Solo se usa con STORAGE_BACKEND=localfs; compartido para que el GC del
     # worker vea los mismos adjuntos que la API.

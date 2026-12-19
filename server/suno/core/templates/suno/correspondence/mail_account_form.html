@@ -8,26 +8,33 @@
   {% if not configured %}<p class="pj-message pj-message-error" role="alert">Ingesta no configurada: falta la llave del servidor (SUNO_MAIL_SECRET_KEYS).</p>{% endif %}
   {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
   {% if result %}{% if result.ok %}<p class="cl-warn" role="status">Conexión correcta. Carpetas: {{ result.folders|join:", " }}. Enviados: {{ result.sent_folder|default:"no se encontró: escríbela abajo" }}.</p>{% else %}<p class="pj-message pj-message-error" role="alert">{{ result.error }}</p>{% endif %}{% endif %}
+  {% if is_microsoft and not microsoft_configured %}<p class="pj-message pj-message-error" role="alert">Microsoft: no configurado en este servidor. Pídelo a quien opera SUNO.</p>{% endif %}
   <p class="cl-note">{{ help }}</p>
+  {% if connect %}<form method="post" action="{% url 'correspondence_org:account_connect' account.pk %}">
+    {% csrf_token %}
+    <p class="co-actions"><button class="button" type="submit">{{ connect }}</button></p>
+  </form>{% endif %}
   <form method="post" class="co-form" autocomplete="off">
     {% for error in form.non_field_errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
     <fieldset>
-      <legend>Servidor</legend>
+      <legend>{% if is_microsoft %}Proveedor{% else %}Servidor{% endif %}</legend>
       <div class="co-grid">
         {% include "suno/correspondence/_field.html" with field=form.provider %}
-        <p class="co-actions"><button class="button secondary" type="submit" name="accion" value="precargar">Usar los datos del proveedor</button></p>
-        {% include "suno/correspondence/_field.html" with field=form.host %}
-        {% include "suno/correspondence/_field.html" with field=form.security %}
+        <p class="co-actions"><button class="button secondary" type="submit" name="accion" value="precargar" formnovalidate>Usar este proveedor</button></p>
+        {% if not is_microsoft %}{% include "suno/correspondence/_field.html" with field=form.host %}
+        {% include "suno/correspondence/_field.html" with field=form.security %}{% endif %}
       </div>
     </fieldset>
     <fieldset>
       <legend>Cuenta</legend>
       <div class="co-grid">
         {% include "suno/correspondence/_field.html" with field=form.address %}
-        {% include "suno/correspondence/_field.html" with field=form.username %}
-        {% include "suno/correspondence/_field.html" with field=form.password %}
+        {% if is_microsoft %}<label class="co-check">{{ form.is_shared }} {{ form.is_shared.label }}</label>
+        {% else %}{% include "suno/correspondence/_field.html" with field=form.username %}
+        {% include "suno/correspondence/_field.html" with field=form.password %}{% endif %}
       </div>
-      {% if account %}<p class="cl-note">Déjala en blanco para conservar la contraseña guardada. SUNO no la muestra nunca.</p>{% endif %}
+      {% if is_microsoft %}<p class="cl-note">Un buzón compartido lo conecta una persona con acceso completo a él. SUNO pide permiso para leer sus buzones compartidos solo en ese caso.{% if account.connected_at %} Cambiar la dirección o esta casilla obliga a conectar otra vez.{% endif %}</p>
+      {% elif account %}<p class="cl-note">Déjala en blanco para conservar la contraseña guardada. SUNO no la muestra nunca.</p>{% endif %}
     </fieldset>
     <fieldset>
       <legend>Qué se lee</legend>
@@ -35,12 +42,12 @@
         <div class="co-wide co-radio"><span>Modo *</span>{{ form.mode }}{% for error in form.mode.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}</div>
         {% include "suno/correspondence/_field.html" with field=form.default_project %}
         {% include "suno/correspondence/_field.html" with field=form.since %}
-        {% include "suno/correspondence/_field.html" with field=form.sent_folder %}
+        {% if not is_microsoft %}{% include "suno/correspondence/_field.html" with field=form.sent_folder %}{% endif %}
       </div>
       <p class="cl-note">Dedicada: entra todo lo que llega. Personal: solo los hilos ya radicados, los remitentes del directorio y lo que cumpla una regla; lo demás ni se descarga.</p>
     </fieldset>
     <p class="co-actions">
-      <button class="button secondary" type="submit" name="accion" value="probar">Probar conexión</button>
+      {% if not is_microsoft or account.connected_at %}<button class="button secondary" type="submit" name="accion" value="probar">Probar conexión</button>{% endif %}
       <button class="button" type="submit" name="accion" value="guardar">Guardar</button>
     </p>
     {% csrf_token %}

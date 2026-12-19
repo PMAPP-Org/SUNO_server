@@ -71,7 +71,8 @@ Caddy renueva solo a 30 días del vencimiento; si la alerta salta, la renovació
 1. **Rotar** el secreto (inventario en [`docs/seguridad/inventario-activos.md`](../seguridad/inventario-activos.md) §3) y `docker compose up -d`.
    - `DJANGO_SECRET_KEY` invalida las sesiones del Admin y la correlación de las IP de auditoría.
    - La llave JWT invalida todos los access tokens: los teléfonos se re-autentican con su refresh. **Comprometida, no se deja como `JWT_PREVIOUS_KEY`**: eso aceptaría durante 15 minutos los tokens que firme el atacante. Se cambia y punto.
-   - `SUNO_MAIL_SECRET_KEYS` (contraseñas de correo): pon una llave nueva **sola**, recrea `api` y `worker`, y pide a cada gestor que escriba de nuevo la contraseña de sus cuentas (o cámbiala en el proveedor de correo, que es lo correcto si la llave se filtró junto con la BD). Las cuentas quedan en error hasta entonces.
+   - `SUNO_MAIL_SECRET_KEYS` (contraseñas de correo): pon una llave nueva **sola**, recrea `api` y `worker`, y pide a cada gestor que escriba de nuevo la contraseña de sus cuentas (o cámbiala en el proveedor de correo, que es lo correcto si la llave se filtró junto con la BD). Las cuentas quedan en error hasta entonces. Las de Microsoft se vuelven a conectar.
+   - `SUNO_MS_CLIENT_SECRET` (app de Microsoft): bórralo en Microsoft Entra **antes** de crear el nuevo ([`microsoft-entra.md`](microsoft-entra.md), "Renovar el secreto"). Las cuentas no se tocan.
 2. Credenciales de R2 o GitHub: revócalas en el proveedor **antes** de crear las nuevas.
 3. Llave privada de backups: genera un par nuevo, cambia `BACKUP_AGE_RECIPIENT` y decide si re-cifrar o borrar los backups existentes.
 4. Revisa `AuditEvent` y los logs para acotar qué se hizo con el secreto.
@@ -93,7 +94,7 @@ Cada access token lleva en la cabecera `kid` la huella de la clave que lo firmó
 
 ## Rotar las llaves del correo (planificado)
 
-Las contraseñas de las cuentas de correo (correspondencia C2) se cifran con `SUNO_MAIL_SECRET_KEYS`: lista separada por comas, **la primera cifra y todas descifran** ([ADR-0045](../adr/0045-ingesta-de-correo-por-imap.md)).
+Las contraseñas de las cuentas de correo (correspondencia C2) y los tokens de las de Microsoft (C3) se cifran con `SUNO_MAIL_SECRET_KEYS`: lista separada por comas, **la primera cifra y todas descifran** ([ADR-0045](../adr/0045-ingesta-de-correo-por-imap.md)).
 
 1. Genera la llave nueva:
    ```bash
@@ -114,7 +115,11 @@ La ingesta pausa una cuenta tras **tres** rechazos de la contraseña seguidos o 
 
 Nada se pierde mientras está en pausa: al reanudar, se lee desde el último UID leído.
 
+Las cuentas de **Microsoft** no tienen contraseña: se pausan en cuanto Microsoft retira el permiso y se arreglan con **"Volver a conectar"**. Estados y soluciones en [`microsoft-entra.md`](microsoft-entra.md).
+
 ## Comprobar la salida IMAP
+
+La de Microsoft (443, desde `api` y `worker`) está en [`microsoft-entra.md`](microsoft-entra.md), paso 5.
 
 ```bash
 docker compose exec worker python -c "import socket; socket.create_connection(('imap.gmail.com', 993), 10).close(); print('993 ok')"

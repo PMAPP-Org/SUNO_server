@@ -7,7 +7,9 @@ Orden (gana el primero que aplica):
    original. Va **antes** de todo hilo, también del de `In-Reply-To`/`References`: el correo
    que la empresa manda con un radicado reservado es ese original, aunque responda a otro
    (⚑D15, ampliado en la revisión de C2).
-2. **Hilo** por `In-Reply-To` y `References` contra `Communication.message_id`.
+2. **Hilo** por `In-Reply-To` y `References` contra `Communication.message_id`. Si el correo no
+   trae ninguna de las dos (pasa en los enviados de Microsoft), por la **conversación** del
+   buzón (C3, spec 3.3).
 3. **Hilo** por radicado en el asunto contra `filing_number`.
 4. **Reglas** activas por prioridad.
 5. En modo personal, lo que no viene de una parte del directorio se **ignora**.
@@ -134,6 +136,9 @@ class Index:
     numbers: Mapping[str, Sequence[ThreadRef]] = field(default_factory=dict)
     #: Por radicado: salientes no anuladas y sin original.
     reserved: Mapping[str, Sequence[ReservedRef]] = field(default_factory=dict)
+    #: Comunicaciones de la misma conversación de Outlook en la misma cuenta, de la más reciente
+    #: a la más vieja. Siempre vacía en IMAP.
+    conversation: Sequence[ThreadRef] = ()
 
 
 @dataclass(frozen=True)
@@ -274,6 +279,12 @@ def classify(headers: HeaderInfo, context: MailContext, index: Index) -> Decisio
         if ambiguous:
             note = AMBIGUOUS
             break
+    if not headers.thread_ids:
+        ref, ambiguous = _one_project(index.conversation)
+        if ref is not None:
+            return _thread_decision(ref, context, main, headers, index)
+        if ambiguous:
+            note = AMBIGUOUS
     # 3. Hilo por radicado en el asunto.
     if not note:
         for number in numbers:

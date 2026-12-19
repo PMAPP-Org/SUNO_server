@@ -55,6 +55,11 @@ EMAIL_USE_TLS=false
 SUNO_MAIL_SECRET_KEYS=
 SUNO_MAIL_SECRET_KEYS_FILE=
 SUNO_MAIL_HOST_ALLOWLIST=
+# Correspondencia C3: sin app de Microsoft (el DAST no la usa).
+SUNO_MS_CLIENT_ID=
+SUNO_MS_CLIENT_SECRET=
+SUNO_MS_CLIENT_SECRET_FILE=
+SUNO_PUBLIC_ORIGIN=
 CADDY_DOMAIN=${DAST_HOST}
 CADDY_ACME_EMAIL=ci@example.invalid
 # TEST-NET-3 (RFC 5737): ningún cliente real del CI está ahí, así que el

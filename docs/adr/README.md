@@ -50,3 +50,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0043](0043-flujo-de-caja-proyectado.md) | Flujo de caja proyectado por obra (pagos esperados) | Aceptada |
 | [0044](0044-registro-de-correspondencia.md) | Registro de correspondencia por obra, radicado y estado derivado | Aceptada |
 | [0045](0045-ingesta-de-correo-por-imap.md) | Ingesta de correo por IMAP, credenciales cifradas y clasificación en orden fijo | Aceptada |
+| [0046](0046-conector-microsoft-graph.md) | Microsoft 365 y Outlook por Graph, con permisos delegados y dos lectores en un flujo | Aceptada |

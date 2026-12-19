@@ -55,7 +55,7 @@ flowchart TB
         cashflow["cashflow<br/>pieza 7b (flujo de caja)"]
     end
     subgraph corresp["Módulo de correspondencia"]
-        correspondence["correspondence<br/>piezas C1 (registro y directorio) y C2 (ingesta IMAP)"]
+        correspondence["correspondence<br/>piezas C1 (registro y directorio), C2 (ingesta IMAP) y C3 (Microsoft Graph)"]
     end
 
     ninja --> authn & sync & attachments & privacy & geo & equip & projects & jobs & serverinfo
@@ -126,6 +126,7 @@ Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`p
 |---|---|---|---|
 | C1 — Registro y directorio | `correspondence` | Comunicaciones por obra con radicado `PREFIJO-E\|S-AAAA-NNNN` (consecutivo por obra, sentido y año), directorio de entidades y contactos de la organización, tipos con plazos en tres niveles (tipo, obra, entidad) en días hábiles con festivos de Colombia o calendario, control de respuestas en ambos sentidos con estado derivado (Python y SQL), tablero, carga manual o desde `.eml` en dos pasos con soportes inmutables, detalle con historial y Excel. | `2026-12-09-correspondencia-c1-registro-design.md` |
 | C2 — Ingesta de correo por IMAP | `correspondence` (`imap`, `mail_net`, `mail_secrets`, `classify`, `mail_ingest`, `mail_sync`, `mail_accounts`, `mail_rules`, `mail_inbox`, `mail_views`) | Cuentas de la organización (Hostinger, Gmail, Workspace) con contraseña cifrada; lectura periódica de solo lectura de Recibidos y Enviados con cursor por `UIDVALIDITY`/UID, arriendo por cuenta, espera creciente y pausa; clasificación por hilo, radicado reservado, reglas, modo y obra por defecto; radicación automática con el servicio de C1 y el usuario "Ingesta de correo"; bandeja "Por clasificar". Depende además de `jobs` (periódico y job puntual). | `2026-12-12-correspondencia-c2-imap-design.md` |
+| C3 — Microsoft 365 y Outlook | `correspondence` (`mail_reader`, `imap_reader`, `graph_reader`, `ms_config`, `ms_http`, `ms_throttle`, `ms_identity`, `ms_graph`, `ms_connect`, `ms_views`) | Segundo lector de correo, por Microsoft Graph con permisos delegados de solo lectura. Conexión con código de autorización, PKCE, `state` y `nonce` de un solo uso; token de renovación cifrado como las contraseñas de C2; lectura por fecha y luego con `messages/delta`; hilo también por conversación de Outlook; buzones compartidos. `mail_sync` es común a los dos lectores. | `2026-12-15-correspondencia-c3-microsoft-design.md` |
 
 ## Pruebas y guardias de arquitectura
 

@@ -2,7 +2,7 @@
 
 from django.urls import path
 
-from . import mail_views, org_views
+from . import mail_views, ms_views, org_views
 
 app_name = "correspondence_org"
 
@@ -28,6 +28,13 @@ urlpatterns = [
     path("cuentas/nueva/", mail_views.account_new, name="account_new"),
     path("cuentas/<uuid:account_id>/", mail_views.account_edit, name="account_edit"),
     path("cuentas/<uuid:account_id>/accion/", mail_views.account_action, name="account_action"),
+    # C3: Microsoft. `retorno/` y `aprobacion/` están registradas en Microsoft Entra
+    # (`ms_config.CALLBACK_PATH` y `ADMIN_PATH`).
+    path("cuentas/<uuid:account_id>/conectar/", ms_views.connect, name="account_connect"),
+    path("microsoft/retorno/", ms_views.callback, name="ms_callback"),
+    path("microsoft/aprobacion/", ms_views.admin_done, name="ms_admin_done"),
+    path("microsoft/resultado/", ms_views.expired, name="ms_expired"),
+    path("microsoft/resultado/<uuid:flow_id>/", ms_views.result, name="ms_result"),
     path("reglas/", mail_views.rules, name="rules"),
     path("reglas/nueva/", mail_views.rule_new, name="rule_new"),
     path("reglas/<uuid:rule_id>/editar/", mail_views.rule_edit, name="rule_edit"),

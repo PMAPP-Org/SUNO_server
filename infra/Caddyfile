@@ -92,7 +92,9 @@
 		# certificado interno o HTTP plano el navegador la ignora o no aplica.
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "same-origin"
+		# Con `?`, solo si Django no puso otra: el regreso de Microsoft trae un código en la
+		# dirección y responde `no-referrer` (correspondencia C3, ms_views.py).
+		?Referrer-Policy "same-origin"
 		# Sin nombre ni versión del servidor en las respuestas.
 		-Server
 	}
@@ -109,8 +111,18 @@
 		Cross-Origin-Opener-Policy "same-origin"
 	}
 
+	# Las direcciones van completas al log. La del regreso de Microsoft trae el código de
+	# autorización y el `state` (correspondencia C3): se quitan de la consulta.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace code REDACTED
+					replace state REDACTED
+				}
+			}
+		}
 	}
 }

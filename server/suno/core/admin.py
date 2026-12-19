@@ -1043,8 +1043,9 @@ class CommunicationAdmin(ReadOnlyAdmin):
 
 @admin.register(MailAccount)
 class MailAccountAdmin(ReadOnlyAdmin):
-    """Correspondencia C2: se gestiona en la web. La contraseña cifrada y el arriendo no se
-    muestran nunca (spec 4.1)."""
+    """Correspondencia C2 y C3: se gestiona en la web. La credencial cifrada (contraseña o token
+    de Microsoft) y el arriendo no se muestran nunca (spec 4.1). `MailOAuthFlow` no se registra
+    en el Admin."""
 
     list_display = ("address", "provider", "mode", "status", "last_sync_at", "org")
     list_filter = ("status", "provider", "mode")

@@ -270,6 +270,8 @@ class AuditAction:
     MAIL_ACCOUNT_STATUS_CHANGED = "mail_account.status_changed"
     MAIL_ACCOUNT_SYNC_REQUESTED = "mail_account.sync_requested"
     MAIL_ACCOUNT_KEYS_ROTATED = "mail_account.keys_rotated"
+    MAIL_ACCOUNT_CONNECTED = "mail_account.connected"
+    MAIL_ACCOUNT_CONNECTION_REJECTED = "mail_account.connection_rejected"
     MAIL_RULE_CREATED = "mail_rule.created"
     MAIL_RULE_UPDATED = "mail_rule.updated"
     MAIL_RULE_MOVED = "mail_rule.moved"

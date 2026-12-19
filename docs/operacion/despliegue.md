@@ -149,3 +149,30 @@ Para volver atrás, **antes** de levantar la imagen anterior, haz una de estas d
 2. O restaura el backup tomado justo antes del despliegue ([`restauracion.md`](restauracion.md)) y despliega `vANTERIOR` (paso 2 de arriba).
 
 Si `deploy.sh` ya volvió solo a la versión anterior (código de salida `2`), la base sigue renombrada y la versión anterior no funciona aunque `/v1/readyz` diga lo contrario: aplica igualmente la opción 1 o la 2.
+
+### Release de Microsoft 365 y Outlook (migración `core.0037_mail_microsoft`, correspondencia C3)
+
+Las columnas nuevas tienen valor por defecto en la base (ADR-0025): la versión anterior arranca sobre el esquema nuevo y `/v1/readyz` responde `200`. Pero el C2 de antes no conoce el proveedor `microsoft`: ve esas cuentas como IMAP sin servidor, sin puerto y con el token de renovación como si fuera la contraseña. No se conecta a ninguna parte, porque `resolve_target` rechaza el servidor vacío antes de resolver nada (lo comprueba `OldVersionTests` en `suno/correspondence/tests/test_ms_models.py`), pero las cuentas pasarían a error y a las 24 h a pausa, con un mensaje que no explica nada.
+
+Para volver a una versión anterior a la 0037, **antes** de levantar la imagen anterior, haz una de estas dos cosas:
+
+1. **Deshaz la migración** con la imagen **nueva**, como en la release del renombre:
+
+   ```bash
+   cd /opt/suno/infra
+   docker compose stop api worker
+   SUNO_API_IMAGE=<imagen nueva@sha256:…> docker compose run --rm --entrypoint python api \
+     manage.py migrate core 0036
+   ```
+
+   Las cuentas de Microsoft quedan como «Otro servidor IMAP», **desactivadas y sin token**; sus correos y lo radicado se conservan (⚑D15 del plan de C3). Al volver a la versión nueva hay que pasarlas otra vez a Microsoft y conectarlas.
+2. O **pausa antes las cuentas de Microsoft** y deja la migración puesta. Desde la web («Pausar» en cada cuenta) o, con la imagen nueva todavía arriba:
+
+   ```bash
+   docker compose exec -T db psql -U suno -d suno -c \
+     "UPDATE mail_account SET status = 'paused' WHERE provider = 'microsoft' AND status IN ('active', 'error');"
+   ```
+
+   La versión anterior no lee las cuentas en pausa. Al volver a la nueva, se reanudan con «Reanudar». Las cuentas «Sin conectar» no tienen token y la versión anterior tampoco las lee.
+
+Si `deploy.sh` ya volvió solo a la versión anterior (código de salida `2`) con cuentas de Microsoft activas, aplica la opción 1 o pausa las cuentas en cuanto puedas: hasta entonces, cada corrida las marca con error.
