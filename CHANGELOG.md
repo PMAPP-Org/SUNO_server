@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.26.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.25.1...v0.26.0) (2026-12-19)
+
+
+### Agregado
+
+* **correspondencia:** pieza C3 — Microsoft 365 y Outlook por Graph ([#210](https://github.com/PMAPP-Org/SUNO_server/issues/210)) ([d9e7b55](https://github.com/PMAPP-Org/SUNO_server/commit/d9e7b55887fcd635f4ceba33c3b2b528a1952d73))
+
 ## [0.25.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.25.0...v0.25.1) (2026-12-18)
 
 
