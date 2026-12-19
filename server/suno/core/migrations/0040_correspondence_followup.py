@@ -18,7 +18,12 @@ NEW_TYPES = (
 def forwards_followup(apps, schema_editor):
     """Idempotente (⚑D18): marca solo "Derecho de petición" (nombre exacto) y siembra los dos
     tipos nuevos donde la organización no tenga uno con ese nombre (sin distinguir mayúsculas,
-    por el `UNIQUE` de C1). La reversa no los borra: pueden tener comunicaciones."""
+    por el `UNIQUE` de C1). La reversa no los borra: pueden tener comunicaciones.
+
+    La reversa sí borra la columna `statutory_petition`. Tras revertir y volver a aplicar, los dos
+    tipos sembrados ya existen y quedan **sin** la marca: no se marcan por nombre porque no se
+    distinguen de uno que la organización haya creado con ese nombre. Se marcan a mano en
+    "Tipos de comunicación"."""
     CommunicationType = apps.get_model("core", "CommunicationType")
     Organization = apps.get_model("core", "Organization")
     CommunicationType.objects.filter(name=STATUTORY_NAME).update(statutory_petition=True)

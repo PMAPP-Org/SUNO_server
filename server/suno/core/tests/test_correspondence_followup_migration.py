@@ -108,5 +108,17 @@ class FollowupMigrationTests(unittest.TestCase):
         kinds = again.get_model("core", "CommunicationType").objects.filter(org_id=org.pk)
         self.assertEqual(kinds.count(), 5)
         self.assertEqual(kinds.filter(name="Petición de documentos e información").count(), 1)
+        # La reversa borra la columna: los dos tipos sembrados vuelven sin la marca (documentado
+        # en la migración). Solo se marca de nuevo "Derecho de petición", por su nombre.
+        self.assertEqual(
+            dict(kinds.values_list("name", "statutory_petition")),
+            {
+                "Derecho de petición": True,
+                "Derecho de petición urgente": False,
+                "Petición de documentos e información": False,
+                "consulta": False,
+                "Acta": False,
+            },
+        )
         second = again.get_model("core", "Communication").objects.get(sequence=2)
         self.assertEqual((second.extension_reason, second.assignee_id), ("", None))
