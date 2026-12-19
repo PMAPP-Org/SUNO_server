@@ -71,6 +71,7 @@ __all__ = [
     "entity_summary",
     "history",
     "links_of",
+    "involves",
     "recipients_of",
     "register_rows",
     "with_state",
@@ -186,7 +187,7 @@ class RegisterFilters:
         return urlencode({key: value for key, value in values.items() if value})
 
 
-def _involves(ctx: RequestContext, entity_id: UUID) -> Q:
+def involves(ctx: RequestContext, entity_id: UUID) -> Q:
     """La entidad es la remitente o una destinataria."""
     recipient = scoped_qs(ctx, CommunicationRecipientEntity).filter(
         communication=OuterRef("pk"), entity_id=entity_id
@@ -211,7 +212,7 @@ def register_rows(
     if filters.state:
         rows = rows.filter(state=filters.state)
     if filters.entity_id:
-        rows = rows.filter(_involves(ctx, filters.entity_id))
+        rows = rows.filter(involves(ctx, filters.entity_id))
     if filters.date_from:
         rows = rows.filter(received_on__gte=filters.date_from)
     if filters.date_to:
@@ -315,7 +316,7 @@ def entity_summary(
         ctx,
         scoped_qs(ctx, Communication)
         .filter(project__in=projects)
-        .filter(_involves(ctx, entity.pk))
+        .filter(involves(ctx, entity.pk))
         .select_related("project", "type", "sender_entity"),
         today,
     )
