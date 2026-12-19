@@ -250,8 +250,8 @@ sequenceDiagram
     N->>M: TLS (o STARTTLS) a la IP, con SNI; AUTHENTICATE PLAIN
     Y->>M: LIST (\Sent), EXAMINE INBOX / Enviados → UIDVALIDITY, UIDNEXT
     Y->>M: UID SEARCH UID n:* SINCE (máx. 200) y BODY.PEEK[HEADER]
-    Y->>I: ¿repetido? (Message-ID, por su MD5) → clasificar con las cabeceras
-    alt ignorado (modo personal) o repetido (otro correo con ese Message-ID: se cuenta aparte y se avisa)
+    Y->>I: ¿repetido? (Message-ID, remitente, asunto y fecha) → clasificar con las cabeceras
+    alt ignorado (modo personal) o repetido
         Y->>PG: avanza el cursor
     else entra
         Y->>M: BODY.PEEK[] (≤ 25 MB)
@@ -260,6 +260,8 @@ sequenceDiagram
     end
     Y->>PG: estado de la cuenta (activa, o error con espera / pausa); suelta el arriendo
 ```
+
+Otro correo distinto con un `Message-ID` ya recibido (un remitente mal configurado, #182) va siempre a "Por clasificar" con una nota, aunque una regla o un hilo lo radicaría.
 
 Un correo que no se puede radicar solo (falta el remitente en el directorio, una regla apunta a un tipo inactivo, no hay plazo) queda en "Por clasificar" con el motivo; desde allí se radica con el formulario de C1, que reutiliza los blobs guardados y marca el correo como radicado en la misma transacción.
 

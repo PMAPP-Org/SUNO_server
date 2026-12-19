@@ -66,13 +66,12 @@ from .mail_ingest import (
     IGNORED,
     Outcome,
     advance,
-    already_seen,
     classify_headers,
     ingest_message,
     load_rules,
     locked_cursor,
     record_too_large,
-    seen_outcome,
+    repeat_number,
 )
 from .mail_net import MailTargetRejected, Resolver
 from .mail_reader import (
@@ -371,12 +370,12 @@ def _one(
     folder, headers = cursor.role, item.headers
     uidvalidity, uid = item.uidvalidity, item.uid
     identity = {"external_id": item.external_id, "conversation_id": item.conversation_id}
-    if already_seen(ctx, account, headers.message_id, ""):
+    if repeat_number(ctx, account, headers) is None:
         # Spec 2, paso 5, antes de descargar: ya se leyó en otra carpeta o cuenta, o ya está
-        # radicado a mano. Si es otro correo con el mismo `Message-ID`, se avisa (#182).
+        # radicado a mano. Otro correo con el mismo `Message-ID` sigue (#182): si entra, va a la
+        # bandeja; en modo personal se ignora como cualquiera.
         advance(ctx, cursor.pk, uidvalidity, uid)
-        which = uid if uid is not None else item.external_id
-        return Outcome(seen_outcome(ctx, account, headers, which))
+        return Outcome(DUPLICATE)
     decision, index = classify_headers(
         ctx, account, folder, headers, rules, conversation_id=item.conversation_id
     )

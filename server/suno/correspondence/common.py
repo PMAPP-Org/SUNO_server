@@ -12,6 +12,7 @@ from .deadlines import DAY_KINDS, MAX_TERM_DAYS
 
 __all__ = [
     "MIN_REASON",
+    "REPEATED_ID",
     "CorrespondenceRejected",
     "clean_reason",
     "message_md5",
@@ -23,6 +24,10 @@ __all__ = [
 #: Motivo mínimo del cierre sin respuesta (spec 1.3) y de la anulación (⚑D14).
 MIN_REASON = 10
 MAX_REASON = 500
+#: Nota de un correo con el `Message-ID` de otro distinto (#182).
+REPEATED_ID = (
+    "Trae el mismo identificador que otro correo ya recibido; revisa si hay que radicarlo."
+)
 
 
 class CorrespondenceRejected(Exception):

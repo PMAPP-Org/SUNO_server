@@ -8,11 +8,11 @@
   fila `Blob` y los borra el GC de subidas sin confirmar.
 - Lo que no se puede radicar solo (falta el remitente, una regla apunta a un tipo inactivo, no
   hay plazo…) va a la bandeja con el motivo: no se pierde.
-- Un `Message-ID` ya visto en la organización (`MailMessage` o `Communication`) se salta. La
-  unicidad de la BD cierra la carrera entre dos cuentas (⚑D5). Se busca por su MD5, que es lo que
-  indexa la BD (#185). Si lo trae otro correo (remitente, asunto o fecha distintos: un remitente
-  mal configurado, #182), tampoco se guarda, pero se cuenta aparte (`reused_id`) y se avisa en el
-  registro.
+- Un correo ya visto en la organización (mismo `Message-ID`, remitente, asunto y fecha) se salta.
+  Si el `Message-ID` lo trae **otro** correo (un remitente mal configurado, #182), se guarda con
+  el siguiente `repeat_number` y va **siempre** a la bandeja con una nota: no se radica solo.
+- La unicidad de la BD sobre `Message-ID` y `repeat_number` cierra la carrera entre dos cuentas
+  (⚑D5): la que pierde compara otra vez, ya con la fila de la otra (`_store_once`).
 - Un correo se identifica por `uidvalidity` y `uid` (IMAP) o por `external_id` (Microsoft, C3).
   Con `external_id` el cursor también se bloquea, pero no avanza aquí: el lector de Microsoft
   guarda el avance por página (`graph_reader`).
@@ -21,9 +21,8 @@
 from __future__ import annotations
 
 import hashlib
-import logging
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -49,6 +48,7 @@ from suno.core.models import (
     MailRule,
     Project,
 )
+from suno.core.models.mail import MESSAGE_ID_UNIQUE
 from suno.core.scoping import scoped_qs
 
 from .catalog import resolve_term
@@ -66,19 +66,17 @@ from .classify import (
     filing_candidates,
     normalize,
 )
-from .common import CorrespondenceRejected, with_message_ids
+from .common import REPEATED_ID, CorrespondenceRejected, with_message_ids
 from .directory import match_addresses
 from .eml import Address, EmlRejected, HeaderInfo, ParsedEmail, parse_eml
 from .files import StagedFile, register_staged, stage_email
+from .queries import shared_message_ids
 from .services import CommunicationData, attach_mail_original, file_from_mail
 from .states import INBOUND, OUTBOUND
-
-logger = logging.getLogger(__name__)
 
 __all__ = [
     "DUPLICATE",
     "IGNORED",
-    "REUSED_ID",
     "Outcome",
     "build_index",
     "classify_headers",
@@ -86,15 +84,15 @@ __all__ = [
     "load_rules",
     "locked_cursor",
     "record_too_large",
+    "repeat_number",
     "rule_spec",
-    "seen_outcome",
 ]
 
 DUPLICATE = "duplicate"
 IGNORED = "ignored"
-#: El `Message-ID` ya lo trae otro correo distinto (#182): no se guarda, se cuenta y se avisa.
-REUSED_ID = "reused_id"
 SAME_DATE_MARGIN = timedelta(minutes=1)
+#: Intentos de guardar cuando otra cuenta toma antes el mismo número (cada uno ve una fila más).
+STORE_TRIES = 10
 NO_SUBJECT = "(sin asunto)"
 MAX_NOTE = 300
 UNREADABLE = "No se pudo leer el correo"
@@ -103,7 +101,7 @@ WITHOUT_TERM = "Requiere respuesta y ningún plazo trae días: escribe la fecha 
 
 @dataclass(frozen=True)
 class Outcome:
-    #: `filed`, `inbox`, `too_large`, `duplicate`, `reused_id` o `ignored`.
+    #: `filed`, `inbox`, `too_large`, `duplicate` o `ignored`.
     kind: str
     message: MailMessage | None = None
 
@@ -252,6 +250,7 @@ def build_index(
     return Index(
         rules=rules, parties=known, threads=threads, numbers=by_number, reserved=reserved,
         conversation=conversation,
+        shared_ids=shared_message_ids(ctx, threads),
     )  # fmt: skip
 
 
@@ -274,20 +273,6 @@ def classify_headers(
     return classify(headers, context, index), index
 
 
-def already_seen(ctx: RequestContext, account: MailAccount, message_id: str, sha256: str) -> bool:
-    """Spec 2, paso 5: misma huella en la cuenta, o mismo `Message-ID` en la organización (en la
-    ingesta o en una comunicación cargada a mano en C1)."""
-    if sha256 and scoped_qs(ctx, MailMessage).filter(account=account, sha256=sha256).exists():
-        return True
-    if not message_id:
-        return False
-    return (
-        # Por el MD5, que es lo que indexa la BD (revisión de C2 y #185), y luego el valor exacto.
-        with_message_ids(scoped_qs(ctx, MailMessage), [message_id]).exists()
-        or with_message_ids(scoped_qs(ctx, Communication), [message_id]).exists()
-    )
-
-
 def _same_mail(row: MailMessage, headers: HeaderInfo) -> bool:
     """¿Es el mismo correo? Remitente, asunto y fecha (con un minuto de margen, por si un
     proveedor redondea): una copia en otra carpeta o cuenta los trae iguales aunque sus bytes
@@ -302,29 +287,32 @@ def _same_mail(row: MailMessage, headers: HeaderInfo) -> bool:
     return abs(row.sent_at - headers.sent_at) <= SAME_DATE_MARGIN
 
 
-def seen_outcome(ctx: RequestContext, account: MailAccount, headers: HeaderInfo, which: Any) -> str:
-    """Para un correo que `already_seen` dio por visto: `DUPLICATE`, o `REUSED_ID` si el
-    `Message-ID` ya lo trae en la ingesta **otro** correo (#182). Un remitente mal configurado
-    que repite identificadores no está en la bandeja: queda en el recuento de la corrida y en el
-    registro, para que se radique a mano. La deduplicación no cambia (ADR-0045, decisión 3)."""
+def repeat_number(
+    ctx: RequestContext, account: MailAccount, headers: HeaderInfo, sha256: str = ""
+) -> int | None:
+    """Spec 2, paso 5. `None`: ya se leyó (la misma huella en la cuenta, o el mismo correo con
+    ese `Message-ID` en la organización) o se cargó a mano en C1. Si no, el número con el que se
+    guarda: 0, o el siguiente si el `Message-ID` ya lo traen otros correos distintos (#182).
+
+    Se compara con **todas** las filas de ese `Message-ID`: también es repetida la copia del
+    segundo correo. Con lo cargado a mano en C1 no hay remitente ni fecha del correo con qué
+    comparar: si solo está ahí, cuenta como repetido."""
+    if sha256 and scoped_qs(ctx, MailMessage).filter(account=account, sha256=sha256).exists():
+        return None
     if not headers.message_id:
-        return DUPLICATE
-    # A lo sumo una fila: el `Message-ID` es único en la organización. Si solo está en una
-    # comunicación cargada a mano (C1), no hay con qué comparar: es un repetido.
-    other = (
-        with_message_ids(scoped_qs(ctx, MailMessage), [headers.message_id])
-        .only("pk", "from_address", "subject", "sent_at")
-        .first()
+        return 0
+    rows = list(
+        with_message_ids(scoped_qs(ctx, MailMessage), [headers.message_id]).only(
+            "pk", "from_address", "subject", "sent_at", "repeat_number"
+        )
     )
-    if other is None or _same_mail(other, headers):
-        return DUPLICATE
-    logger.warning(
-        "Cuenta %s: el correo %s repite el Message-ID del correo %s, que es otro; no se guardó.",
-        account.pk,
-        which,
-        other.pk,
-    )
-    return REUSED_ID
+    if any(_same_mail(row, headers) for row in rows):
+        return None
+    if rows:
+        return max(row.repeat_number for row in rows) + 1
+    if with_message_ids(scoped_qs(ctx, Communication), [headers.message_id]).exists():
+        return None
+    return 0
 
 
 def _local_date(moment: datetime | None, arrival: datetime) -> date:
@@ -456,7 +444,11 @@ def _proposal(decision: Decision) -> dict[str, Any]:
 
 
 class _Duplicate(Exception):
-    """La BD encontró otro `MailMessage` con la misma huella o `Message-ID` (carrera)."""
+    """La BD encontró otro `MailMessage` con la misma huella o el mismo UID (carrera)."""
+
+
+class _NumberTaken(Exception):
+    """Otra cuenta guardó antes un correo con ese `Message-ID` y ese número (carrera)."""
 
 
 def locked_cursor(
@@ -500,7 +492,38 @@ def _create_message(ctx: RequestContext, **values: Any) -> MailMessage:
         with transaction.atomic():
             return scoped_qs(ctx, MailMessage).create(org_id=ctx.org_id, **values)
     except IntegrityError as exc:
+        diagnostic = getattr(exc.__cause__, "diag", None)
+        if getattr(diagnostic, "constraint_name", None) == MESSAGE_ID_UNIQUE:
+            raise _NumberTaken from exc
         raise _Duplicate from exc
+
+
+def _store_once(
+    ctx: RequestContext,
+    account: MailAccount,
+    headers: HeaderInfo,
+    sha256: str,
+    store: Callable[[int], Outcome],
+) -> Outcome:
+    """Guarda el correo con su número (`repeat_number`), o dice que es repetido. Si otra cuenta
+    toma el número a la vez, `store` se deshace y se compara de nuevo: la fila de la otra ya se ve.
+    Si era el mismo correo, es repetido; si era otro, toca el número siguiente."""
+    for _ in range(STORE_TRIES):
+        number = repeat_number(ctx, account, headers, sha256)
+        if number is None:
+            return Outcome(DUPLICATE)
+        try:
+            return store(number)
+        except _NumberTaken:
+            continue
+        except _Duplicate:
+            return Outcome(DUPLICATE)
+    # No se pierde: quien llama lo deja en la bandeja como "no se pudo leer" (⚑D18).
+    raise RuntimeError("Demasiadas cuentas guardan a la vez correos con el mismo Message-ID.")
+
+
+def _repeated_note(number: int, note: str) -> str:
+    return f"{REPEATED_ID} {note}".strip() if number else note
 
 
 def record_too_large(
@@ -518,11 +541,13 @@ def record_too_large(
     conversation_id: str = "",
 ) -> Outcome:
     """Spec 2, paso 4: más de 25 MB. Solo las cabeceras, sin descargar el cuerpo."""
-    with transaction.atomic():
-        cursor = locked_cursor(ctx, cursor_id, uidvalidity, uid, external_id)
-        if cursor is None:
-            return Outcome(DUPLICATE)
-        try:
+
+    def store(number: int) -> Outcome:
+        with transaction.atomic():
+            cursor = locked_cursor(ctx, cursor_id, uidvalidity, uid, external_id)
+            if cursor is None:
+                return Outcome(DUPLICATE)
+            proposal = _proposal(decision)
             message = _create_message(
                 ctx,
                 account=account,
@@ -534,14 +559,18 @@ def record_too_large(
                 conversation_id=conversation_id,
                 size=size,
                 outcome="too_large",
+                repeat_number=number,
                 received_at=timezone.now(),
                 **_header_fields(headers),
-                **_proposal(decision),
+                **{**proposal, "note": _repeated_note(number, proposal["note"])[:MAX_NOTE]},
             )
-        except _Duplicate:
-            message = None
-        _move(cursor, uid)
-    return Outcome("too_large" if message is not None else DUPLICATE, message)
+            _move(cursor, uid)
+        return Outcome("too_large", message)
+
+    outcome = _store_once(ctx, account, headers, "", store)
+    if outcome.kind == DUPLICATE:
+        advance(ctx, cursor_id, uidvalidity, uid)
+    return outcome
 
 
 def _file(
@@ -604,9 +633,10 @@ def ingest_message(
     """Analiza, guarda los bytes, clasifica y radica o manda a la bandeja. Spec 2, pasos 4-6."""
     arrival = timezone.now()
     sha256 = hashlib.sha256(raw).hexdigest()
-    if already_seen(ctx, account, headers.message_id, sha256):
+    if repeat_number(ctx, account, headers, sha256) is None:
+        # Antes de escribir nada en el almacén.
         advance(ctx, cursor_id, uidvalidity, uid)
-        return Outcome(seen_outcome(ctx, account, headers, uid if uid is not None else external_id))
+        return Outcome(DUPLICATE)
     parsed: ParsedEmail | None
     note = ""
     try:
@@ -614,7 +644,8 @@ def ingest_message(
     except EmlRejected as exc:
         parsed, note = None, f"{UNREADABLE}: {exc}"[:MAX_NOTE]
     staged = stage_email(raw, parsed, store=store)
-    try:
+
+    def store_message(number: int) -> Outcome:
         with transaction.atomic():
             cursor = locked_cursor(ctx, cursor_id, uidvalidity, uid, external_id)
             if cursor is None:
@@ -622,12 +653,14 @@ def ingest_message(
             outcome = _apply(
                 ctx, account, folder, uidvalidity, uid, sha256, len(raw), headers, parsed,
                 note, decision, index, staged, arrival, folder_name=cursor.name,
-                external_id=external_id, conversation_id=conversation_id,
+                external_id=external_id, conversation_id=conversation_id, number=number,
             )  # fmt: skip
             _move(cursor, uid)
-    except _Duplicate:
+        return outcome
+
+    outcome = _store_once(ctx, account, headers, sha256, store_message)
+    if outcome.kind == DUPLICATE:
         advance(ctx, cursor_id, uidvalidity, uid)
-        return Outcome(DUPLICATE)
     return outcome
 
 
@@ -650,7 +683,10 @@ def _apply(
     folder_name: str = "",
     external_id: str = "",
     conversation_id: str = "",
+    number: int = 0,
 ) -> Outcome:
+    """Una transacción. Con `number` (otro correo trae el mismo `Message-ID`, #182) nunca se
+    radica solo, aunque lo diga una regla, un hilo o un radicado reservado."""
     message_pk = uuid.uuid4()
     with transaction.atomic():
         blobs = register_staged(staged)
@@ -658,7 +694,7 @@ def _apply(
         reason = decision.reason
         if parsed is None:
             reason = "unreadable"
-        elif decision.action in (FILE, ATTACH):
+        elif number == 0 and decision.action in (FILE, ATTACH):
             communication, problem = _file(
                 ctx, account, folder, decision, headers, parsed, index, staged, arrival,
                 message_pk,
@@ -677,6 +713,7 @@ def _apply(
             external_id=external_id,
             conversation_id=conversation_id,
             sha256=sha256,
+            repeat_number=number,
             size=size,
             blob=blobs[staged[0].sha256],
             files=[item.as_list() for item in staged],
@@ -685,6 +722,10 @@ def _apply(
             communication=communication,
             received_at=arrival,
             **_header_fields(headers),
-            **{**_proposal(decision), "reason": reason, "note": note[:MAX_NOTE]},
+            **{
+                **_proposal(decision),
+                "reason": reason,
+                "note": _repeated_note(number, note)[:MAX_NOTE],
+            },
         )
     return Outcome(message.outcome, message)
