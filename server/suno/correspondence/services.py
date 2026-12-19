@@ -65,6 +65,7 @@ from .assignees import (
 )
 from .catalog import default_prefix
 from .common import CorrespondenceRejected, clean_reason
+from .deadlines import latest_due
 from .files import StagedFile, load_upload, register_staged, verify_staged
 from .states import INBOUND, OPEN_STATES, OUTBOUND, derive_state
 
@@ -82,6 +83,7 @@ __all__ = [
     "Shown",
     "current_state",
     "data_errors",
+    "due_too_far",
     "filing_number",
     "first_response_on",
     "link_errors",
@@ -147,6 +149,13 @@ def filing_number(prefix: str, direction: str, year: int, sequence: int) -> str:
     return f"{prefix}-{'E' if direction == INBOUND else 'S'}-{year}-{sequence:04d}"
 
 
+def due_too_far(received: date) -> str:
+    return (
+        f"La fecha límite no puede pasar del {latest_due(received):%d/%m/%Y}, 10 años después del "
+        "recibo o envío: revisa el año."
+    )
+
+
 def data_errors(data: CommunicationData, today: date) -> list[str]:
     """Lo que se revisa sin la BD."""
     errors: list[str] = []
@@ -171,6 +180,8 @@ def data_errors(data: CommunicationData, today: date) -> list[str]:
         errors.append("Escribe la fecha límite de respuesta.")
     if data.response_due_on is not None and data.response_due_on < data.received_on:
         errors.append("La fecha límite no puede ser anterior a la de recibo o envío.")
+    if data.response_due_on is not None and data.response_due_on > latest_due(data.received_on):
+        errors.append(due_too_far(data.received_on))
     if len(data.external_reference.strip()) > MAX_REFERENCE:
         errors.append(f"La referencia externa pasa de {MAX_REFERENCE} caracteres.")
     url = clean_source_url(data.source_url)

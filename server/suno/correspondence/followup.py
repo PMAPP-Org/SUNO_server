@@ -38,10 +38,10 @@ from suno.materials.common import lock_project
 from .assignees import Assignable, apply_assignment, check_assignee
 from .catalog import resolve_term
 from .common import CorrespondenceRejected, clean_reason
-from .deadlines import doubled_due_date
+from .deadlines import doubled_due_date, latest_due
 from .followup_queries import load_settings
 from .followup_rules import FollowupSettings, settings_errors
-from .services import current_state, locked_communication
+from .services import current_state, due_too_far, locked_communication
 from .states import INBOUND, OPEN_STATES, OUTBOUND
 
 __all__ = ["assign", "extend", "extension_cap", "set_org_settings", "set_project_settings"]
@@ -139,7 +139,12 @@ def extension_cap(
     original = communication.original_due_on or communication.response_due_on
     if original is None:
         return None
-    return communication.received_on + 2 * (original - communication.received_on)
+    try:
+        return communication.received_on + 2 * (original - communication.received_on)
+    except OverflowError:
+        # Una fecha límite mal escrita (hacia el año 6000) no deja con error el detalle. Con
+        # `None` parecería que el tipo no tiene tope.
+        return date.max
 
 
 def _notice(ctx: RequestContext, project: Project, number: str) -> Communication | None:
@@ -189,6 +194,8 @@ def extend(
             )
         if new_due_on < today:
             raise CorrespondenceRejected(["La nueva fecha límite no puede ser anterior a hoy."])
+        if new_due_on > latest_due(communication.received_on):
+            raise CorrespondenceRejected([due_too_far(communication.received_on)])
         cap = extension_cap(ctx, project, communication)
         if cap is not None and new_due_on > cap:
             raise CorrespondenceRejected(

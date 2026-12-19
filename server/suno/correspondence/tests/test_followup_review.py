@@ -3,21 +3,24 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from unittest import mock
 
 from django.test import TestCase
 
-from suno.core.models import AppUser, Communication
+from suno.core.models import AppUser, Communication, CommunicationType
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
-from suno.correspondence.followup import assign, extend
+from suno.correspondence.common import CorrespondenceRejected
+from suno.correspondence.deadlines import latest_due
+from suno.correspondence.followup import assign, extend, extension_cap
 
 from .factories import TODAY, corr_world, data, register
+from .followup_factories import comm
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -126,3 +129,47 @@ class StaleEditTests(ReviewCase):
         self.assertEqual(item.assignee_id, w.viewer.pk)
         self.edit(item, forged, shown_assignee="no-es-un-id", shown_due="ayer")
         self.assertEqual(item.assignee_id, w.viewer.pk)
+
+
+@skip_without_db
+class FarDueDateTests(ReviewCase):
+    """I2: una fecha límite lejana no da 500, y hay un máximo de 10 años tras el recibo."""
+
+    def far(self, year: int) -> Communication:
+        petition = CommunicationType.objects.get(org=self.w.org, name="Derecho de petición")
+        CommunicationType.objects.filter(pk=petition.pk).update(response_days=None)
+        return comm(self.w, date(year, 1, 1), type=petition, received_on=TODAY, document_date=TODAY)
+
+    def test_a_stored_far_date_opens_and_can_be_corrected(self) -> None:
+        w = self.w
+        for year in (6100, 9999):
+            with self.subTest(year=year):
+                item = self.far(year)
+                self.assertEqual(extension_cap(w.ctx(), w.project, item), date.max)
+                self.assertEqual(self.client.get(f"{self.root}{item.pk}/").status_code, 200)
+                response = self.client.post(
+                    f"{self.root}{item.pk}/prorrogar/",
+                    {"new_due_on": "9999-12-30", "reason": REASON},
+                )
+                self.assertEqual(response.status_code, 302)
+                values = self.opened(item)
+                page = self.edit(item, values, response_due_on=f"{year}-02-01")
+                self.assertContains(page, "no puede pasar del 20/03/2036")
+                self.edit(item, values, response_due_on="2026-04-30")
+                self.assertEqual(item.response_due_on, date(2026, 4, 30))
+
+    def test_the_limit_when_filing_editing_and_extending(self) -> None:
+        w = self.w
+        limit = date(2036, 3, 20)
+        self.assertEqual(register(w, data(w, response_due_on=limit)).response_due_on, limit)
+        over = limit + timedelta(days=1)
+        with self.assertRaisesRegex(CorrespondenceRejected, "no puede pasar del 20/03/2036"):
+            register(w, data(w, response_due_on=over))
+        item = register(w)
+        with self.assertRaisesRegex(CorrespondenceRejected, "no puede pasar del 20/03/2036"):
+            extend(w.ctx(), w.project, item.pk, over, REASON)
+        self.assertEqual(extend(w.ctx(), w.project, item.pk, limit, REASON).response_due_on, limit)
+
+    def test_a_leap_day(self) -> None:
+        self.assertEqual(latest_due(date(2024, 2, 29)), date(2034, 2, 28))
+        self.assertEqual(latest_due(date(9995, 1, 1)), date.max)

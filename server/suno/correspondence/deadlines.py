@@ -33,6 +33,7 @@ __all__ = [
     "doubled_due_date",
     "due_date",
     "holiday_calendar",
+    "latest_due",
     "pick_term",
 ]
 
@@ -43,6 +44,8 @@ KIND_LABELS = {BUSINESS: "hábiles", CALENDAR: "calendario"}
 #: Tope de cualquier plazo (spec 1.1 y 1.2: `CHECK` entre 1 y 120).
 MAX_TERM_DAYS = 120
 ONE_DAY = timedelta(days=1)
+#: Más allá es una fecha mal escrita (revisión de C4a, I2).
+MAX_DUE_YEARS = 10
 
 
 @lru_cache(maxsize=16)
@@ -90,6 +93,17 @@ def doubled_due_date(start: date, days: int, kind: str) -> date:
     if not 1 <= days <= MAX_TERM_DAYS:
         raise ValueError(f"El plazo debe estar entre 1 y {MAX_TERM_DAYS} días.")
     return _advance(start, 2 * days, kind, start.year + 2)
+
+
+def latest_due(received: date) -> date:
+    """La fecha límite más lejana que se acepta: 10 años después del recibo o envío."""
+    year = received.year + MAX_DUE_YEARS
+    if year > date.max.year:
+        return date.max
+    try:
+        return received.replace(year=year)
+    except ValueError:  # 29 de febrero
+        return received.replace(year=year, day=28)
 
 
 def business_days_back(end: date, days: int) -> date:
