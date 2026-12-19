@@ -297,3 +297,15 @@ class IngestAssigneeTests(TestCase):
         self.assertIsNone(Communication.objects.get().assignee_id)
 
 
+@skip_without_db
+class NavigationTests(ReviewCase):
+    """M4: la lista de todas las obras es parte de «Mis pendientes»."""
+
+    def test_the_list_marks_its_tab(self) -> None:
+        self.assertContains(
+            self.client.get(PENDING + "todas/"),
+            f'<a href="{PENDING}" aria-current="page">Mis pendientes</a>',
+            html=True,
+        )
+
+

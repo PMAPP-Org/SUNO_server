@@ -4,8 +4,8 @@
   hábiles; escalada o antigua si la fecha límite es igual o anterior a su corte.
 - `section_of` decide la sección de "Mis pendientes" de una comunicación abierta. Las secciones
   1 a 5 son de lo que debemos (entrantes) y la 6 de lo que nos deben (⚑D6). Cada comunicación
-  va en una sola, la primera que le aplique. `followup_queries.with_sections` hace lo mismo en
-  SQL y `test_followup_queries` comprueba que coinciden.
+  va en una sola, la primera que le aplique. `followup_queries.section_filters` hace lo mismo
+  en SQL y `test_followup_queries` comprueba que coinciden.
 - `followup_signal` es el semáforo: el texto lleva siempre el número de días, así que el color
   nunca es la única señal. Los días hábiles se cuentan con los festivos de C1 aunque el plazo
   sea en días calendario.
