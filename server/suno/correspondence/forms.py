@@ -23,6 +23,7 @@ from suno.core.models import (
 from .catalog import TypeData
 from .directory import ContactData, EntityData, parse_domains
 from .files import ACCEPT_ORIGINAL
+from .followup_rules import ESCALATE_RANGE, LEAD_RANGE, STALE_RANGE, FollowupSettings
 from .services import CommunicationData
 
 _SPLIT = re.compile(r"[,;\s]+")
@@ -305,3 +306,22 @@ class TypeForm(forms.Form):
             statutory_petition=bool(values.get("statutory_petition")),
             is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
         )
+
+
+def _days_field(label: str, bounds: tuple[int, int]) -> forms.IntegerField:
+    return forms.IntegerField(label=label, min_value=bounds[0], max_value=bounds[1])
+
+
+class FollowupSettingsForm(forms.Form):
+    """Seguimiento de la organización (C4a, spec 1.3)."""
+
+    lead_business_days = _days_field("Vence pronto: días hábiles antes (1 a 15)", LEAD_RANGE)
+    escalate_after_business_days = _days_field(
+        "Escalar a los Gestores: días hábiles de atraso (1 a 30)", ESCALATE_RANGE
+    )
+    stale_after_business_days = _days_field(
+        "Sacar de las secciones: días hábiles de atraso (10 a 120)", STALE_RANGE
+    )
+
+    def to_settings(self) -> FollowupSettings:
+        return FollowupSettings(**self.cleaned_data)

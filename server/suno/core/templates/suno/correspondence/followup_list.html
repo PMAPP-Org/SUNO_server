@@ -1,0 +1,32 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Pendientes de correspondencia{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label"><a href="{% url 'correspondence_org:followup' %}">Mis pendientes</a></p><h1>Pendientes de todas las obras</h1>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="followup_list" %}</div>
+</section>
+<section class="pj-panel">
+  <form method="get" class="pj-filters" aria-label="Filtros de las pendientes">
+    <label>Obra <select name="obra"><option value="">Todas</option>{% for p in projects %}<option value="{{ p.pk }}" {% if p.pk == filters.project_id %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+    <label>Responsable <select name="responsable"><option value="">Todos</option><option value="yo" {% if filters.assignee == "yo" %}selected{% endif %}>Yo</option><option value="sin" {% if filters.assignee == "sin" %}selected{% endif %}>Sin responsable</option>{% for value, label in people %}<option value="{{ value }}" {% if value == filters.assignee %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Sentido <select name="sentido"><option value="">Todos</option>{% for value, label in directions %}<option value="{{ value }}" {% if value == filters.direction %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Estado <select name="estado"><option value="">Pendientes y vencidas</option>{% for value, label in states.items %}<option value="{{ value }}" {% if value == filters.state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Entidad <select name="entidad"><option value="">Todas</option>{% for e in entities %}<option value="{{ e.pk }}" {% if e.pk == filters.entity_id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></label>
+    <label>Vence desde <input type="date" name="desde" value="{{ filters.due_from|date:'Y-m-d' }}"></label>
+    <label>Vence hasta <input type="date" name="hasta" value="{{ filters.due_to|date:'Y-m-d' }}"></label>
+    <button class="button" type="submit">Filtrar</button>
+  </form>
+  {% if filters.section %}<p class="cl-note">Viendo una sección de Mis pendientes. <a href="{% url 'correspondence_org:followup_list' %}">Ver todas las pendientes</a></p>{% endif %}
+  {% if can_export %}<p class="co-actions"><a class="button secondary" href="{% url 'correspondence_org:followup_export' %}{% if filters.query %}?{{ filters.query }}{% endif %}">Exportar (Excel)</a></p>{% endif %}
+</section>
+<section class="pj-panel">
+  {% if rows %}
+  {% include "suno/correspondence/_followup_table.html" with caption="Comunicaciones de todas las obras" show_assignee=True can_take=False %}
+  <nav class="cst-pages" aria-label="Páginas">
+    {% if page.has_previous %}<a href="?{{ filters.query }}&amp;pagina={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} comunicaci{{ page.paginator.count|pluralize:"ón,ones" }}</span>
+    {% if page.has_next %}<a href="?{{ filters.query }}&amp;pagina={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% else %}<p class="pj-empty">No hay comunicaciones con estos filtros.</p>{% endif %}
+</section>
+{% endblock %}

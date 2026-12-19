@@ -439,6 +439,8 @@ def _act(
     communication_id: UUID,
     action: Callable[[], object],
     success: str,
+    *,
+    to_pending: bool = False,
 ) -> HttpResponse:
     """Una acción del detalle: su mensaje y de vuelta al detalle. Un 403 o un 404 del servicio
     no se atrapan."""
@@ -449,6 +451,8 @@ def _act(
             messages.error(request, error)
     else:
         messages.success(request, success)
+    if to_pending:
+        return redirect("correspondence_org:followup")
     return redirect("correspondence:detail", project.pk, communication_id)
 
 
@@ -520,6 +524,7 @@ def assign_view(request: HttpRequest, project_id: UUID, communication_id: UUID) 
     ctx = _ctx(request)
     project = get_correspondence_project(ctx, project_id)
     communication = get_communication(ctx, project, communication_id)
+    to_pending = request.POST.get("volver") == "pendientes"
     form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
     if not form.is_valid():
         messages.error(request, NOT_ASSIGNABLE)
@@ -531,6 +536,7 @@ def assign_view(request: HttpRequest, project_id: UUID, communication_id: UUID) 
         communication.pk,
         lambda: assign(ctx, project, communication.pk, user_id),
         "Responsable asignado." if user_id else "La comunicación quedó sin responsable.",
+        to_pending=to_pending,
     )
 
 
