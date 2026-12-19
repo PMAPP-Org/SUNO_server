@@ -14,7 +14,7 @@ El módulo se parte en cuatro piezas (decisión del usuario del 2026-12-09):
 | **C1** (este ADR) | Registro de comunicaciones con radicado, directorio, catálogo de tipos con plazos, control de respuestas y tablero. Carga manual o desde `.eml`. |
 | C2 | Ingesta automática por IMAP (Hostinger, Gmail, Google Workspace), reglas de clasificación y bandeja "Por clasificar". |
 | C3 | Conector Microsoft 365 / Outlook por OAuth (Microsoft Graph). |
-| C4 | Cronograma de entregables y avisos por correo. |
+| C4 | Cronograma de entregables y avisos. Los avisos son dentro de SUNO, no por correo ([ADR-0047](0047-seguimiento-de-correspondencia-dentro-de-suno.md)). |
 
 Spec: `plans/2026-12-09-correspondencia-c1-registro-design.md`. Plan: `plans/2026-12-09-correspondencia-c1-registro-plan.md` (decisiones ⚑D1–⚑D27).
 

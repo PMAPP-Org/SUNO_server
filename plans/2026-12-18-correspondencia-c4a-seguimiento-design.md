@@ -312,3 +312,45 @@ Detalles:
 - Autodesk Construction Cloud: [ajustes de avisos (resumen diario)](https://help.autodesk.com/cloudhelp/ENU/Docs-Admin/files/project-administration/Admin_Notifications.html).
 - [Ley 1755 de 2015, art. 14 (Función Pública)](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=65334).
 - [Acuerdo AGN 060 de 2001](https://www.funcionpublica.gov.co/eva/gestornormativo/norma_pdf.php?i=10551) y [Acuerdo AGN 001 de 2024](https://cancilleria.gov.co/normograma/compilacion/docs/acuerdo_archivo_0001_2024.htm).
+
+## Anexo: decisiones del plan (tal como quedaron)
+
+Las ⚑ son las del [plan](2026-12-18-correspondencia-c4a-seguimiento-plan.md). **En negrita**, las que corrigen o interpretan esta spec.
+
+| # | Tema | Decisión |
+|---|---|---|
+| D1 | Código | `followup_rules`, `assignees`, `followup`, `followup_queries` y `followup_views`; sin JavaScript. |
+| **D2** | **Tomar una comunicación (corrige §2)** | El Colaborador ya tenía `ASSIGN`. Reasignar pide además `REVIEW` (solo el Gestor). La matriz no cambia. |
+| **D3** | **Quién es asignable (precisa §1.1)** | Activo, miembro, con Correspondencia **y** Proyectos sobre la obra. |
+| D4 | Firmas | Los servicios reciben el proyecto y el id, como C1. |
+| D5 | Capacidades | Prorrogar y configurar: `SCHEDULE`. «Sin responsable»: `ASSIGN`. «Escaladas»: `ASSIGN` y `REVIEW`. |
+| **D6** | **Secciones (interpreta §3.2)** | 1 a 5 son lo que debemos; 6, lo que nos deben. El contador solo cuenta lo que debemos. |
+| D7 | Días hábiles en SQL | Los umbrales se convierten en fechas de corte; una prueba compara SQL y Python. |
+| D8 | Contador | Una sola consulta: la configuración elige la fecha en un arreglo. |
+| D9 | Fallas del contador | Punto de guardado y `logger.exception`; el menú sale sin número. |
+| D10 | Consultas de «Mis pendientes» | Constantes: configuración, totales y una por sección no vacía. |
+| **D11** | **Antiguas (precisa §3.2)** | «N o más» días hábiles, solo de mis secciones, con el mismo número en la lista. |
+| D12 | Lista y Excel | Filtro `seccion`; se exportan solo las obras con `EXPORT`. |
+| D13 | #163 | «Todas (también cerradas)»; el tablero agregado sigue abierto. |
+| D14 | Prórroga | Posterior a la fecha actual, no anterior a hoy; el aviso se escribe por radicado. |
+| **D15** | **Tope por encima de 120 días (corrige §1.4)** | `doubled_due_date`, hasta 240 días; si el plazo ya no trae días, el doble de la distancia en días calendario. |
+| D16 | `CHECK` del motivo | Quedó con `Length(...) >= 10`, como pedía la spec. |
+| D17 | Quitar «requiere respuesta» | Se rechaza si la comunicación está prorrogada. |
+| D18 | Migración | `0040_correspondence_followup`; la reversa no borra los tipos sembrados. |
+| D19 | Semáforo con 0 días hábiles | «Venció el …» o «Vence el …». |
+| D20 | Contador accesible | Número con `aria-hidden` y texto `sr-only`. |
+| **D21** | **Pestaña «Seguimiento» (interpreta §5.5)** | En la subnavegación de Correspondencia, no en «Organización». |
+| D22 | Responsable al editar | Solo se aplica si el campo cambió; fijo para el Colaborador si es de otro. |
+| D23 | Anuladas | No se asignan; conservan el responsable. |
+| D24 | Historial | Guarda ids y nombres del momento. |
+| D25 | Índice | Parcial, `communication_open_due_idx`. |
+| D26 | «Tomarla» | Vuelve a «Mis pendientes» con una lista blanca. |
+| D27 | Siembra | Tipos nuevos aparte de los de C1. |
+| D28 | Ingesta | En `filing_data`, común a IMAP y Graph. |
+
+Cambios durante la ejecución, fuera del plan:
+
+- **«Tomarla» va en la celda «Responsable»,** sin columna «Acción», y las columnas de «Mis pendientes» son más angostas: a 1440 px el botón quedaba fuera de la pantalla.
+- **A 767 px o menos, cada fila de «Mis pendientes» y de la lista es una ficha:** con la tabla desplazada no se veía el estado.
+- **Con la prórroga en el tope,** el detalle lo dice y no muestra el formulario, que el servicio rechazaría siempre.
+- **Más de 10 años de atraso:** el semáforo dice «Venció el …» sin contar días. Con un año mal escrito (`0026`) el calendario de festivos no alcanza y una sola fila dejaba con error toda la lista.

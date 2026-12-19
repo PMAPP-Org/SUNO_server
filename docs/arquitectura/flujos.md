@@ -302,3 +302,21 @@ sequenceDiagram
         W->>PG: avance, al terminar cada página
     end
 ```
+
+## Seguimiento de la correspondencia (C4a)
+
+```mermaid
+flowchart LR
+    R[Radicar a mano] --> A{Responsable}
+    I[Ingesta IMAP o Graph] -->|por defecto de la obra| A
+    A --> P[Mis pendientes]
+    A --> N[Contador del menú]
+    P -->|sin responsable| T[Tomarla]
+    T --> A
+    P -->|atraso ≥ 3 días hábiles| E[Escaladas a los Gestores]
+    P -->|atraso ≥ 30 días hábiles| S[Renglón de antiguas]
+    D[Detalle] -->|Gestor| X[Prorrogar: hasta el doble si aplica la Ley 1755]
+    X --> P
+```
+
+Todo se calcula al abrir la página, con la fecha local de `America/Bogota`: no hay tarea periódica ni correo.

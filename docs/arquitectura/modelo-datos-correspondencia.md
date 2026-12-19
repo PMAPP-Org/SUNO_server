@@ -1,4 +1,4 @@
-# Modelo de datos de correspondencia (piezas C1 y C2)
+# Modelo de datos de correspondencia (piezas C1 a C4a)
 
 Las tablas viven en `server/suno/core/models/correspondence.py` y se crean en la migración `0035_correspondence`, que también siembra los tipos por defecto de cada organización y da la sección `CORRESPONDENCE` a la administración existente. Todas heredan de `OrgScopedModel` (llevan `org_id NOT NULL` y se leen con `scoped_qs`). Decisiones en [ADR-0044](../adr/0044-registro-de-correspondencia.md); spec en `plans/2026-12-09-correspondencia-c1-registro-design.md`.
 
@@ -231,3 +231,14 @@ erDiagram
 Invariantes de la base de datos: una cuenta IMAP tiene servidor, puerto y usuario, y una de Microsoft no tiene ninguno; los datos de Microsoft están vacíos en las demás; una cuenta sin conectar no guarda token; un correo tiene UID de IMAP o id de Microsoft, nunca los dos; una conexión usada no conserva el `code_verifier`.
 
 Al revertir la 0037, las cuentas de Microsoft quedan como "Otro servidor IMAP", desactivadas y sin token, y sus correos reciben un UID propio: no se borra nada.
+
+## Pieza C4a: responsables y seguimiento
+
+| Tabla | Campos nuevos |
+|---|---|
+| `communication` | `assignee_id`, `assigned_at`; `original_due_on`, `extended_at`, `extended_by_id`, `extension_reason`, `extension_notice_id` |
+| `communication_type` | `statutory_petition` (Ley 1755) |
+| `project_correspondence_settings` (nueva, una por obra) | `default_assignee_id` |
+| `correspondence_settings` (nueva, una por organización) | `lead_business_days` (3), `escalate_after_business_days` (3), `stale_after_business_days` (30) |
+
+Invariantes en la BD: una prórroga tiene fecha original, autor y un motivo de 10 caracteres o más (`communication_extension_ok`); una prorrogada requiere respuesta (`communication_original_due_needs_response`); los rangos de la configuración y que el tope de las antiguas sea mayor que el escalamiento. Invariantes del servicio: el responsable puede ver la obra al asignarlo; el tope del doble. Índice parcial `communication_open_due_idx` para lo abierto por obra y fecha límite. Migración `0040_correspondence_followup`; al revertirla se pierden responsables, prórrogas y configuración, y los dos tipos sembrados quedan como tipos normales.
