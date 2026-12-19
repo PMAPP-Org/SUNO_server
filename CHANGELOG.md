@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.26.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.26.1...v0.26.2) (2026-12-19)
+
+
+### Corregido
+
+* **correspondencia:** el correo que repite un Message-ID va a «Por clasificar» ([#215](https://github.com/PMAPP-Org/SUNO_server/issues/215)) ([50b225d](https://github.com/PMAPP-Org/SUNO_server/commit/50b225d12f2495c32d561399d0c4a60923bdba03))
+
 ## [0.26.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.26.0...v0.26.1) (2026-12-19)
 
 
