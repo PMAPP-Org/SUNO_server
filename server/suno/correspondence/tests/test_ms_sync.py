@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-import unittest
 from datetime import timedelta
 from typing import Any
-from unittest import mock
+from unittest import mock, skipUnless
+from urllib.parse import urlsplit
 
 from django.test import TestCase, override_settings
 
@@ -29,7 +29,7 @@ from .test_ms_config import APP_KEY
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
-skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
+skip_without_db = skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 
 @skip_without_db
@@ -81,7 +81,7 @@ class ReadingTests(MicrosoftTestCase):
         self.assertIn("changeType=created", delta)
         self.assertIn("internetMessageHeaders", delta)
         for method, url, headers, _form in self.ms.requests:
-            if "graph.microsoft.com" in url:
+            if urlsplit(url).hostname == "graph.microsoft.com":
                 self.assertEqual(method, "GET")
                 self.assertIn('IdType="ImmutableId"', headers["Prefer"])
 

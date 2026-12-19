@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-import unittest
 from datetime import timedelta
 from typing import Any
-from unittest import mock
+from unittest import mock, skipUnless
 from urllib.parse import parse_qs, urlsplit
 
 from django.core.exceptions import PermissionDenied
@@ -47,7 +46,7 @@ from .test_ms_config import APP_KEY
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
-skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
+skip_without_db = skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 SESSION = "sesion-del-gestor"
 

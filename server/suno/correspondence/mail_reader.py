@@ -111,10 +111,12 @@ class Reader(Protocol):
 
     def cursors(self) -> list[MailFolderCursor]:
         """Las carpetas que se leen, en orden."""
+        ...
 
     def items(
         self, cursor: MailFolderCursor, report: SyncReport, expired: Callable[[], bool]
     ) -> Iterator[Item]:
         """Los correos nuevos de la carpeta. `expired()` dice si se acabó el tiempo."""
+        ...
 
     def close(self) -> None: ...

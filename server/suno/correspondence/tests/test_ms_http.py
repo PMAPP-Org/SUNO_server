@@ -8,11 +8,10 @@ import http.client
 import ssl
 import threading
 import time
-import unittest
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, cast
-from unittest import mock
+from unittest import TestCase, mock
 
 from suno.correspondence import ms_http
 from suno.correspondence.mail_reader import NETWORK, PROTOCOL, MessageTooLarge, ReaderError
@@ -58,7 +57,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-class TransportTests(unittest.TestCase):
+class TransportTests(TestCase):
     def setUp(self) -> None:
         self.server = _Server()
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -106,7 +105,7 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(self.server.seen, [])
 
 
-class TargetTests(unittest.TestCase):
+class TargetTests(TestCase):
     def test_only_microsoft_over_https(self) -> None:
         self.assertEqual(split_url(URL + "?a=1"), ("graph.microsoft.com", "/v1.0/me?a=1"))
         for url in (
@@ -143,7 +142,7 @@ class TargetTests(unittest.TestCase):
         transport.assert_not_called()
 
 
-class RetryAfterTests(unittest.TestCase):
+class RetryAfterTests(TestCase):
     def test_seconds_date_and_garbage(self) -> None:
         self.assertEqual(retry_after({"retry-after": "120"}), timedelta(seconds=120))
         soon = datetime.now(UTC) + timedelta(minutes=5)

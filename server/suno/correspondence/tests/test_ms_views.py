@@ -4,10 +4,9 @@ simulado."""
 from __future__ import annotations
 
 import logging
-import unittest
 from datetime import timedelta
 from typing import Any
-from unittest import mock
+from unittest import mock, skipUnless
 from urllib.parse import parse_qs, urlsplit
 
 from django.test import Client, TestCase, override_settings
@@ -31,7 +30,7 @@ from .test_ms_config import APP_KEY
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
-skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
+skip_without_db = skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 ROOT = "/plataforma/correspondencia/"
 
