@@ -31,11 +31,11 @@ jobs:
   lint-and-test:
     name: ruff + mypy + pytest + manage.py checks
     runs-on: ubuntu-latest
-    # Con la BD de test migrada una vez por sesión (#94) la suite tarda ~10
-    # minutos. Este límite evita que una prueba bloqueada consuma el runner
-    # durante horas y deje el gate abierto; `--durations` (abajo) deja a la
-    # vista las pruebas más lentas.
-    timeout-minutes: 30
+    # Con la BD de test migrada una vez por sesión (#94) la suite tarda ~20
+    # minutos (2026-12), y en un runner lento pasó de 30. Este límite evita
+    # que una prueba bloqueada consuma el runner durante horas y deje el gate
+    # abierto; `--durations` (abajo) deja a la vista las pruebas más lentas.
+    timeout-minutes: 45
     # PostgreSQL real (hallazgo "Important" de la revisión del Paso 5): sin
     # este servicio la mitad de integración de la suite se salta en silencio.
     # `SUNO_REQUIRE_DB=1` convierte ese salto en fallo
