@@ -50,12 +50,14 @@ from suno.core.policies import (
     can_close_correspondence,
     can_create_correspondence,
     can_link_correspondence,
+    can_reassign_correspondence,
     can_update_correspondence,
     can_void_correspondence,
 )
 from suno.core.scoping import scoped_qs
 from suno.materials.common import lock_project
 
+from .assignees import apply_assignment, check_assignee, default_assignee_id
 from .catalog import default_prefix
 from .common import CorrespondenceRejected, clean_reason
 from .files import StagedFile, load_upload, register_staged, verify_staged
@@ -123,6 +125,8 @@ class CommunicationData:
     source_url: str = ""
     #: Radicados de la obra a los que responde (solo al radicar, ⚑D13).
     responds_to: tuple[str, ...] = ()
+    #: C4a: responde por la comunicación. Al editar solo cuenta con `assign=True`.
+    assignee_id: UUID | None = None
 
 
 @dataclass
@@ -457,6 +461,15 @@ def _link(ctx: RequestContext, request: Communication, response: Communication) 
     )
 
 
+def _check_assignee_choice(ctx: RequestContext, project: Project, user_id: UUID | None) -> None:
+    """C4a, spec 2 (⚑D2): al radicar, el Colaborador se pone a sí mismo o acepta el responsable
+    por defecto de la obra; asignar a otra persona es del Gestor."""
+    if user_id is None or user_id == ctx.user_id or can_reassign_correspondence(ctx, project):
+        return
+    if user_id != default_assignee_id(ctx, project):
+        raise PermissionDenied
+
+
 def _create(
     ctx: RequestContext,
     project: Project,
@@ -474,6 +487,7 @@ def _create(
     if nonce is not None:
         _spend(ctx, nonce)
     kind, parties = _checked(ctx, data, None)
+    assignee = check_assignee(ctx, project, data.assignee_id)
     prefix = _fixed_prefix(ctx, project)
     year = today.year
     sequence = _next_sequence(ctx, project, data.direction, year)
@@ -499,6 +513,8 @@ def _create(
         requires_response=data.requires_response,
         response_due_on=data.response_due_on if data.requires_response else None,
         registered_by_id=ctx.user_id,
+        assignee=assignee,
+        assigned_at=timezone.now() if assignee is not None else None,
     )
     _write_recipients(ctx, communication, data, parties)
     _write_files(ctx, communication, files)
@@ -508,7 +524,12 @@ def _create(
         ctx,
         action=AuditAction.COMMUNICATION_REGISTERED,
         target=f"communication:{communication.pk}",
-        metadata={**_metadata(communication), "files": len(files), **(extra or {})},
+        metadata={
+            **_metadata(communication),
+            "files": len(files),
+            "assignee": str(assignee.pk) if assignee is not None else None,
+            **(extra or {}),
+        },
     )
     return communication
 
@@ -549,6 +570,7 @@ def register_communication(
     errors = data_errors(data, timezone.localdate())
     if errors:
         raise CorrespondenceRejected(errors)
+    _check_assignee_choice(ctx, project, data.assignee_id)
     upload = load_upload(ctx, project, token)
     verify_staged(upload.files)
     with transaction.atomic():
@@ -611,11 +633,16 @@ EDITABLE = (
 
 
 def update_communication(
-    ctx: RequestContext, project: Project, communication_id: UUID, data: CommunicationData
+    ctx: RequestContext,
+    project: Project,
+    communication_id: UUID,
+    data: CommunicationData,
+    *,
+    assign: bool = False,
 ) -> Communication:
     """Spec 4: asunto, resumen, tipo, fechas, partes, referencia, enlace y respuesta requerida
     con su fecha límite. El radicado, el sentido y el proyecto no se tocan; una anulada no se
-    edita (⚑D14)."""
+    edita (⚑D14). `assign`: aplica también `data.assignee_id`, con las reglas de C4a (⚑D22)."""
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
     errors = data_errors(data, timezone.localdate())
@@ -635,6 +662,11 @@ def update_communication(
                 raise CorrespondenceRejected(["Quita primero las respuestas ligadas."])
             if communication.closed_without_response_at is not None:
                 raise CorrespondenceRejected(["La comunicación está cerrada sin respuesta."])
+        if communication.original_due_on is not None and not data.requires_response:
+            # C4a (⚑D17): el CHECK `communication_original_due_needs_response` daría un 500.
+            raise CorrespondenceRejected(
+                ["La comunicación está prorrogada: no se le quita la respuesta requerida."]
+            )
         _kind, parties = _checked(ctx, data, communication)
         inbound = communication.direction == INBOUND
         values: dict[str, Any] = {
@@ -665,6 +697,8 @@ def update_communication(
             target=f"communication:{communication.pk}",
             metadata={**_metadata(communication), "changed": changed},
         )
+        if assign:
+            apply_assignment(ctx, project, communication, data.assignee_id)
     return communication
 
 
