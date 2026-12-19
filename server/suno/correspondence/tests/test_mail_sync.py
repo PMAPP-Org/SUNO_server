@@ -6,7 +6,8 @@ from __future__ import annotations
 import logging
 import random
 import unittest
-from datetime import date, timedelta
+from dataclasses import replace
+from datetime import UTC, date, timedelta
 from typing import Any
 from unittest import mock
 
@@ -27,7 +28,8 @@ from suno.core.tests.dbsupport import (
     teardown_test_database,
 )
 from suno.correspondence import files
-from suno.correspondence.mail_ingest import already_seen
+from suno.correspondence.eml import parse_headers
+from suno.correspondence.mail_ingest import repeat_number
 from suno.correspondence.mail_sync import (
     SyncReport,
     ingest_context,
@@ -177,35 +179,13 @@ class DedupTests(SyncTestCase):
         # No se descargó el cuerpo: se decidió con las cabeceras.
         self.assertFalse(any("BODY.PEEK[]" in c for c in self.w.mailbox.commands))
 
-    def test_a_reused_message_id_is_counted_and_logged(self) -> None:
-        """#182: un remitente mal configurado repite el `Message-ID` en otro correo. No se guarda
-        (la deduplicación por `Message-ID` sigue, ADR-0045), pero ya no pasa por repetido: se
-        cuenta aparte y queda en el registro, sin el contenido."""
-        self.inbox.add(1, eml(message_id="<fijo@x>"), MARCH)
-        self.inbox.add(
-            2,
-            eml(
-                message_id="<fijo@x>", subject="Acta de vecindad",
-                date_header="Wed, 18 Mar 2026 09:00:00 -0500",
-            ),
-            MARCH,
-        )  # fmt: skip
-        with self.assertLogs("suno.correspondence.mail_ingest", "WARNING") as logs:
-            report = self.run_sync()
-        self.assertEqual(report.counts, {"inbox": 1, "reused_id": 1})
-        self.assertEqual(MailMessage.objects.get().subject, "Solicitud de información")
-        self.assertEqual(self.cursor().last_uid, 2)
-        self.assertIn("repite el Message-ID", logs.output[0])
-        self.assertNotIn("Acta", logs.output[0])
-
     def test_the_same_mail_with_other_transport_headers_is_a_duplicate(self) -> None:
         """#182: la copia del mismo correo (otra cuenta, otra ruta) cambia de bytes pero no de
-        remitente, asunto ni fecha: sigue siendo un repetido, sin aviso."""
+        remitente, asunto ni fecha: sigue siendo un repetido."""
         raw = eml(message_id="<a@x>")
         self.inbox.add(1, raw, MARCH)
         self.inbox.add(2, b"Received: from mx2.constructora.com\r\n" + raw, MARCH)
-        with self.assertNoLogs("suno.correspondence.mail_ingest", "WARNING"):
-            report = self.run_sync()
+        report = self.run_sync()
         self.assertEqual(report.counts, {"inbox": 1, "duplicate": 1})
 
     def test_a_long_non_ascii_message_id_filed_by_hand(self) -> None:
@@ -221,8 +201,11 @@ class DedupTests(SyncTestCase):
         self.assertEqual(Communication.objects.get(pk=communication.pk).message_id, long_id)
         found = duplicate_message(ctx, long_id, Project.objects.filter(pk=self.w.corr.project.pk))
         self.assertEqual(found, communication)
-        self.assertTrue(already_seen(ctx, self.w.account, long_id, ""))
-        self.assertFalse(already_seen(ctx, self.w.account, long_id[:-3] + "@y>", ""))
+        headers = parse_headers(eml(), tz=UTC)
+        seen = replace(headers, message_id=long_id)
+        new = replace(headers, message_id=long_id[:-3] + "@y>")
+        self.assertIsNone(repeat_number(ctx, self.w.account, seen))
+        self.assertEqual(repeat_number(ctx, self.w.account, new), 0)
 
 
 class SizeAndContentTests(SyncTestCase):

@@ -14,7 +14,7 @@ from suno.core.models import Project
 from .directory import Match, match_addresses
 from .eml import Address
 from .files import Staged
-from .queries import duplicate_message
+from .queries import duplicate_message, shared_message_ids
 from .states import INBOUND
 
 __all__ = ["prefill"]
@@ -77,6 +77,12 @@ def prefill(
     initial["to_contacts"] = to_contacts
     initial["cc_contacts"] = [c for c in cc_contacts if c not in to_contacts]
     duplicate = duplicate_message(ctx, parsed.message_id, projects)
-    if duplicate is not None:
+    if duplicate is not None and shared_message_ids(ctx, [parsed.message_id]):
+        # El identificador lo traen varios correos (#182): puede ser otro.
+        notes.append(
+            f"{duplicate.filing_number} tiene el mismo identificador de correo: comprueba si es "
+            "este mismo correo u otro."
+        )
+    elif duplicate is not None:
         notes.append(f"Este correo ya está radicado como {duplicate.filing_number}.")
     return initial, notes

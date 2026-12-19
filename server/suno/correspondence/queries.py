@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -38,6 +38,7 @@ from suno.core.models import (
     CommunicationRecipientEntity,
     CommunicationResponse,
     CorrespondenceEntity,
+    MailMessage,
     Project,
 )
 from suno.core.scoping import scoped_qs
@@ -73,6 +74,7 @@ __all__ = [
     "recipients_of",
     "register_rows",
     "with_state",
+    "shared_message_ids",
 ]
 
 #: ⚑D21.
@@ -372,6 +374,16 @@ def recipients_of(
         .order_by("role", "contact__name")
     )
     return entities, contacts
+
+
+def shared_message_ids(ctx: RequestContext, message_ids: Iterable[str]) -> frozenset[str]:
+    """Los `Message-ID` que en la ingesta traen varios correos distintos (#182): no dicen de
+    cuál se habla."""
+    return frozenset(
+        with_message_ids(scoped_qs(ctx, MailMessage), message_ids)
+        .filter(repeat_number__gt=0)
+        .values_list("message_id", flat=True)
+    )
 
 
 def duplicate_message(

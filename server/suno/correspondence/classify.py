@@ -16,7 +16,9 @@ Orden (gana el primero que aplica):
 6. **Obra por defecto** de la cuenta, a la bandeja.
 7. **Ninguna**: a la bandeja sin propuesta.
 
-Un hilo que apunta a comunicaciones de **dos obras** es ambiguo y no decide (⚑D14).
+Un hilo que apunta a comunicaciones de **dos obras** es ambiguo y no decide (⚑D14). Tampoco
+decide el que cita un `Message-ID` que traen varios correos distintos (#182): no se sabe a cuál
+responde.
 
 Un hilo solo **radica** si la parte está verificada (revisión de C2): el remitente (en Enviados,
 algún destinatario) es un contacto de la entidad contraparte del hilo o es de uno de sus
@@ -62,6 +64,9 @@ IGNORE = "ignore"
 #: Radicado de C1 (`PREFIJO-E|S-AAAA-NNNN`), buscado en el asunto en mayúsculas.
 _NUMBER = re.compile(r"[A-Z0-9][A-Z0-9-]*-[ES]-\d{4}-\d{4,}")
 AMBIGUOUS = "El hilo apunta a comunicaciones de varias obras: elige la obra a mano."
+SHARED_ID = (
+    "Responde a un identificador que comparten varios correos distintos: revisa a cuál responde."
+)
 UNVERIFIED = (
     "Parece del hilo, pero el remitente no es un contacto ni un dominio de la entidad del hilo: "
     "revísalo antes de radicar."
@@ -139,6 +144,8 @@ class Index:
     #: Comunicaciones de la misma conversación de Outlook en la misma cuenta, de la más reciente
     #: a la más vieja. Siempre vacía en IMAP.
     conversation: Sequence[ThreadRef] = ()
+    #: `Message-ID` del hilo que en la ingesta traen varios correos distintos (#182).
+    shared_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -274,6 +281,9 @@ def classify(headers: HeaderInfo, context: MailContext, index: Index) -> Decisio
     # 2. Hilo por Message-ID.
     for message_id in headers.thread_ids:
         ref, ambiguous = _one_project(index.threads.get(message_id, ()))
+        if ref is not None and message_id in index.shared_ids:
+            note = SHARED_ID
+            break
         if ref is not None:
             return _thread_decision(ref, context, main, headers, index)
         if ambiguous:

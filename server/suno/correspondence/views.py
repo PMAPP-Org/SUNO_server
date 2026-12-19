@@ -59,7 +59,7 @@ from .catalog import (
     set_prefix,
     set_project_term,
 )
-from .common import CorrespondenceRejected
+from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
@@ -642,6 +642,8 @@ def _from_mail(
     initial["token"] = sign_upload(
         ctx, project, staged.files, message_id=message.message_id, mail_message=str(message.pk)
     )
+    if message.repeat_number:
+        notes.insert(0, REPEATED_ID)
     folder = "Recibidos" if message.folder_role == "inbox" else "Enviados"
     notes.insert(0, f"Viene de la bandeja: {message.account.address} · {folder}.")
     form = CommunicationForm(initial=initial, **choices)

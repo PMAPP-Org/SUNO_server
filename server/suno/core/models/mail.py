@@ -398,6 +398,11 @@ class MailRule(OrgScopedModel):
         return self.name
 
 
+#: La restricción que cierra la carrera entre dos cuentas (⚑D5, #182); la ingesta la reconoce por
+#: este nombre.
+MESSAGE_ID_UNIQUE = "mail_message_id_repeat_uq"
+
+
 class MailMessage(OrgScopedModel):
     """Un correo que leyó la ingesta (spec 1.3). Lo ignorado en modo personal no crea fila."""
 
@@ -414,6 +419,10 @@ class MailMessage(OrgScopedModel):
     #: Conversación de Outlook: reconoce un hilo cuando faltan las cabeceras (C3, spec 3.3).
     conversation_id = models.CharField(max_length=512, blank=True, default="", db_default="")
     message_id = models.CharField(max_length=998, blank=True)
+    #: 0, o el orden de este correo entre los que traen el mismo `Message-ID` sin ser el mismo
+    #: correo (#182). Con `db_default`: la versión anterior, que no la conoce, sigue insertando
+    #: el 0 (ADR-0025).
+    repeat_number = models.PositiveIntegerField(default=0, db_default=0, editable=False)
     #: Huella del `.eml`; vacía si no se descargó (demasiado grande).
     sha256 = models.CharField(max_length=64, blank=True)
     size = models.PositiveBigIntegerField(default=0)
@@ -490,12 +499,15 @@ class MailMessage(OrgScopedModel):
                 name="mail_message_sha256_uq",
             ),
             # Sobre el MD5 (revisión de C2): un `Message-ID` de hasta 998 caracteres no ASCII
-            # pasa el límite de una fila de índice btree (2704 bytes).
+            # pasa el límite de una fila de índice btree (2704 bytes). Con el número (#182): dos
+            # cuentas que leen a la vez chocan aquí, y la que pierde vuelve a comparar
+            # (`mail_ingest._store_once`).
             models.UniqueConstraint(
                 F("org"),
                 MD5("message_id"),
+                F("repeat_number"),
                 condition=~Q(message_id=""),
-                name="mail_message_message_id_uq",
+                name=MESSAGE_ID_UNIQUE,
             ),
             models.CheckConstraint(
                 condition=Q(outcome__in=["filed", "inbox", "discarded", "too_large"]),
