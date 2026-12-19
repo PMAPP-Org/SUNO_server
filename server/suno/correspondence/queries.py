@@ -42,6 +42,7 @@ from suno.core.models import (
 )
 from suno.core.scoping import scoped_qs
 
+from .common import with_message_ids
 from .deadlines import business_days_between
 from .states import (
     ANSWERED_LATE,
@@ -380,8 +381,8 @@ def duplicate_message(
     if not message_id:
         return None
     return (
-        scoped_qs(ctx, Communication)
-        .filter(message_id=message_id, voided_at__isnull=True, project__in=projects)
+        with_message_ids(scoped_qs(ctx, Communication), [message_id])
+        .filter(voided_at__isnull=True, project__in=projects)
         .order_by("registered_at")
         .first()
     )

@@ -4,6 +4,7 @@ PEEK, correos grandes, errores con espera creciente y pausa, carpeta de enviados
 from __future__ import annotations
 
 import logging
+import random
 import unittest
 from datetime import date, timedelta
 from typing import Any
@@ -12,13 +13,21 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from suno.core.models import Blob, MailAccount, MailFolderCursor, MailMessage
+from suno.core.models import (
+    Blob,
+    Communication,
+    MailAccount,
+    MailFolderCursor,
+    MailMessage,
+    Project,
+)
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
 from suno.correspondence import files
+from suno.correspondence.mail_ingest import already_seen
 from suno.correspondence.mail_sync import (
     SyncReport,
     ingest_context,
@@ -26,6 +35,7 @@ from suno.correspondence.mail_sync import (
     sync_account,
     sync_organization,
 )
+from suno.correspondence.queries import duplicate_message
 
 from .factories import data, register
 from .mail_factories import PASSWORD, mail_world, with_mail_settings
@@ -166,6 +176,53 @@ class DedupTests(SyncTestCase):
         self.assertEqual(self.cursor().last_uid, 1)
         # No se descargó el cuerpo: se decidió con las cabeceras.
         self.assertFalse(any("BODY.PEEK[]" in c for c in self.w.mailbox.commands))
+
+    def test_a_reused_message_id_is_counted_and_logged(self) -> None:
+        """#182: un remitente mal configurado repite el `Message-ID` en otro correo. No se guarda
+        (la deduplicación por `Message-ID` sigue, ADR-0045), pero ya no pasa por repetido: se
+        cuenta aparte y queda en el registro, sin el contenido."""
+        self.inbox.add(1, eml(message_id="<fijo@x>"), MARCH)
+        self.inbox.add(
+            2,
+            eml(
+                message_id="<fijo@x>", subject="Acta de vecindad",
+                date_header="Wed, 18 Mar 2026 09:00:00 -0500",
+            ),
+            MARCH,
+        )  # fmt: skip
+        with self.assertLogs("suno.correspondence.mail_ingest", "WARNING") as logs:
+            report = self.run_sync()
+        self.assertEqual(report.counts, {"inbox": 1, "reused_id": 1})
+        self.assertEqual(MailMessage.objects.get().subject, "Solicitud de información")
+        self.assertEqual(self.cursor().last_uid, 2)
+        self.assertIn("repite el Message-ID", logs.output[0])
+        self.assertNotIn("Acta", logs.output[0])
+
+    def test_the_same_mail_with_other_transport_headers_is_a_duplicate(self) -> None:
+        """#182: la copia del mismo correo (otra cuenta, otra ruta) cambia de bytes pero no de
+        remitente, asunto ni fecha: sigue siendo un repetido, sin aviso."""
+        raw = eml(message_id="<a@x>")
+        self.inbox.add(1, raw, MARCH)
+        self.inbox.add(2, b"Received: from mx2.constructora.com\r\n" + raw, MARCH)
+        with self.assertNoLogs("suno.correspondence.mail_ingest", "WARNING"):
+            report = self.run_sync()
+        self.assertEqual(report.counts, {"inbox": 1, "duplicate": 1})
+
+    def test_a_long_non_ascii_message_id_filed_by_hand(self) -> None:
+        """#185: un `Message-ID` de 998 caracteres no ASCII que no se comprimen pasaba el
+        límite de una fila del índice de `communication` (2704 bytes) y radicarlo fallaba. Ahora
+        se radica, se reconoce como repetido y se encuentra por su MD5."""
+        rng = random.Random(185)  # noqa: S311 — datos de prueba, no secretos
+        long_id = "<" + "".join(chr(rng.randrange(0x20000, 0x2A6DF)) for _ in range(990)) + "@x>"
+        self.assertGreater(len(long_id.encode()), 2704)
+        ctx = self.w.ctx()
+        token = files.sign_upload(ctx, self.w.corr.project, message_id=long_id)
+        communication = register(self.w.corr, data(self.w.corr), token=token)
+        self.assertEqual(Communication.objects.get(pk=communication.pk).message_id, long_id)
+        found = duplicate_message(ctx, long_id, Project.objects.filter(pk=self.w.corr.project.pk))
+        self.assertEqual(found, communication)
+        self.assertTrue(already_seen(ctx, self.w.account, long_id, ""))
+        self.assertFalse(already_seen(ctx, self.w.account, long_id[:-3] + "@y>", ""))
 
 
 class SizeAndContentTests(SyncTestCase):
@@ -505,7 +562,7 @@ class LongMessageIdTests(SyncTestCase):
             return raw.replace(b"<LARGO@x.co>", message_id.encode())
 
         self.inbox.add(1, utf8(), MARCH)
-        self.inbox.add(2, utf8(subject="Otra copia"), MARCH)
+        self.inbox.add(2, utf8(body="Otra copia"), MARCH)  # otros bytes, el mismo correo (#182)
         report = self.run_sync()
         self.assertEqual(report.status, "ok")
         self.assertEqual(report.counts, {"inbox": 1, "duplicate": 1})

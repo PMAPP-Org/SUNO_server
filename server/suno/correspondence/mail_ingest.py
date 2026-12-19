@@ -9,7 +9,10 @@
 - Lo que no se puede radicar solo (falta el remitente, una regla apunta a un tipo inactivo, no
   hay plazo…) va a la bandeja con el motivo: no se pierde.
 - Un `Message-ID` ya visto en la organización (`MailMessage` o `Communication`) se salta. La
-  unicidad de la BD cierra la carrera entre dos cuentas (⚑D5).
+  unicidad de la BD cierra la carrera entre dos cuentas (⚑D5). Se busca por su MD5, que es lo que
+  indexa la BD (#185). Si lo trae otro correo (remitente, asunto o fecha distintos: un remitente
+  mal configurado, #182), tampoco se guarda, pero se cuenta aparte (`reused_id`) y se avisa en el
+  registro.
 - Un correo se identifica por `uidvalidity` y `uid` (IMAP) o por `external_id` (Microsoft, C3).
   Con `external_id` el cursor también se bloquea, pero no avanza aquí: el lector de Microsoft
   guarda el avance por página (`graph_reader`).
@@ -18,17 +21,17 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.db.models.functions import MD5
 from django.utils import timezone
 
 from suno.attachments.blobstore import BlobStore
@@ -63,16 +66,19 @@ from .classify import (
     filing_candidates,
     normalize,
 )
-from .common import CorrespondenceRejected
+from .common import CorrespondenceRejected, with_message_ids
 from .directory import match_addresses
 from .eml import Address, EmlRejected, HeaderInfo, ParsedEmail, parse_eml
 from .files import StagedFile, register_staged, stage_email
 from .services import CommunicationData, attach_mail_original, file_from_mail
 from .states import INBOUND, OUTBOUND
 
+logger = logging.getLogger(__name__)
+
 __all__ = [
     "DUPLICATE",
     "IGNORED",
+    "REUSED_ID",
     "Outcome",
     "build_index",
     "classify_headers",
@@ -81,10 +87,14 @@ __all__ = [
     "locked_cursor",
     "record_too_large",
     "rule_spec",
+    "seen_outcome",
 ]
 
 DUPLICATE = "duplicate"
 IGNORED = "ignored"
+#: El `Message-ID` ya lo trae otro correo distinto (#182): no se guarda, se cuenta y se avisa.
+REUSED_ID = "reused_id"
+SAME_DATE_MARGIN = timedelta(minutes=1)
 NO_SUBJECT = "(sin asunto)"
 MAX_NOTE = 300
 UNREADABLE = "No se pudo leer el correo"
@@ -93,7 +103,7 @@ WITHOUT_TERM = "Requiere respuesta y ningún plazo trae días: escribe la fecha 
 
 @dataclass(frozen=True)
 class Outcome:
-    #: `filed`, `inbox`, `too_large`, `duplicate` o `ignored`.
+    #: `filed`, `inbox`, `too_large`, `duplicate`, `reused_id` o `ignored`.
     kind: str
     message: MailMessage | None = None
 
@@ -197,11 +207,13 @@ def build_index(
     by_number: dict[str, list[ThreadRef]] = {}
     reserved: dict[str, list[ReservedRef]] = {}
     if ids or numbers or same_conversation:
+        # Los hilos, por el MD5 del `Message-ID` (#185).
+        by_thread = with_message_ids(scoped_qs(ctx, Communication), ids).values("pk")
         rows = list(
             scoped_qs(ctx, Communication)
             .filter(voided_at__isnull=True)
             .filter(
-                Q(message_id__in=ids) | Q(filing_number__in=numbers) | Q(pk__in=same_conversation)
+                Q(pk__in=by_thread) | Q(filing_number__in=numbers) | Q(pk__in=same_conversation)
             )
             .order_by("-registered_at", "-sequence")
         )
@@ -269,15 +281,50 @@ def already_seen(ctx: RequestContext, account: MailAccount, message_id: str, sha
         return True
     if not message_id:
         return False
-    digest = hashlib.md5(message_id.encode(), usedforsecurity=False).hexdigest()
     return (
-        # Por el MD5, que es lo que indexa la BD (revisión de C2), y luego el valor exacto.
-        scoped_qs(ctx, MailMessage)
-        .alias(message_md5=MD5("message_id"))
-        .filter(message_md5=digest, message_id=message_id)
-        .exists()
-        or scoped_qs(ctx, Communication).filter(message_id=message_id).exists()
+        # Por el MD5, que es lo que indexa la BD (revisión de C2 y #185), y luego el valor exacto.
+        with_message_ids(scoped_qs(ctx, MailMessage), [message_id]).exists()
+        or with_message_ids(scoped_qs(ctx, Communication), [message_id]).exists()
     )
+
+
+def _same_mail(row: MailMessage, headers: HeaderInfo) -> bool:
+    """¿Es el mismo correo? Remitente, asunto y fecha (con un minuto de margen, por si un
+    proveedor redondea): una copia en otra carpeta o cuenta los trae iguales aunque sus bytes
+    difieran (`Received`, `Delivered-To`). Sin fecha en alguno de los dos, no se compara."""
+    fields = _header_fields(headers)
+    if row.from_address.lower() != fields["from_address"].lower():
+        return False
+    if row.subject.strip() != fields["subject"].strip():
+        return False
+    if row.sent_at is None or headers.sent_at is None:
+        return True
+    return abs(row.sent_at - headers.sent_at) <= SAME_DATE_MARGIN
+
+
+def seen_outcome(ctx: RequestContext, account: MailAccount, headers: HeaderInfo, which: Any) -> str:
+    """Para un correo que `already_seen` dio por visto: `DUPLICATE`, o `REUSED_ID` si el
+    `Message-ID` ya lo trae en la ingesta **otro** correo (#182). Un remitente mal configurado
+    que repite identificadores no está en la bandeja: queda en el recuento de la corrida y en el
+    registro, para que se radique a mano. La deduplicación no cambia (ADR-0045, decisión 3)."""
+    if not headers.message_id:
+        return DUPLICATE
+    # A lo sumo una fila: el `Message-ID` es único en la organización. Si solo está en una
+    # comunicación cargada a mano (C1), no hay con qué comparar: es un repetido.
+    other = (
+        with_message_ids(scoped_qs(ctx, MailMessage), [headers.message_id])
+        .only("pk", "from_address", "subject", "sent_at")
+        .first()
+    )
+    if other is None or _same_mail(other, headers):
+        return DUPLICATE
+    logger.warning(
+        "Cuenta %s: el correo %s repite el Message-ID del correo %s, que es otro; no se guardó.",
+        account.pk,
+        which,
+        other.pk,
+    )
+    return REUSED_ID
 
 
 def _local_date(moment: datetime | None, arrival: datetime) -> date:
@@ -559,7 +606,7 @@ def ingest_message(
     sha256 = hashlib.sha256(raw).hexdigest()
     if already_seen(ctx, account, headers.message_id, sha256):
         advance(ctx, cursor_id, uidvalidity, uid)
-        return Outcome(DUPLICATE)
+        return Outcome(seen_outcome(ctx, account, headers, uid if uid is not None else external_id))
     parsed: ParsedEmail | None
     note = ""
     try:

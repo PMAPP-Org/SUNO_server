@@ -17,7 +17,7 @@ import uuid
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import Lower
+from django.db.models.functions import MD5, Lower
 
 from .base import OrgScopedModel
 
@@ -367,10 +367,14 @@ class Communication(OrgScopedModel):
         ]
         indexes = [
             models.Index(fields=["project", "received_on"], name="communication_received_idx"),
+            # Sobre el MD5 (#185), como `mail_message`: un `Message-ID` de hasta 998 caracteres no
+            # ASCII pasa el límite de una fila de índice btree (2704 bytes). Se busca con
+            # `correspondence.common.with_message_ids`, que usa la misma expresión.
             models.Index(
-                fields=["org", "message_id"],
+                F("org"),
+                MD5("message_id"),
                 condition=~Q(message_id=""),
-                name="communication_message_id_idx",
+                name="communication_msgid_md5_idx",
             ),
         ]
 

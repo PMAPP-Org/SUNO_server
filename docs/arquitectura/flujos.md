@@ -250,8 +250,8 @@ sequenceDiagram
     N->>M: TLS (o STARTTLS) a la IP, con SNI; AUTHENTICATE PLAIN
     Y->>M: LIST (\Sent), EXAMINE INBOX / Enviados → UIDVALIDITY, UIDNEXT
     Y->>M: UID SEARCH UID n:* SINCE (máx. 200) y BODY.PEEK[HEADER]
-    Y->>I: ¿repetido? (Message-ID) → clasificar con las cabeceras
-    alt ignorado (modo personal) o repetido
+    Y->>I: ¿repetido? (Message-ID, por su MD5) → clasificar con las cabeceras
+    alt ignorado (modo personal) o repetido (otro correo con ese Message-ID: se cuenta aparte y se avisa)
         Y->>PG: avanza el cursor
     else entra
         Y->>M: BODY.PEEK[] (≤ 25 MB)
