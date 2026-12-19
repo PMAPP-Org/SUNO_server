@@ -309,6 +309,7 @@ def _type_form(
                 "response_days": kind.response_days,
                 "response_day_kind": kind.response_day_kind,
                 "is_active": kind.is_active,
+                "statutory_petition": kind.statutory_petition,
             },
             editing=True,
         )

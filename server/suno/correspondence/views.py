@@ -55,7 +55,14 @@ from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
 from .access import get_communication, get_correspondence_project, readable_projects
-from .assignees import NOT_ASSIGNABLE, Assignable, assignable_users, effective_assignee_id
+from .assignees import (
+    NOT_ASSIGNABLE,
+    Assignable,
+    assignable_users,
+    assignee_options,
+    default_assignee_id,
+    effective_assignee_id,
+)
 from .catalog import (
     clear_project_term,
     effective_prefix,
@@ -67,7 +74,7 @@ from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .followup import assign, extend, extension_cap
+from .followup import assign, extend, extension_cap, set_project_settings
 from .followup_queries import load_settings
 from .followup_rules import followup_signal
 from .forms import (
@@ -208,8 +215,17 @@ FIELD_LABELS = {
 }
 
 
-def _choices(ctx: RequestContext, keep: Communication | None = None) -> dict[str, Any]:
-    """Listas del formulario: lo activo, más lo que la comunicación ya usa (al editar)."""
+def _choices(
+    ctx: RequestContext, project: Project, keep: Communication | None = None
+) -> dict[str, Any]:
+    """Listas del formulario: lo activo, más lo que la comunicación ya usa (al editar), y quién
+    puede ser responsable (C4a)."""
+    users, editable = assignee_options(
+        ctx,
+        project,
+        current_id=keep.assignee_id if keep is not None else None,
+        creating=keep is None,
+    )
     type_id = keep.type_id if keep is not None else None
     entity_ids: set[Any] = set()
     contact_ids: set[Any] = set()
@@ -218,6 +234,8 @@ def _choices(ctx: RequestContext, keep: Communication | None = None) -> dict[str
         entity_ids = {link.entity_id for link in entities} | {keep.sender_entity_id}
         contact_ids = {link.contact_id for link in contacts} | {keep.sender_contact_id}
     return {
+        "assignees": users,
+        "assignee_locked": not editable,
         "types": scoped_qs(ctx, CommunicationType)
         .filter(Q(is_active=True) | Q(pk=type_id))
         .order_by("name"),
@@ -372,6 +390,7 @@ def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any
         "source_url": communication.source_url,
         "requires_response": communication.requires_response,
         "response_due_on": communication.response_due_on,
+        "assignee": str(effective_assignee_id(ctx, communication) or ""),
     }
 
 
@@ -383,14 +402,20 @@ def edit(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
     communication = get_communication(ctx, project, communication_id)
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
-    choices = _choices(ctx, keep=communication)
+    choices = _choices(ctx, project, keep=communication)
     errors: list[str] = []
     if request.method == "POST":
-        form = CommunicationForm(request.POST, editing=True, **choices)
+        form = CommunicationForm(
+            request.POST, initial=_initial(ctx, communication), editing=True, **choices
+        )
         if form.is_valid():
             try:
                 update_communication(
-                    ctx, project, communication.pk, form.to_data(direction=communication.direction)
+                    ctx,
+                    project,
+                    communication.pk,
+                    form.to_data(direction=communication.direction),
+                    assign="assignee" in form.changed_data,
                 )
             except CorrespondenceRejected as exc:
                 errors = exc.errors
@@ -681,6 +706,11 @@ def _new_form(
     )
 
 
+def _default_assignee(ctx: RequestContext, project: Project) -> str:
+    """El responsable por defecto de la obra, para el valor inicial (C4a, spec 1.2)."""
+    return str(default_assignee_id(ctx, project) or "")
+
+
 def _uploaded(
     request: HttpRequest, ctx: RequestContext, project: Project, choices: dict[str, Any]
 ) -> HttpResponse:
@@ -698,6 +728,7 @@ def _uploaded(
     initial.setdefault("document_date", today)
     initial.setdefault("received_on", today)
     message_id = staged.parsed.message_id if staged.parsed is not None else ""
+    initial["assignee"] = _default_assignee(ctx, project)
     initial["token"] = sign_upload(ctx, project, staged.files, message_id=message_id)
     form = CommunicationForm(initial=initial, **choices)
     return _new_form(
@@ -742,6 +773,7 @@ def _from_mail(
         initial.pop("sender_entity", None)
         initial.pop("sender_contact", None)
         notes = [note for note in notes if not note.startswith("El remitente")]
+    initial["assignee"] = _default_assignee(ctx, project)
     initial["token"] = sign_upload(
         ctx, project, staged.files, message_id=message.message_id, mail_message=str(message.pk)
     )
@@ -777,7 +809,7 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
     project = get_correspondence_project(ctx, project_id)
     if not can_create_correspondence(ctx, project):
         raise PermissionDenied
-    choices = _choices(ctx)
+    choices = _choices(ctx, project)
     if request.method == "GET":
         if request.GET.get("correo"):
             return _from_mail(request, ctx, project, choices, request.GET["correo"])
@@ -789,7 +821,12 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
                 {**_context(ctx, project), "sub": "new", "upload_form": UploadForm()},
             )
         today = timezone.localdate()
-        initial = {"token": sign_upload(ctx, project), "document_date": today, "received_on": today}
+        initial = {
+            "token": sign_upload(ctx, project),
+            "document_date": today,
+            "received_on": today,
+            "assignee": _default_assignee(ctx, project),
+        }
         return _new_form(request, ctx, project, CommunicationForm(initial=initial, **choices))
     action = request.POST.get("accion", "")
     if action == "subir":
@@ -820,6 +857,14 @@ def _save_settings(request: HttpRequest, ctx: RequestContext, project: Project) 
         if action == "prefijo":
             set_prefix(ctx, project, request.POST.get("prefix", ""))
             messages.success(request, "Prefijo guardado.")
+            return
+        if action == "responsable":
+            assignee_form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
+            if not assignee_form.is_valid():
+                messages.error(request, NOT_ASSIGNABLE)
+                return
+            set_project_settings(ctx, project, assignee_form.user_id())
+            messages.success(request, "Responsable por defecto guardado.")
             return
         if action not in ("plazo", "quitar"):
             return
@@ -901,5 +946,9 @@ def settings_page(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "prefix": prefix,
             "prefix_fixed": scoped_qs(ctx, Communication).filter(project=project).exists(),
             "prefix_form": PrefixForm(initial={"prefix": prefix}),
+            "assignee_form": AssigneeForm(
+                users=assignable_users(ctx, project),
+                initial={"responsable": _default_assignee(ctx, project)},
+            ),
         },
     )

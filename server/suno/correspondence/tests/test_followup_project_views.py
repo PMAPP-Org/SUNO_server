@@ -10,12 +10,18 @@ from unittest import mock
 
 from django.test import TestCase
 
-from suno.core.models import Communication, CommunicationType
+from suno.core.models import (
+    AuditEvent,
+    Communication,
+    CommunicationType,
+    ProjectCorrespondenceSettings,
+)
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
+from suno.correspondence import files
 
 from .factories import TODAY, corr_world, data, outbound, register
 from .followup_factories import comm, revoke
@@ -160,4 +166,120 @@ class RegisterTests(ProjectPagesCase):
             self.assertEqual([row[0].subject for row in found], [expected])
         self.assertEqual(
             len(self.client.get(self.root, {"responsable": "raro"}).context["rows"]), 3
+        )
+
+
+@skip_without_db
+class FormTests(ProjectPagesCase):
+    def default_is(self, user: Any) -> None:
+        ProjectCorrespondenceSettings.objects.create(
+            org=self.w.org, project=self.w.project, default_assignee=user, updated_by=self.w.admin
+        )
+
+    def values(self, **extra: Any) -> dict[str, Any]:
+        w = self.w
+        return {
+            "type": str(w.oficio.pk), "subject": "Solicitud de información",
+            "document_date": TODAY.isoformat(), "received_on": TODAY.isoformat(),
+            "sender_entity": str(w.supervisor.pk), "requires_response": "on",
+            "response_due_on": "2026-04-08", **extra,
+        }  # fmt: skip
+
+    def new(self, user: Any, **extra: Any) -> Any:
+        token = files.sign_upload(self.w.ctx(user), self.w.project)
+        self.client.force_login(user)
+        return self.post(
+            "nueva/",
+            **self.values(accion="radicar", direction="IN", token=token, proposed_requires="1",
+                          proposed_due="2026-04-08", **extra),
+        )  # fmt: skip
+
+    def test_the_default_assignee_is_proposed(self) -> None:
+        w = self.w
+        self.default_is(w.viewer)
+        selected = f'value="{w.viewer.pk}" selected'
+        self.assertContains(self.client.get(self.root + "nueva/?blanco=1"), selected)
+        self.client.force_login(w.contributor)
+        page = self.client.get(self.root + "nueva/?blanco=1")
+        self.assertContains(page, selected)
+        # El Colaborador ve el propuesto y a sí mismo, no al resto.
+        self.assertContains(page, f'value="{w.contributor.pk}"')
+        self.assertNotContains(page, f'value="{w.admin.pk}"')
+
+    def test_register_with_and_without_an_assignee(self) -> None:
+        w = self.w
+        self.assertEqual(self.new(w.admin, assignee=str(w.contributor.pk)).status_code, 302)
+        self.assertEqual(Communication.objects.get().assignee_id, w.contributor.pk)
+        self.assertEqual(self.new(w.admin, assignee="").status_code, 302)
+        self.assertEqual(Communication.objects.filter(assignee=None).count(), 1)
+        # Fuera de su lista: el formulario vuelve con el error y no radica.
+        self.assertEqual(self.new(w.contributor, assignee=str(w.viewer.pk)).status_code, 200)
+        self.assertEqual(Communication.objects.count(), 2)
+
+    def test_editing(self) -> None:
+        w = self.w
+        item = register(w, data(w, assignee_id=w.viewer.pk))
+        path = f"{item.pk}/editar/"
+        self.post(path, **self.values(assignee=str(w.contributor.pk)))
+        item.refresh_from_db()
+        self.assertEqual(item.assignee_id, w.contributor.pk)
+        # De otra persona, al Colaborador le sale fijo y editar lo demás no lo toca.
+        Communication.objects.filter(pk=item.pk).update(assignee=w.viewer)
+        self.client.force_login(w.contributor)
+        page = self.client.get(self.root + path)
+        self.assertTrue(page.context["form"].fields["assignee"].disabled)
+        self.post(path, **self.values(subject="Otro", assignee=str(w.contributor.pk)))
+        item.refresh_from_db()
+        self.assertEqual((item.subject, item.assignee_id), ("Otro", w.viewer.pk))
+
+    def test_editing_does_not_clear_who_lost_access(self) -> None:
+        w = self.w
+        item = register(w, data(w, assignee_id=w.viewer.pk))
+        revoke(w.viewer)
+        self.post(f"{item.pk}/editar/", **self.values(subject="Otro", assignee=""))
+        item.refresh_from_db()
+        self.assertEqual((item.subject, item.assignee_id), ("Otro", w.viewer.pk))
+        self.assertFalse(AuditEvent.objects.filter(action="communication.assigned").exists())
+
+
+@skip_without_db
+class ConfigurationTests(ProjectPagesCase):
+    def test_default_assignee_of_the_project(self) -> None:
+        w = self.w
+        response = self.post("configuracion/", accion="responsable",
+                             responsable=str(w.contributor.pk))  # fmt: skip
+        self.assertRedirects(response, self.root + "configuracion/")
+        found = ProjectCorrespondenceSettings.objects.get()
+        self.assertEqual(found.default_assignee_id, w.contributor.pk)
+        page = self.client.get(self.root + "configuracion/")
+        self.assertContains(page, f'value="{w.contributor.pk}" selected')
+        self.post("configuracion/", accion="responsable", responsable="no-es-nadie")
+        found.refresh_from_db()
+        self.assertEqual(found.default_assignee_id, w.contributor.pk)
+        self.client.force_login(w.contributor)
+        self.assertEqual(self.client.get(self.root + "configuracion/").status_code, 403)
+
+    def test_statutory_types(self) -> None:
+        w = self.w
+        base = "/plataforma/correspondencia/tipos/"
+        self.assertContains(self.client.get(base), "Ley 1755")
+        self.client.post(
+            base + "nuevo/",
+            {"name": "Tutela", "requires_response": "on", "response_days": "10",
+             "response_day_kind": "business", "statutory_petition": "on"},
+        )  # fmt: skip
+        found = CommunicationType.objects.get(org=w.org, name="Tutela")
+        self.assertTrue(found.statutory_petition)
+        self.assertContains(self.client.get(f"{base}{found.pk}/editar/"), "checked")
+        self.client.post(
+            f"{base}{found.pk}/editar/",
+            {"name": "Tutela", "requires_response": "on", "response_days": "10",
+             "response_day_kind": "business", "is_active": "on"},
+        )  # fmt: skip
+        found.refresh_from_db()
+        self.assertFalse(found.statutory_petition)
+        event = AuditEvent.objects.get(action="communication_type.updated")
+        self.assertEqual(
+            (event.metadata["before"]["statutory"], event.metadata["after"]["statutory"]),
+            (True, False),
         )

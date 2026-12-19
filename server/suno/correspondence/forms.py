@@ -98,6 +98,7 @@ class CommunicationForm(forms.Form):
         max_length=600,
         required=False,
     )
+    assignee = forms.ChoiceField(label="Responsable", required=False)
 
     def __init__(
         self,
@@ -105,6 +106,8 @@ class CommunicationForm(forms.Form):
         types: Iterable[CommunicationType],
         entities: Iterable[CorrespondenceEntity],
         contacts: Iterable[CorrespondenceContact],
+        assignees: Iterable[AppUser] = (),
+        assignee_locked: bool = False,
         editing: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -120,6 +123,8 @@ class CommunicationForm(forms.Form):
             fields[name].choices = entity_choices
         for name in ("to_contacts", "cc_contacts"):
             fields[name].choices = contact_choices
+        fields["assignee"].choices = _people(assignees)
+        fields["assignee"].disabled = assignee_locked
         if editing:
             for name in ("token", "proposed_requires", "proposed_due", "direction", "responds_to"):
                 del self.fields[name]
@@ -145,6 +150,7 @@ class CommunicationForm(forms.Form):
             external_reference=values.get("external_reference") or "",
             source_url=values.get("source_url") or "",
             responds_to=tuple(n for n in _SPLIT.split(values.get("responds_to") or "") if n),
+            assignee_id=_one(values.get("assignee")),
         )
 
 
@@ -278,6 +284,9 @@ class TypeForm(forms.Form):
     requires_response = forms.BooleanField(label="Requiere respuesta", required=False)
     response_days = forms.IntegerField(label="Días", required=False, min_value=1, max_value=120)
     response_day_kind = forms.ChoiceField(label="Clase", choices=DayKind.choices)
+    statutory_petition = forms.BooleanField(
+        label="Sujeto a los términos de la Ley 1755", required=False
+    )
     is_active = forms.BooleanField(label="Activo", required=False)
 
     def __init__(self, *args: Any, editing: bool, **kwargs: Any) -> None:
@@ -293,5 +302,6 @@ class TypeForm(forms.Form):
             requires_response=requires,
             response_days=values.get("response_days") if requires else None,
             response_day_kind=values["response_day_kind"],
+            statutory_petition=bool(values.get("statutory_petition")),
             is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
         )

@@ -74,6 +74,7 @@ class TypeData:
     response_days: int | None
     response_day_kind: str = "business"
     is_active: bool = True
+    statutory_petition: bool = False
 
 
 def level_errors(requires_response: bool, days: int | None, kind: str) -> list[str]:
@@ -102,6 +103,7 @@ def _type_metadata(kind: CommunicationType) -> dict[str, Any]:
         "days": kind.response_days,
         "kind": kind.response_day_kind,
         "active": kind.is_active,
+        "statutory": kind.statutory_petition,
     }
 
 
@@ -129,6 +131,7 @@ def create_type(ctx: RequestContext, data: TypeData) -> CommunicationType:
             response_days=data.response_days,
             response_day_kind=data.response_day_kind,
             is_active=data.is_active,
+            statutory_petition=data.statutory_petition,
         )
         audit.record(
             ctx,
@@ -158,6 +161,7 @@ def update_type(ctx: RequestContext, type_id: UUID, data: TypeData) -> Communica
         kind.response_days = data.response_days
         kind.response_day_kind = data.response_day_kind
         kind.is_active = data.is_active
+        kind.statutory_petition = data.statutory_petition
         kind.save()
         audit.record(
             ctx,
