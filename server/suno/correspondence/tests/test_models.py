@@ -56,11 +56,13 @@ class SeedAndAccessTests(TestCase):
             rows,
             [
                 ("Acta", False, None, "business"),
+                ("Consulta", True, 30, "business"),
                 ("Derecho de petición", True, 15, "business"),
                 ("Informe", False, None, "business"),
                 ("Notificación", False, None, "business"),
                 ("Oficio", True, 10, "business"),
                 ("Otro", False, None, "business"),
+                ("Petición de documentos e información", True, 10, "business"),
                 ("Solicitud", True, 10, "business"),
             ],
         )
@@ -69,7 +71,7 @@ class SeedAndAccessTests(TestCase):
         world = corr_world()
         CommunicationType.objects.filter(org=world.org, name="Oficio").update(response_days=5)
         seed_communication_types(system_context(world.org.pk))
-        self.assertEqual(CommunicationType.objects.filter(org=world.org).count(), 7)
+        self.assertEqual(CommunicationType.objects.filter(org=world.org).count(), 9)
         self.assertEqual(
             CommunicationType.objects.get(org=world.org, name="Oficio").response_days, 5
         )

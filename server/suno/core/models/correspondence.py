@@ -17,12 +17,15 @@ import uuid
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import MD5, Lower
+from django.db.models.functions import MD5, Length, Lower
+from django.db.models.lookups import GreaterThanOrEqual
 
 from .base import OrgScopedModel
 
 #: Tope de cualquier plazo (spec 1.1 y 1.2).
 MAX_TERM_DAYS = 120
+#: Motivo mínimo de una prórroga (C4a, spec 1.4; el mismo de C1 para cerrar y anular).
+MIN_EXTENSION_REASON = 10
 _KINDS = ["business", "calendar"]
 
 
@@ -197,6 +200,10 @@ class CommunicationType(OrgScopedModel):
         max_length=10, choices=DayKind.choices, default=DayKind.BUSINESS, verbose_name="clase"
     )
     is_active = models.BooleanField(default=True, verbose_name="activo")
+    #: C4a (spec 1.5): la prórroga tiene el tope del doble del plazo (art. 14).
+    statutory_petition = models.BooleanField(
+        default=False, db_default=False, verbose_name="sujeto a los términos de la Ley 1755"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -309,6 +316,33 @@ class Communication(OrgScopedModel):
     voided_at = models.DateTimeField(null=True, blank=True)
     voided_by = _author("anuló", null=True)
     void_reason = models.CharField(max_length=500, blank=True)
+    #: C4a (spec 1.1): responde por la comunicación. Si pierde el acceso, las vistas la tratan
+    #: como sin responsable (`correspondence.assignees`); el campo no se borra.
+    assignee = models.ForeignKey(
+        "core.AppUser",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="responsable",
+    )
+    assigned_at = models.DateTimeField(null=True, blank=True, verbose_name="asignada el")
+    #: C4a (spec 1.4): prórroga de lo que debemos. `original_due_on` es la fecha límite antes de
+    #: la primera prórroga y no se sobrescribe.
+    original_due_on = models.DateField(null=True, blank=True, verbose_name="fecha límite original")
+    extended_at = models.DateTimeField(null=True, blank=True, verbose_name="prorrogada el")
+    extended_by = _author("prorrogó", null=True)
+    extension_reason = models.CharField(
+        max_length=500, blank=True, default="", db_default="", verbose_name="motivo de la prórroga"
+    )
+    extension_notice = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="aviso de la prórroga",
+    )
     registered_by = _author("radicó")
     registered_at = models.DateTimeField(auto_now_add=True)
     updated_by = _author("editó", null=True)
@@ -364,6 +398,19 @@ class Communication(OrgScopedModel):
                 | (Q(voided_at__isnull=False, voided_by__isnull=False) & ~Q(void_reason="")),
                 name="communication_void_ok",
             ),
+            # C4a (spec 1.4, ⚑D16).
+            models.CheckConstraint(
+                condition=Q(extended_at__isnull=True)
+                | (
+                    Q(original_due_on__isnull=False, extended_by__isnull=False)
+                    & Q(GreaterThanOrEqual(Length("extension_reason"), MIN_EXTENSION_REASON))
+                ),
+                name="communication_extension_ok",
+            ),
+            models.CheckConstraint(
+                condition=Q(original_due_on__isnull=True) | Q(requires_response=True),
+                name="communication_original_due_needs_response",
+            ),
         ]
         indexes = [
             models.Index(fields=["project", "received_on"], name="communication_received_idx"),
@@ -375,6 +422,16 @@ class Communication(OrgScopedModel):
                 MD5("message_id"),
                 condition=~Q(message_id=""),
                 name="communication_msgid_md5_idx",
+            ),
+            # C4a (⚑D25): "Mis pendientes" y el contador del menú.
+            models.Index(
+                fields=["project", "response_due_on"],
+                condition=Q(
+                    requires_response=True,
+                    voided_at__isnull=True,
+                    closed_without_response_at__isnull=True,
+                ),
+                name="communication_open_due_idx",
             ),
         ]
 
@@ -493,3 +550,70 @@ class CommunicationFormToken(OrgScopedModel):
 
     class Meta:
         db_table = "communication_form_token"
+
+
+class CorrespondenceSettings(OrgScopedModel):
+    """Seguimiento de la organización (C4a, spec 1.3). Se crea la primera vez que se guarda;
+    sin fila valen los valores por defecto (`followup_rules.FollowupSettings`)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lead_business_days = models.PositiveSmallIntegerField(
+        default=3, verbose_name="anticipación (días hábiles)"
+    )
+    escalate_after_business_days = models.PositiveSmallIntegerField(
+        default=3, verbose_name="escalar a los Gestores tras (días hábiles de atraso)"
+    )
+    stale_after_business_days = models.PositiveSmallIntegerField(
+        default=30, verbose_name="sacar de las secciones tras (días hábiles de atraso)"
+    )
+    updated_by = _author("editó")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "correspondence_settings"
+        verbose_name = "seguimiento de correspondencia"
+        verbose_name_plural = "seguimiento de correspondencia"
+        constraints = [
+            models.UniqueConstraint(fields=["org"], name="correspondence_settings_org_uq"),
+            models.CheckConstraint(
+                condition=Q(lead_business_days__gte=1, lead_business_days__lte=15),
+                name="correspondence_settings_lead_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    escalate_after_business_days__gte=1, escalate_after_business_days__lte=30
+                ),
+                name="correspondence_settings_escalate_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(stale_after_business_days__gte=10, stale_after_business_days__lte=120),
+                name="correspondence_settings_stale_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(stale_after_business_days__gt=F("escalate_after_business_days")),
+                name="correspondence_settings_stale_after_escalate",
+            ),
+        ]
+
+
+class ProjectCorrespondenceSettings(OrgScopedModel):
+    """Configuración de correspondencia de una obra (C4a, spec 1.2). Aparte de `Project` para
+    no tocar un modelo de todos los módulos; C4b suma aquí la de entregables."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.OneToOneField("core.Project", on_delete=models.PROTECT, related_name="+")
+    default_assignee = models.ForeignKey(
+        "core.AppUser",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="responsable por defecto",
+    )
+    updated_by = _author("editó")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "project_correspondence_settings"
+        verbose_name = "configuración de correspondencia de la obra"
+        verbose_name_plural = "configuración de correspondencia de las obras"

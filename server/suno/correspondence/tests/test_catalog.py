@@ -189,4 +189,4 @@ class SetPrefixTests(TestCase):
     def test_only_the_manager(self) -> None:
         with self.assertRaises(PermissionDenied):
             set_prefix(self.w.ctx(self.w.contributor), self.w.project, "INT")
-        self.assertEqual(CommunicationType.objects.filter(org=self.w.org).count(), 7)
+        self.assertEqual(CommunicationType.objects.filter(org=self.w.org).count(), 9)
