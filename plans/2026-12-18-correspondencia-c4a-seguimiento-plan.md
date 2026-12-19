@@ -4,13 +4,13 @@
 
 **Goal:** Que cada comunicación tenga un responsable (con uno por defecto por obra, también en la ingesta de C2 y C3), que cada persona vea en una página "Mis pendientes" lo que vence o ya venció en todas sus obras, con un contador en el menú lateral, el escalamiento a los Gestores y la prórroga de la Ley 1755. Todo dentro de SUNO, sin enviar correos.
 
-**Architecture:** Una migración `core` (`0039_correspondence_followup`, después de la `0038_communication_message_id_md5` de la rama `fix/correspondencia-c2-limites`) agrega el responsable y la prórroga a `Communication`, la marca "Ley 1755" a `CommunicationType` y dos tablas de configuración (`CorrespondenceSettings` de la organización y `ProjectCorrespondenceSettings` de la obra). En `server/suno/correspondence/`: reglas puras (`followup_rules.py`: cortes en días hábiles, secciones y semáforo), quién puede ser responsable (`assignees.py`: una sola expresión SQL que usan el formulario, los servicios, "Mis pendientes" y el contador), los servicios (`followup.py`: asignar, prorrogar y configurar), las consultas (`followup_queries.py`: secciones en SQL iguales a las puras, lista filtrable y contador en una consulta) y la web (`followup_views.py` y cambios en `views.py`, `org_views.py`, `forms.py`, `export.py`). El contador se calcula en `core/navigation.platform_navigation`.
+**Architecture:** Una migración `core` (`0040_correspondence_followup`, después de la `0039_mail_message_repeat` de la PR #215 (#182)) agrega el responsable y la prórroga a `Communication`, la marca "Ley 1755" a `CommunicationType` y dos tablas de configuración (`CorrespondenceSettings` de la organización y `ProjectCorrespondenceSettings` de la obra). En `server/suno/correspondence/`: reglas puras (`followup_rules.py`: cortes en días hábiles, secciones y semáforo), quién puede ser responsable (`assignees.py`: una sola expresión SQL que usan el formulario, los servicios, "Mis pendientes" y el contador), los servicios (`followup.py`: asignar, prorrogar y configurar), las consultas (`followup_queries.py`: secciones en SQL iguales a las puras, lista filtrable y contador en una consulta) y la web (`followup_views.py` y cambios en `views.py`, `org_views.py`, `forms.py`, `export.py`). El contador se calcula en `core/navigation.platform_navigation`.
 
 **Tech Stack:** Django 5.2, PostgreSQL 16, plantillas de Django sin JavaScript (ADR-0020), `unittest`/`django.test` corridos con pytest en Docker. **Sin dependencias nuevas.**
 
 **Spec:** `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md` (aprobada el 2026-12-18). Planes de referencia de formato: `plans/2026-12-12-correspondencia-c2-imap-plan.md` y `plans/2026-12-09-correspondencia-c1-registro-plan.md`.
 
-**Rama y worktree:** `feat/correspondencia-seguimiento` en `C:\Users\gabri\APP\wt-server-c4a`. **El plan asume ya fusionados en `master`:** C3 (PR #210, `d9e7b55`) y la rama `fix/correspondencia-c2-limites`, que agrega la migración `0038_communication_message_id_md5`. La migración de C4a es la `0039` y depende de esa `0038`. El responsable por defecto de la ingesta va en `mail_ingest.filing_data`, el paso común de IMAP (`imap_reader.py`) y Microsoft Graph (`graph_reader.py`); `fix/correspondencia-c2-limites` no toca esa función (revisado su diff: cambia `already_seen`, `build_index`, el índice de `message_id`, `duplicate_message` y `common.with_message_ids`). El controlador rebasa la rama sobre `master` antes de la Task 0. Todos los comandos se corren desde la raíz del worktree. Sin push ni PR.
+**Rama y worktree:** `feat/correspondencia-seguimiento` en `C:\Users\gabri\APP\wt-server-c4a`. **El plan asume ya fusionados en `master`:** C3 (PR #210, `d9e7b55`), la `0038_communication_message_id_md5` (PR #212) y, sin fusionar aún al empezar, la PR #215 (`615d5e1`, #182), de la que parte la rama y que agrega la `0039_mail_message_repeat`. La migración de C4a es la `0040` y depende de esa `0039`. Un correo con `repeat_number > 0` nunca se radica solo. El responsable por defecto de la ingesta va en `mail_ingest.filing_data`, el paso común de IMAP (`imap_reader.py`) y Microsoft Graph (`graph_reader.py`); ninguna de las dos toca esa función. El controlador pasa la rama a `master` cuando se fusione #215. Todos los comandos se corren desde la raíz del worktree. Sin push ni PR.
 
 ---
 
@@ -99,7 +99,7 @@ En el resto del plan, `RUN` abrevia `SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno
 |---|---|
 | `server/suno/correspondence/deadlines.py` | + `business_days_back`, `doubled_due_date` |
 | `server/suno/correspondence/followup_rules.py` (nuevo) | Configuración por defecto y rangos, cortes, secciones, antiguas y semáforo (puro) |
-| `server/suno/core/models/correspondence.py`, `core/models/__init__.py`, `core/migrations/0039_correspondence_followup.py` | Campos de responsable y prórroga, `statutory_petition`, `CorrespondenceSettings`, `ProjectCorrespondenceSettings` |
+| `server/suno/core/models/correspondence.py`, `core/models/__init__.py`, `core/migrations/0040_correspondence_followup.py` | Campos de responsable y prórroga, `statutory_petition`, `CorrespondenceSettings`, `ProjectCorrespondenceSettings` |
 | `server/suno/core/organization_services.py` | Siembra de los tipos de la Ley 1755 |
 | `server/suno/core/policies.py`, `core/audit.py` | Seis políticas nuevas; cuatro códigos de auditoría |
 | `server/suno/correspondence/assignees.py` (nuevo) | Quién es asignable, responsable efectivo y por defecto, aplicar una asignación, opciones del formulario |
@@ -129,18 +129,18 @@ En el resto del plan, `RUN` abrevia `SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno
 
 ```bash
 git -C C:/Users/gabri/APP/wt-server-c4a status --short --branch
-ls server/suno/core/migrations | tail -4      # la última debe ser 0038_communication_message_id_md5.py
+ls server/suno/core/migrations | tail -4      # la última debe ser 0039_mail_message_repeat.py
 ls server/suno/correspondence | grep -E "mail_reader|graph_reader|imap_reader"
 ls docs/adr | tail -3                         # 0046 es de C3; 0047 debe estar libre
 grep -n "def filing_data" server/suno/correspondence/mail_ingest.py
 ```
 
-Expected: `## feat/correspondencia-seguimiento` sin cambios pendientes; `0038_communication_message_id_md5.py`; los tres lectores; `0046-conector-microsoft-graph.md` y ninguna `0047`; `filing_data` existe. Si falta C3 o la `0038`, **parar** y avisar al controlador: el plan no aplica sin ellas. Si `0039` o `0047` ya están tomados, usar los siguientes y cambiar los nombres en todo el plan.
+Expected: `## feat/correspondencia-seguimiento` sin cambios pendientes; `0039_mail_message_repeat.py`; los tres lectores; `0046-conector-microsoft-graph.md` y ninguna `0047`; `filing_data` existe. Si falta C3 o la `0039`, **parar** y avisar al controlador: el plan no aplica sin ellas. Si `0040` o `0047` ya están tomados, usar los siguientes y cambiar los nombres en todo el plan.
 
 - [ ] **Step 2: Línea base**
 
 ```bash
-SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_docker.sh 2>&1 | tail -5
+# La suite completa de 615d5e1 ya se corrió el 2026-12-19: 3292 pasan. No se repite.
 SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_docker.sh --cmd "ruff check . && ruff format --check . && python manage.py makemigrations --check --dry-run"
 ```
 
@@ -662,13 +662,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
-### Task 3: Modelos, migración `0039` y siembra de los tipos de la Ley 1755
+### Task 3: Modelos, migración `0040` y siembra de los tipos de la Ley 1755
 
 Spec §1 completa. Campos nuevos con `db_default` donde no admiten nulo (ADR-0025); `CHECK` en la BD (⚑D16); índice parcial (⚑D25); `RunPython` al final y reversa sin borrar tipos (⚑D18); constantes de siembra aparte (⚑D27).
 
 **Files:**
 - Modify: `server/suno/core/models/correspondence.py`, `server/suno/core/models/__init__.py`, `server/suno/core/organization_services.py`
-- Create: `server/suno/core/migrations/0039_correspondence_followup.py` (con `makemigrations` + lo que se agrega a mano)
+- Create: `server/suno/core/migrations/0040_correspondence_followup.py` (con `makemigrations` + lo que se agrega a mano)
 - Test: `server/suno/correspondence/tests/test_followup_models.py`, `server/suno/core/tests/test_correspondence_followup_migration.py`
 - Modify (pruebas de C1 que contaban 7 tipos): `server/suno/correspondence/tests/test_models.py`, `server/suno/correspondence/tests/test_catalog.py`
 
@@ -961,7 +961,7 @@ En `server/suno/core/organization_services.py`, debajo de `DEFAULT_COMMUNICATION
 
 ```python
 #: Correspondencia C4a (spec 1.5): tipos con los términos de la Ley 1755 (art. 14), además de
-#: "Derecho de petición". La migración 0039 guarda una copia congelada (⚑D27).
+#: "Derecho de petición". La migración 0040 guarda una copia congelada (⚑D27).
 STATUTORY_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
     ("Petición de documentos e información", True, 10),
     ("Consulta", True, 30),
@@ -1002,7 +1002,7 @@ def seed_communication_types(ctx: RequestContext) -> None:
 SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_docker.sh --cmd "python manage.py makemigrations core --name correspondence_followup"
 ```
 
-Expected: `server/suno/core/migrations/0039_correspondence_followup.py` con: `AddField` de `assigned_at`, `assignee`, `extended_at`, `extended_by`, `extension_notice`, `extension_reason` (con `db_default=''`) y `original_due_on` en `communication`; `AddField` de `statutory_petition` (con `db_default=False`) en `communicationtype`; `CreateModel` de `CorrespondenceSettings` y `ProjectCorrespondenceSettings`; `AddIndex` de `communication_open_due_idx`; `AddConstraint` de los dos `CHECK` de `communication` (el primero con `GreaterThanOrEqual(Length('extension_reason'), 10)`). La dependencia debe ser `('core', '0038_communication_message_id_md5')`.
+Expected: `server/suno/core/migrations/0040_correspondence_followup.py` con: `AddField` de `assigned_at`, `assignee`, `extended_at`, `extended_by`, `extension_notice`, `extension_reason` (con `db_default=''`) y `original_due_on` en `communication`; `AddField` de `statutory_petition` (con `db_default=False`) en `communicationtype`; `CreateModel` de `CorrespondenceSettings` y `ProjectCorrespondenceSettings`; `AddIndex` de `communication_open_due_idx`; `AddConstraint` de los dos `CHECK` de `communication` (el primero con `GreaterThanOrEqual(Length('extension_reason'), 10)`). La dependencia debe ser `('core', '0039_mail_message_repeat')`.
 
 **Si `makemigrations` no sabe serializar el `CHECK` con `Length`** (⚑D16): cambiar en el modelo esa parte por `& ~Q(extension_reason="")`, quitar los imports de `Length` y `GreaterThanOrEqual`, volver a generar, cambiar en `test_extension_needs_original_author_and_a_reason_of_ten` el tercer caso por `extension_reason=""` y anotarlo en la Task 17 (spec, anexo).
 
@@ -1055,7 +1055,7 @@ def forwards_followup(apps, schema_editor):
 `server/suno/core/tests/test_correspondence_followup_migration.py`:
 
 ```python
-"""La migración 0039 (correspondencia C4a) marca solo "Derecho de petición", siembra los dos
+"""La migración 0040 (correspondencia C4a) marca solo "Derecho de petición", siembra los dos
 tipos nuevos sin duplicar, se deshace y se vuelve a aplicar con datos (ADR-0025)."""
 
 from __future__ import annotations
@@ -1076,9 +1076,9 @@ from .test_quantity_matrix_migration import _admin, _use, columns, migrate_to, t
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
 
-MIGRATION = import_module("suno.core.migrations.0039_correspondence_followup")
-BEFORE = [("core", "0038_communication_message_id_md5")]
-AFTER = [("core", "0039_correspondence_followup")]
+MIGRATION = import_module("suno.core.migrations.0040_correspondence_followup")
+BEFORE = [("core", "0039_mail_message_repeat")]
+AFTER = [("core", "0040_correspondence_followup")]
 
 
 class FrozenCopyTests(unittest.TestCase):
@@ -1094,7 +1094,7 @@ class FrozenCopyTests(unittest.TestCase):
 class FollowupMigrationTests(unittest.TestCase):
     def setUp(self) -> None:
         home = connection.settings_dict["NAME"]
-        probe = f"{home}_m0039"
+        probe = f"{home}_m0040"
         quoted = connection.ops.quote_name(probe)
         _admin(f"DROP DATABASE IF EXISTS {quoted}", f"CREATE DATABASE {quoted}")
         self.addCleanup(_admin, f"DROP DATABASE IF EXISTS {quoted}")
@@ -1191,7 +1191,7 @@ Expected: PASS; `No changes detected`. Si otra prueba de C1/C2/C3 contaba los ti
 - [ ] **Step 9: LINT y commit**
 
 ```bash
-git add server/suno/core/models server/suno/core/migrations/0039_correspondence_followup.py server/suno/core/organization_services.py server/suno/correspondence/tests/test_followup_models.py server/suno/core/tests/test_correspondence_followup_migration.py server/suno/correspondence/tests/test_models.py server/suno/correspondence/tests/test_catalog.py
+git add server/suno/core/models server/suno/core/migrations/0040_correspondence_followup.py server/suno/core/organization_services.py server/suno/correspondence/tests/test_followup_models.py server/suno/core/tests/test_correspondence_followup_migration.py server/suno/correspondence/tests/test_models.py server/suno/correspondence/tests/test_catalog.py
 git commit -m "feat(correspondencia): responsable, prórroga, Ley 1755 y configuración del seguimiento en el modelo
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -5318,10 +5318,10 @@ Expected: limpio; el `git grep` no encuentra nada (SUNO no envía correos, decis
 - [ ] **Step 3: La migración es reversible**
 
 ```bash
-SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_docker.sh --cmd "python manage.py migrate --noinput && python manage.py migrate core 0038 --noinput && python manage.py migrate core --noinput && python manage.py showmigrations core | tail -3"
+SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_docker.sh --cmd "python manage.py migrate --noinput && python manage.py migrate core 0039 --noinput && python manage.py migrate core --noinput && python manage.py showmigrations core | tail -3"
 ```
 
-Expected: `Unapplying core.0039_correspondence_followup... OK`, luego `Applying core.0039_correspondence_followup... OK` y `[X] 0039_correspondence_followup`.
+Expected: `Unapplying core.0040_correspondence_followup... OK`, luego `Applying core.0040_correspondence_followup... OK` y `[X] 0040_correspondence_followup`.
 
 - [ ] **Step 4: Commit** solo si hubo correcciones (`fix(correspondencia): …`, con la línea `Co-Authored-By`).
 
@@ -5462,7 +5462,7 @@ Todo se calcula al abrir la página, con la fecha local de `America/Bogota`: no 
 | `project_correspondence_settings` (nueva, una por obra) | `default_assignee_id` |
 | `correspondence_settings` (nueva, una por organización) | `lead_business_days` (3), `escalate_after_business_days` (3), `stale_after_business_days` (30) |
 
-Invariantes en la BD: una prórroga tiene fecha original, autor y un motivo de 10 caracteres o más (`communication_extension_ok`); una prorrogada requiere respuesta (`communication_original_due_needs_response`); los rangos de la configuración y que el tope de las antiguas sea mayor que el escalamiento. Invariantes del servicio: el responsable puede ver la obra al asignarlo; el tope del doble. Índice parcial `communication_open_due_idx` para lo abierto por obra y fecha límite. Migración `0039_correspondence_followup`; al revertirla se pierden responsables, prórrogas y configuración, y los dos tipos sembrados quedan como tipos normales.
+Invariantes en la BD: una prórroga tiene fecha original, autor y un motivo de 10 caracteres o más (`communication_extension_ok`); una prorrogada requiere respuesta (`communication_original_due_needs_response`); los rangos de la configuración y que el tope de las antiguas sea mayor que el escalamiento. Invariantes del servicio: el responsable puede ver la obra al asignarlo; el tope del doble. Índice parcial `communication_open_due_idx` para lo abierto por obra y fecha límite. Migración `0040_correspondence_followup`; al revertirla se pierden responsables, prórrogas y configuración, y los dos tipos sembrados quedan como tipos normales.
 ```
 
 - [ ] **Step 3: Issues**
@@ -5509,9 +5509,9 @@ Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-00
 **Cómo se nota.** Una obra con plazos muy cortos no puede pedir más anticipación.
 **Qué haría falta.** Los mismos campos, opcionales, en `ProjectCorrespondenceSettings`.
 
-### 5. Correspondencia: volver a una versión anterior a la 0039 pierde responsables y prórrogas
+### 5. Correspondencia: volver a una versión anterior a la 0040 pierde responsables y prórrogas
 
-**Qué pasa.** Revertir la migración 0039 borra las columnas y las dos tablas de configuración.
+**Qué pasa.** Revertir la migración 0040 borra las columnas y las dos tablas de configuración.
 **Por qué se dejó así.** La versión anterior no las conoce; la fecha límite prorrogada sí se conserva.
 **Cómo se nota.** Solo en una marcha atrás de la base de datos.
 **Qué haría falta.** Desplegar la versión anterior **sin** revertir la migración (es compatible) o reconstruirlas desde la auditoría.
@@ -5561,6 +5561,6 @@ SUNO_TEST_DB=suno-c4a-db SUNO_TEST_NET=suno-c4a-net bash infra/scripts/test_dock
 1. El código no se ensambló ni se corrió contra el repositorio al escribir el plan (solo la sintaxis y tres expresiones de SQL, ver "Convenciones"). Lo menos seguro: los tiempos de la Task 14 y los detalles de las plantillas en las pruebas de vistas.
 2. `core.navigation` pasa a importar `correspondence.followup_queries`: un import de más en ese módulo puede crear un ciclo (aviso en la Task 10).
 3. Pruebas de C1 a C3 que comparan metadatos completos de auditoría, cuentan consultas o listan los tipos sembrados: los casos conocidos están en las Tasks 3, 6, 10 y 12; los demás saldrán en la Task 15.
-4. La rama `fix/correspondencia-c2-limites` aún no está fusionada: si su migración cambia de nombre, cambia la dependencia de la `0039` y la prueba de la Task 3.
+4. La PR #215 (`0039_mail_message_repeat`) aún no está fusionada al empezar: si su migración cambia de nombre, cambia la dependencia de la `0040` y la prueba de la Task 3.
 
 **Consistencia de nombres:** `assignee_id` (modelo, `CommunicationData` y política), `fu_assignee` (anotación del responsable efectivo), `responsable` (campo HTML y parámetro de la URL), `assign_view`/`extend_view` (vistas) frente a `assign`/`extend` (servicios), `FollowupSettings` (dato puro) frente a `CorrespondenceSettings` (tabla).
