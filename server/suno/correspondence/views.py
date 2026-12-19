@@ -43,8 +43,11 @@ from suno.core.policies import (
     can_close_correspondence,
     can_create_correspondence,
     can_export_correspondence,
+    can_extend_correspondence,
     can_link_correspondence,
     can_manage_correspondence_terms,
+    can_reassign_correspondence,
+    can_take_correspondence,
     can_update_correspondence,
     can_void_correspondence,
 )
@@ -52,6 +55,7 @@ from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
 from .access import get_communication, get_correspondence_project, readable_projects
+from .assignees import NOT_ASSIGNABLE, Assignable, assignable_users, effective_assignee_id
 from .catalog import (
     clear_project_term,
     effective_prefix,
@@ -63,7 +67,19 @@ from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .forms import CommunicationForm, LinkForm, PrefixForm, ReasonForm, TermForm, UploadForm
+from .followup import assign, extend, extension_cap
+from .followup_queries import load_settings
+from .followup_rules import followup_signal
+from .forms import (
+    AssigneeForm,
+    CommunicationForm,
+    ExtendForm,
+    LinkForm,
+    PrefixForm,
+    ReasonForm,
+    TermForm,
+    UploadForm,
+)
 from .mail_inbox import get_message, inbox_count, mail_origin, staged_from_message
 from .prefill import prefill
 from .queries import (
@@ -116,10 +132,13 @@ def register_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
     page = Paginator(register_rows(ctx, project, filters, today), PAGE_SIZE).get_page(
         request.GET.get("pagina")
     )
+    followup_settings = load_settings(ctx)
     rows = []
     for row in page.object_list:
         state = str(getattr(row, "state", ""))
-        rows.append((row, counterpart(row), state, STATE_LABELS[state]))
+        signal = followup_signal(state, row.response_due_on, today, followup_settings)
+        assignee = row.assignee if getattr(row, "fu_assignee", None) else None
+        rows.append((row, counterpart(row), state, STATE_LABELS[state], signal, assignee))
     return _render(
         request,
         ctx,
@@ -135,6 +154,7 @@ def register_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "types": scoped_qs(ctx, CommunicationType).order_by("name"),
             "entities": scoped_qs(ctx, CorrespondenceEntity).order_by("name"),
             "directions": Direction.choices,
+            "people": [(str(user.pk), str(user)) for user in assignable_users(ctx, project)],
         },
     )
 
@@ -237,6 +257,10 @@ def _event_detail(event: AuditEvent) -> str:
         parts.append(f"{data.get('request')} respondida por {data['response']}")
     if data.get("changed"):
         parts.append("Cambió " + ", ".join(FIELD_LABELS.get(n, n) for n in data["changed"]))
+    if event.action == AuditAction.COMMUNICATION_ASSIGNED:
+        parts.append(f"De {data.get('from_name') or 'nadie'} a {data.get('to_name') or 'nadie'}")
+    if event.action == AuditAction.COMMUNICATION_EXTENDED and data.get("after"):
+        parts.append(f"Nueva fecha límite: {date.fromisoformat(data['after']):%d/%m/%Y}")
     if data.get("reason"):
         parts.append(str(data["reason"]))
     if data.get("files"):
@@ -250,12 +274,25 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
     ctx = _ctx(request)
     project = get_correspondence_project(ctx, project_id)
     communication = get_communication(ctx, project, communication_id)
-    state = current_state(ctx, communication, timezone.localdate())
+    today = timezone.localdate()
+    state = current_state(ctx, communication, today)
     answers_to, answered_by = links_of(ctx, communication)
     entities, contacts = recipients_of(ctx, communication)
     numbered = _numbered(ctx, communication)
     voided = communication.voided_at is not None
     has_original = any(item.role == "original" for _, item in numbered)
+    effective = effective_assignee_id(ctx, communication)
+    can_reassign = can_reassign_correspondence(ctx, project) and not voided
+    can_take = (
+        not voided
+        and not can_reassign
+        and can_take_correspondence(ctx, Assignable(project.org_id, project.pk, effective))
+    )
+    can_extend = (
+        can_extend_correspondence(ctx, project)
+        and communication.direction == INBOUND
+        and state in OPEN_STATES
+    )
     return _render(
         request,
         ctx,
@@ -297,6 +334,21 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
             "close_form": ReasonForm(prefix="cierre"),
             "void_form": ReasonForm(prefix="anulacion"),
             "upload_form": UploadForm(),
+            "signal": followup_signal(
+                state, communication.response_due_on, today, load_settings(ctx)
+            ),
+            "assignee": communication.assignee if effective is not None else None,
+            "can_reassign": can_reassign,
+            "can_take": can_take and effective is None,
+            "can_release": can_take and effective is not None,
+            "assign_form": AssigneeForm(
+                users=assignable_users(ctx, project), initial={"responsable": str(effective or "")}
+            )
+            if can_reassign
+            else None,
+            "can_extend": can_extend,
+            "extension_cap": extension_cap(ctx, project, communication) if can_extend else None,
+            "extend_form": ExtendForm(),
         },
     )
 
@@ -433,6 +485,57 @@ def void(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
         communication_id,
         lambda: void_communication(ctx, project, communication_id, reason),
         "Comunicación anulada.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def assign_view(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    """Asignar (Gestor), o tomar y soltar (C4a, spec 2). El servicio decide quién puede."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
+    if not form.is_valid():
+        messages.error(request, NOT_ASSIGNABLE)
+        return redirect("correspondence:detail", project.pk, communication.pk)
+    user_id = form.user_id()
+    return _act(
+        request,
+        project,
+        communication.pk,
+        lambda: assign(ctx, project, communication.pk, user_id),
+        "Responsable asignado." if user_id else "La comunicación quedó sin responsable.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def extend_view(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    """Prórroga de la Ley 1755 (C4a, spec 1.4): solo el Gestor."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    if not can_extend_correspondence(ctx, project):
+        raise PermissionDenied
+    form = ExtendForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Escribe la nueva fecha límite y el motivo de la prórroga.")
+        return redirect("correspondence:detail", project.pk, communication.pk)
+    values = form.cleaned_data
+    return _act(
+        request,
+        project,
+        communication.pk,
+        lambda: extend(
+            ctx,
+            project,
+            communication.pk,
+            values["new_due_on"],
+            values["reason"],
+            values.get("notice") or "",
+        ),
+        "Comunicación prorrogada. Informa a la contraparte el motivo y la nueva fecha.",
     )
 
 

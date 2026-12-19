@@ -11,6 +11,7 @@ from uuid import UUID
 from django import forms
 
 from suno.core.models import (
+    AppUser,
     CommunicationType,
     CorrespondenceContact,
     CorrespondenceEntity,
@@ -26,6 +27,11 @@ from .services import CommunicationData
 
 _SPLIT = re.compile(r"[,;\s]+")
 EMPTY = [("", "—")]
+NO_ASSIGNEE = [("", "Sin responsable")]
+
+
+def _people(users: Iterable[AppUser]) -> list[tuple[str, str]]:
+    return NO_ASSIGNEE + [(str(user.pk), str(user)) for user in users]
 
 
 def _date() -> forms.DateInput:
@@ -152,6 +158,34 @@ class ReasonForm(forms.Form):
 
 class LinkForm(forms.Form):
     filing_number = forms.CharField(label="Radicado de la respuesta", max_length=40)
+
+
+class AssigneeForm(forms.Form):
+    """Responsable de una comunicación o por defecto de la obra (C4a)."""
+
+    responsable = forms.ChoiceField(label="Responsable", required=False)
+
+    def __init__(self, *args: Any, users: Iterable[AppUser], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        fields: Any = self.fields
+        fields["responsable"].choices = _people(users)
+
+    def user_id(self) -> UUID | None:
+        return _one(self.cleaned_data["responsable"])
+
+
+class ExtendForm(forms.Form):
+    """Prórroga de lo que debemos (C4a, spec 1.4)."""
+
+    new_due_on = forms.DateField(label="Nueva fecha límite", widget=_date())
+    reason = forms.CharField(
+        label="Motivo (al menos 10 letras)",
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    notice = forms.CharField(
+        label="Radicado de la saliente con que se informó", max_length=40, required=False
+    )
 
 
 class PrefixForm(forms.Form):

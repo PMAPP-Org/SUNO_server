@@ -43,6 +43,7 @@ from suno.core.models import (
 )
 from suno.core.scoping import scoped_qs
 
+from .assignees import MINE, NOBODY, filter_by_assignee, with_assignee
 from .common import with_message_ids
 from .deadlines import business_days_between
 from .states import (
@@ -94,6 +95,8 @@ ACTION_LABELS = {
     AuditAction.COMMUNICATION_RESPONSE_UNLINKED: "Vínculo quitado",
     AuditAction.COMMUNICATION_CLOSED: "Cerrada sin respuesta",
     AuditAction.COMMUNICATION_VOIDED: "Anulada",
+    AuditAction.COMMUNICATION_ASSIGNED: "Responsable",
+    AuditAction.COMMUNICATION_EXTENDED: "Prorrogada",
 }
 
 
@@ -158,11 +161,15 @@ class RegisterFilters:
     date_from: date | None = None
     date_to: date | None = None
     text: str = ""
+    assignee: str = ""
 
     @classmethod
     def from_query(cls, query: Mapping[str, str]) -> RegisterFilters:
         direction = query.get("sentido", "")
         state = query.get("estado", "")
+        assignee = query.get("responsable", "")
+        if assignee not in (MINE, NOBODY):
+            assignee = str(_uuid(assignee) or "")
         return cls(
             direction=direction if direction in (INBOUND, OUTBOUND) else "",
             type_id=_uuid(query.get("tipo")),
@@ -171,6 +178,7 @@ class RegisterFilters:
             date_from=_date(query.get("desde")),
             date_to=_date(query.get("hasta")),
             text=(query.get("texto") or "").strip()[:100],
+            assignee=assignee,
         )
 
     @property
@@ -183,6 +191,7 @@ class RegisterFilters:
             "desde": self.date_from.isoformat() if self.date_from else "",
             "hasta": self.date_to.isoformat() if self.date_to else "",
             "texto": self.text,
+            "responsable": self.assignee,
         }
         return urlencode({key: value for key, value in values.items() if value})
 
@@ -198,13 +207,17 @@ def involves(ctx: RequestContext, entity_id: UUID) -> Q:
 def register_rows(
     ctx: RequestContext, project: Project, filters: RegisterFilters, today: date
 ) -> QuerySet[Communication]:
-    rows = with_state(
+    rows = with_assignee(
         ctx,
-        scoped_qs(ctx, Communication)
-        .filter(project=project)
-        .select_related("type", "sender_entity", "sender_contact", "registered_by"),
-        today,
+        with_state(
+            ctx,
+            scoped_qs(ctx, Communication)
+            .filter(project=project)
+            .select_related("type", "sender_entity", "sender_contact", "registered_by", "assignee"),
+            today,
+        ),
     )
+    rows = filter_by_assignee(rows, filters.assignee, ctx.user_id)
     if filters.direction:
         rows = rows.filter(direction=filters.direction)
     if filters.type_id:
