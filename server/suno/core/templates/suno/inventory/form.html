@@ -5,7 +5,6 @@
 <section class="eq-form-shell">
   <header><p class="editorial-label">Inventario</p><h1>{{ title }}</h1><p>Define la identificación y las reglas de control del artículo.</p></header>
   <form method="post" class="eq-form inv-item-form">
-    {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}
       {% if field.field.widget.input_type == 'checkbox' %}
@@ -24,6 +23,7 @@
       {% endif %}
     {% endfor %}
     <div class="eq-form-actions"><button class="eq-button eq-button-primary" type="submit">Guardar</button><a data-peek-close href="{% url 'inventory:dashboard' %}">Cancelar</a></div>
+    {% csrf_token %}{# junto al cierre: así lo ve Semgrep, ver test_templates_csrf.py #}
   </form>
 </section>
 {% endblock %}

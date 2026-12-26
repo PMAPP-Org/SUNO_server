@@ -52,6 +52,10 @@ CAPABILITY_LABELS = {
     Capability.PUBLISH: "publicar",
     Capability.EXPORT: "exportar",
     Capability.SCHEDULE: "programar",
+    Capability.REQUEST: "solicitar",
+    Capability.RECEIVE: "recibir",
+    Capability.DISPATCH: "despachar",
+    Capability.COUNT: "contar existencias",
     Capability.MANAGE_ACCESS: "administrar accesos",
 }
 

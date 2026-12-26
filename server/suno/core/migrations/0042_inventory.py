@@ -12,7 +12,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0036_mail_ingest'),
+        ('core', '0041_correspondence_followup'),
     ]
 
     operations = [
@@ -228,6 +228,11 @@ class Migration(migrations.Migration):
         migrations.RemoveConstraint(
             model_name='sectiongrant',
             name='section_grant_role_allowed',
+        ),
+        migrations.AlterField(
+            model_name='sectionprojectscope',
+            name='role',
+            field=models.CharField(blank=True, choices=[('MANAGER', 'Gestor'), ('REVIEWER', 'Revisor'), ('CONTRIBUTOR', 'Colaborador'), ('VIEWER', 'Consulta'), ('EQUIPMENT_OPERATOR', 'Operador de equipo'), ('SST_AUDITOR', 'Auditor SST'), ('INVENTORY_MANAGER', 'Gestor de inventario'), ('STOCK_KEEPER', 'Almacenista'), ('INVENTORY_REQUESTER', 'Solicitante de inventario'), ('INVENTORY_APPROVER', 'Aprobador de inventario'), ('INVENTORY_AUDITOR', 'Auditor de inventario'), ('ACCESS_ADMIN', 'Administrador de accesos')], db_default='', default='', max_length=32, verbose_name='rol en el proyecto'),
         ),
         migrations.AlterField(
             model_name='sectiongrant',

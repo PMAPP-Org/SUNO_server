@@ -14,10 +14,11 @@ from uuid import UUID, uuid4
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from suno.core import audit
-from suno.core.access import Capability, Section
+from suno.core.access import AccessScope, Capability, Section
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
 from suno.core.models import (
@@ -52,6 +53,7 @@ __all__ = [
     "receive_material_request",
     "reject_material_request",
     "submit_material_request",
+    "visible_sites",
 ]
 
 
@@ -263,6 +265,17 @@ def create_asset(
     asset.save()
     _catalog_audit(ctx, asset, kind="asset")
     return asset
+
+
+def visible_sites(ctx: RequestContext) -> QuerySet[InventorySite]:
+    """Lugares que puede ver: los comunes de la organización y los de sus proyectos."""
+    sites = scoped_qs(ctx, InventorySite)
+    access = ctx.access_for(Section.INVENTORY)
+    if access is None:
+        return sites.none()
+    if access.scope == AccessScope.ORGANIZATION:
+        return sites
+    return sites.filter(Q(project__isnull=True) | Q(project_id__in=access.project_ids))
 
 
 def _require_request_capability(

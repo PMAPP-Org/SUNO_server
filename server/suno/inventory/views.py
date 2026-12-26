@@ -20,7 +20,6 @@ from suno.core.models import (
     InventoryItem,
     InventoryMaterialRequest,
     InventoryRequestStatus,
-    InventorySite,
     InventorySupplier,
 )
 from suno.core.navigation import platform_navigation
@@ -34,6 +33,7 @@ from suno.inventory.services import (
     receive_material_request,
     reject_material_request,
     submit_material_request,
+    visible_sites,
 )
 
 
@@ -84,7 +84,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
         items = items.filter(category_id=selected_category)
 
     sites = list(
-        scoped_qs(ctx, InventorySite)
+        visible_sites(ctx)
         .select_related("project", "responsible")
         .order_by("code")
     )
@@ -139,7 +139,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
         "items": list(items.order_by("sku")[:100]),
         "item_count": scoped_qs(ctx, InventoryItem).filter(active=True).count(),
         "supplier_count": scoped_qs(ctx, InventorySupplier).filter(active=True).count(),
-        "site_count": scoped_qs(ctx, InventorySite).filter(active=True).count(),
+        "site_count": visible_sites(ctx).filter(active=True).count(),
         "asset_count": scoped_qs(ctx, InventoryAsset).count(),
         "sites": sites[:8],
         "suppliers": suppliers,

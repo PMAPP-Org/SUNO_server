@@ -374,13 +374,20 @@ PROJECT_SCOPED_SECTIONS: tuple[Any, ...] = (
     Section.LABOR,
     Section.CORRESPONDENCE,
     Section.EQUIPMENT,
+    Section.INVENTORY,
     Section.USERS_ACCESS,
 )
 
 #: Secciones que admiten un rol distinto en cada proyecto. Equipos queda fuera: "el operador
 #: solo ve lo suyo" se decide con un único rol, y mezclarlos mostraría registros ajenos.
 PROJECT_ROLE_SECTIONS: frozenset[Any] = frozenset(
-    {Section.PROJECTS, Section.COSTS, Section.LABOR, Section.CORRESPONDENCE}
+    {
+        Section.PROJECTS,
+        Section.COSTS,
+        Section.LABOR,
+        Section.CORRESPONDENCE,
+        Section.INVENTORY,
+    }
 )
 
 

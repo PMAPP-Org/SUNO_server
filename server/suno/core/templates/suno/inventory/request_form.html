@@ -9,7 +9,6 @@
     <p>Relaciona el insumo con el proyecto, la actividad y el frente que lo necesita.</p>
   </header>
   <form method="post" class="eq-form inv-request-form">
-    {% csrf_token %}
     {{ form.non_field_errors }}
     {% for field in form %}
       <label{% if field.name == 'purpose' or field.name == 'notes' %} class="eq-field-wide"{% endif %}>
@@ -23,6 +22,7 @@
       <button class="eq-button eq-button-primary" type="submit">Enviar solicitud</button>
       <a data-peek-close href="{% url 'inventory:dashboard' %}">Cancelar</a>
     </div>
+    {% csrf_token %}{# junto al cierre: así lo ve Semgrep, ver test_templates_csrf.py #}
   </form>
 </section>
 {% endblock %}

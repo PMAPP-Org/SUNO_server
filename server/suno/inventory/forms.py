@@ -4,18 +4,18 @@ from typing import Any
 
 from django import forms
 
-from suno.core.access import AccessScope, Section
+from suno.core.access import AccessScope, Capability, Section
 from suno.core.context import RequestContext
 from suno.core.models import (
     InventoryCategory,
     InventoryItem,
-    InventorySite,
     InventoryTrackingMode,
     InventoryUnit,
     Project,
     Task,
 )
 from suno.core.scoping import scoped_qs
+from suno.inventory.services import visible_sites
 
 
 class InventoryItemForm(forms.Form):
@@ -109,9 +109,16 @@ class InventoryMaterialRequestForm(forms.Form):
         projects = scoped_qs(ctx, Project).order_by("name")
         access = ctx.access_for(Section.INVENTORY)
         if access is not None and access.scope == AccessScope.PROJECTS:
-            projects = projects.filter(pk__in=access.project_ids)
+            # El rol puede cambiar de un proyecto a otro (ADR-0047): solo donde puede solicitar.
+            projects = projects.filter(
+                pk__in=[
+                    project_id
+                    for project_id in access.project_ids
+                    if ctx.has_capability(Section.INVENTORY, Capability.REQUEST, project_id)
+                ]
+            )
         project_ids = projects.values_list("pk", flat=True)
-        sites = scoped_qs(ctx, InventorySite).filter(active=True).order_by("name")
+        sites = visible_sites(ctx).filter(active=True).order_by("name")
         self.fields["project"] = forms.ModelChoiceField(
             queryset=projects,
             label="Proyecto",
