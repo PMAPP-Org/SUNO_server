@@ -17,6 +17,7 @@ El agente necesita sus tareas del cronograma (y desde 4a, ítems planeados, ubic
 
 - Sin tombstones ni cursor para tareas; una reasignación se refleja en el siguiente ciclo.
 - La respuesta crece con las tareas del agente, no con el proyecto.
+- Desde 2026-12-26 trae también `projects`, los proyectos que ve en el panel (`visible_projects`), para el inicio de la app: quien no tiene tareas también los ve.
 
 ## Referencias
 
