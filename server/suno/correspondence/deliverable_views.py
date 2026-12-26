@@ -68,6 +68,7 @@ from .deliverable_forms import (
     SHOWN,
     DeliverableEditForm,
     DeliverableForm,
+    FulfilForm,
     RescheduleForm,
     SeriesForm,
     SubmitForm,
@@ -78,6 +79,7 @@ from .deliverable_queries import (
     deliverable_history,
     deliverable_rows,
     filing_suggestions,
+    fulfilment_options,
     get_deliverable,
     get_series,
     last_counterpart_id,
@@ -879,3 +881,26 @@ def series_cancel(request: HttpRequest, project_id: UUID, series_id: UUID) -> Ht
     else:
         messages.success(request, f"Serie cancelada: {voided} entrega(s) futura(s) anulada(s).")
     return redirect("correspondence:series", project.pk, series.pk)
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def fulfil(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    """ "Es la entrega de" (recorrido R3, camino A, ⚑D7): la comunicación cumple el entregable
+    elegido. Solo se aceptan los que la página ofrecía."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    form = FulfilForm(request.POST, options=fulfilment_options(ctx, project, communication))
+    if not form.is_valid():
+        messages.error(request, "Elige el entregable que cumple esta comunicación.")
+        return redirect("correspondence:detail", project.pk, communication.pk)
+    deliverable_id = UUID(form.cleaned_data["entregable"])
+    try:
+        link_submission(ctx, project, deliverable_id, communication.filing_number)
+    except CorrespondenceRejected as exc:
+        for error in exc.errors[:5]:
+            messages.error(request, error)
+    else:
+        messages.success(request, "Marcado como entregado.")
+    return redirect("correspondence:detail", project.pk, communication.pk)

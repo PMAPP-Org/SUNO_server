@@ -24,6 +24,7 @@ urlpatterns = [
     path(C + "prorrogar/", views.extend_view, name="extend"),
     path(C + "original/", views.original, name="original"),
     path(C + "soportes/<uuid:file_id>/", views.file, name="file"),
+    path(C + "cumple/", deliverable_views.fulfil, name="fulfil"),
     path("nueva/", views.new, name="new"),
     path("configuracion/", views.settings_page, name="settings"),
     path("por-clasificar/", mail_views.project_inbox, name="inbox"),
