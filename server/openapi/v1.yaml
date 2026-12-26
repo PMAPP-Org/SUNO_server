@@ -636,6 +636,7 @@ paths:
         envía la `version` de la última lista; si nada cambió, la respuesta trae `changed: false`
         e `items` y `project_items` vacíos. Desde la pieza 4b de costos la respuesta trae también
         `project_items`, el catálogo de ítems de los proyectos de la lista, que entra en `version`.
+        `projects` trae los proyectos que quien llama puede ver, aunque no tenga tareas en ellos.
       parameters:
         - name: version
           in: query
@@ -3493,7 +3494,7 @@ components:
 
     FieldTaskList:
       type: object
-      required: [version, changed, items, project_items]
+      required: [version, changed, items, project_items, projects]
       properties:
         version:
           type: string
@@ -3501,7 +3502,7 @@ components:
           description: Huella de la lista. Se reenvía en `?version=` la próxima vez.
         changed:
           type: boolean
-          description: '`false` si la lista no cambió desde `?version=`; entonces `items` y `project_items` van vacíos.'
+          description: '`false` si la lista no cambió desde `?version=`; entonces `items`, `project_items` y `projects` van vacíos.'
         items:
           type: array
           items:
@@ -3514,6 +3515,30 @@ components:
             busca aquí al agregar un ítem no planeado. Entra en `version`.
           items:
             $ref: '#/components/schemas/FieldProjectItems'
+        projects:
+          type: array
+          description: |
+            Proyectos visibles para quien llama según su acceso a la sección Proyectos, por
+            nombre, tenga o no tareas en `items`. La app los lista en su inicio. Entra en `version`.
+          items:
+            $ref: '#/components/schemas/FieldProject'
+
+    FieldProject:
+      type: object
+      required: [id, name, code, description]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          maxLength: 200
+        code:
+          type: string
+          maxLength: 50
+          description: Puede venir vacío.
+        description:
+          type: string
+          description: Puede venir vacía.
 
     FieldLocation:
       type: object

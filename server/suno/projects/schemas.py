@@ -10,6 +10,7 @@ from ninja import Schema
 __all__ = [
     "FieldLocation",
     "FieldPlannedItem",
+    "FieldProject",
     "FieldProjectItem",
     "FieldProjectItems",
     "FieldTask",
@@ -57,8 +58,16 @@ class FieldTask(Schema):
     planned_items: list[FieldPlannedItem]
 
 
+class FieldProject(Schema):
+    id: uuid.UUID
+    name: str
+    code: str
+    description: str
+
+
 class FieldTaskList(Schema):
     version: str
     changed: bool
     items: list[FieldTask]
     project_items: list[FieldProjectItems]
+    projects: list[FieldProject]

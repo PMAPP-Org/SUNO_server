@@ -10,7 +10,7 @@ from django.test import TestCase
 from suno.authn.tests.factories import login
 from suno.budgets.tests.factories import apply_rows, make_budget
 from suno.budgets.tests.samples import V1_ROWS, V2_ROWS
-from suno.core.models import TaskResponsible
+from suno.core.models import AppUser, TaskResponsible
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -119,6 +119,41 @@ class FieldTasksApiTests(TestCase):
         self.assertEqual((unchanged["changed"], unchanged["project_items"]), (False, []))
         apply_rows(w.ctx(), budget, V2_ROWS)
         self.assertTrue(self.get(version=body["version"])["changed"])
+
+    def as_user(self, user: AppUser) -> None:
+        token = login(self.client, username=user.username).json()["tokens"]
+        self.auth = {"HTTP_AUTHORIZATION": f"Bearer {token['access_token']}"}
+
+    def test_visible_projects_travel_without_responsibilities(self) -> None:
+        w = self.world
+        make_field_world("Otra")
+        w.project.description = "Vía de acceso"
+        w.project.code = "ON-1"
+        w.project.save()
+        self.as_user(w.supervisor)
+        body = self.get()
+        self.assertEqual(body["items"], [])
+        self.assertEqual(
+            body["projects"],
+            [
+                {
+                    "id": str(w.project.pk),
+                    "name": w.project.name,
+                    "code": "ON-1",
+                    "description": "Vía de acceso",
+                }
+            ],
+        )
+        unchanged = self.get(version=body["version"])
+        self.assertEqual((unchanged["changed"], unchanged["projects"]), (False, []))
+        w.project.description = "Otra descripción"
+        w.project.save()
+        self.assertTrue(self.get(version=body["version"])["changed"])
+
+    def test_an_agent_only_sees_the_projects_of_their_scope(self) -> None:
+        self.assertEqual(self.get()["projects"], [])
+        self.world.responsible(1)
+        self.assertEqual([p["id"] for p in self.get()["projects"]], [str(self.world.project.pk)])
 
     def test_without_tasks_there_is_no_catalog(self) -> None:
         self.assertEqual(self.get()["project_items"], [])
