@@ -15,6 +15,8 @@
 
 **Ronda de correcciones de la revisión de código** (fila 64 de `docs/bugs/historial.md`, con pruebas en `test_followup_review.py`): un formulario de edición viejo ya no deshace la prórroga ni cambia el responsable (`aae7330`); máximo de 10 años para la fecha límite y sin 500 por desborde (`cfe0e2f`); tomar no es reasignar (`5d4d756`); el filtro «Responsable» no nombra a personas de otras obras (`62f786a`); qué pasa con la marca de la Ley 1755 al revertir la `0041` (`b9efb84`); la ingesta radica sin responsable si el de la obra ya no es válido (`9e8f41a`); pestaña actual de la lista (`fafb52e`). Además: aviso si al editar se pasa del tope de la ley (`738675d`), «Pendiente» en el registro de la obra (`5d4a15f`) y secciones probadas en sábado, domingo y festivo (`80f61ec`). **Verificación final, sobre v0.26.2**: suite completa 3414 passed (+7588 subtests), sin fallas, 24:52 min; ruff, mypy, bandit, `makemigrations --check`, semgrep y gitleaks limpios.
 
+**Encima de #222** (roles por proyecto): migración `0041`, ADR-0048 y ⚑D29 (las secciones «Sin responsable» y «Escaladas» y el contador siguen al rol de cada obra), con pruebas en `test_followup_project_roles.py`.
+
 **Limitaciones** (borradores en [2026-12-18-correspondencia-c4a-issues.md](2026-12-18-correspondencia-c4a-issues.md), sin crear en GitHub): quien no entra a SUNO no se entera; un solo responsable; no se reasigna al perder el acceso; umbrales iguales para todas las obras; revertir la `0041` pierde responsables y prórrogas; el registro de la obra en el teléfono sigue siendo una tabla que se desplaza; en el teléfono el foco del teclado pasa por el menú cerrado.
 
 **Lo que sigue**: abrir la PR; aplicar los cambios a #160 y #163 y crear los issues. Después, C4b (entregables).

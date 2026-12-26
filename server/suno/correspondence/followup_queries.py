@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache, reduce
@@ -35,6 +35,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce
 
+from suno.core.access import AccessScope, Section
 from suno.core.context import RequestContext
 from suno.core.models import (
     Communication,
@@ -43,17 +44,21 @@ from suno.core.models import (
     Project,
 )
 from suno.core.policies import (
+    can_reassign_correspondence,
     can_see_escalated_correspondence,
     can_see_unassigned_correspondence,
+    can_take_correspondence,
 )
 from suno.core.scoping import scoped_qs
 
 from .access import readable_projects
-from .assignees import MINE, NOBODY, assignable_q, filter_by_assignee, with_assignee
+from .assignees import MINE, NOBODY, Assignable, assignable_q, filter_by_assignee, with_assignee
 from .deadlines import business_days_back
 from .followup_rules import (
     ESCALATE_RANGE,
     ESCALATED,
+    EVERYWHERE,
+    NOWHERE,
     OVERDUE_MINE,
     OWED,
     SECTION_LABELS,
@@ -67,6 +72,7 @@ from .followup_rules import (
     Audience,
     Cutoffs,
     FollowupSettings,
+    Reach,
     cutoffs,
 )
 from .queries import involves, with_state
@@ -84,6 +90,8 @@ __all__ = [
     "followup_summary",
     "load_settings",
     "open_rows",
+    "escalated_reach",
+    "unassigned_reach",
     "section_filters",
     "urgent_count",
 ]
@@ -112,12 +120,53 @@ def load_settings(ctx: RequestContext) -> FollowupSettings:
     return FollowupSettings(*row) if row is not None else FollowupSettings()
 
 
+@dataclass
+class _Site:
+    """Una obra para las políticas (`ProjectResource`), sin cargarla."""
+
+    org_id: UUID
+    id: UUID
+
+
+def _reach(ctx: RequestContext, anywhere: bool, allowed: Callable[[UUID], bool]) -> Reach:
+    """Las obras donde `allowed`. Con un acceso de toda la organización el rol es el mismo en
+    todas; si no, se pregunta por cada obra del alcance con su rol (#222). Sin consultas."""
+    access = ctx.access_for(Section.CORRESPONDENCE)
+    if access is None or not anywhere:
+        return NOWHERE
+    if access.scope == AccessScope.ORGANIZATION:
+        return EVERYWHERE
+    return Reach(projects=frozenset(p for p in access.project_ids if allowed(p)))
+
+
+def unassigned_reach(ctx: RequestContext) -> Reach:
+    """Obras de "Sin responsable": donde puede tomarlas (⚑D29)."""
+    return _reach(
+        ctx,
+        can_see_unassigned_correspondence(ctx, ctx.org_id),
+        lambda p: can_take_correspondence(ctx, Assignable(ctx.org_id, p, None)),
+    )
+
+
+def escalated_reach(ctx: RequestContext) -> Reach:
+    """Obras de "Escaladas" y de lo que nos deben sin responsable: donde es Gestor (⚑D29)."""
+    return _reach(
+        ctx,
+        can_see_escalated_correspondence(ctx, ctx.org_id),
+        lambda p: can_reassign_correspondence(ctx, _Site(ctx.org_id, p)),
+    )
+
+
 def audience_for(ctx: RequestContext) -> Audience:
     return Audience(
         user_id=ctx.user_id,
-        sees_unassigned=can_see_unassigned_correspondence(ctx, ctx.org_id),
-        sees_escalated=can_see_escalated_correspondence(ctx, ctx.org_id),
+        unassigned=unassigned_reach(ctx),
+        escalated=escalated_reach(ctx),
     )
+
+
+def _within(found: Reach) -> Q:
+    return Q() if found.everywhere else Q(project_id__in=sorted(found.projects))
 
 
 def open_rows(ctx: RequestContext, projects: QuerySet[Project]) -> QuerySet[Communication]:
@@ -162,11 +211,13 @@ def section_filters(ctx: RequestContext, audience: Audience, cut: Cutoffs) -> di
         & Q(response_due_on__gt=cut.today, response_due_on__lte=cut.soon_until),
     }
     owed = mine
-    if audience.sees_unassigned:
-        found[UNASSIGNED] = inbound & Q(response_due_on__lte=cut.soon_until) & nobody
-    if audience.sees_escalated:
-        found[ESCALATED] = _escalated(ctx, cut.escalate_until)
-        owed = mine | nobody
+    if audience.unassigned.anywhere:
+        found[UNASSIGNED] = (
+            inbound & Q(response_due_on__lte=cut.soon_until) & nobody & _within(audience.unassigned)
+        )
+    if audience.escalated.anywhere:
+        found[ESCALATED] = _escalated(ctx, cut.escalate_until) & _within(audience.escalated)
+        owed = mine | (nobody & _within(audience.escalated))
     found[OWED] = Q(direction=OUTBOUND, response_due_on__lt=cut.today) & owed
     return found
 
@@ -257,8 +308,9 @@ def urgent_count(ctx: RequestContext, today: date) -> int:
     defaults = FollowupSettings()
     stale = _cut(ctx, "stale_after_business_days", defaults.stale_after_business_days, today)
     urgent = Q(assignee_id=ctx.user_id)
-    if can_see_escalated_correspondence(ctx, ctx.org_id):
-        urgent |= _escalated(
+    escalated = escalated_reach(ctx)
+    if escalated.anywhere:
+        urgent |= _within(escalated) & _escalated(
             ctx,
             _cut(
                 ctx,

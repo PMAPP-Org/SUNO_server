@@ -10,6 +10,8 @@ from django.test import SimpleTestCase
 
 from suno.correspondence.followup_rules import (
     ESCALATED,
+    EVERYWHERE,
+    NOWHERE,
     OVERDUE_MINE,
     OWED,
     SOON_MINE,
@@ -17,6 +19,7 @@ from suno.correspondence.followup_rules import (
     UNASSIGNED,
     Audience,
     FollowupSettings,
+    Reach,
     cutoffs,
     followup_signal,
     is_stale,
@@ -29,9 +32,9 @@ TODAY = date(2026, 3, 20)
 ME = uuid.uuid4()
 OTHER = uuid.uuid4()
 CUT = cutoffs(TODAY, FollowupSettings())
-MANAGER = Audience(user_id=ME, sees_unassigned=True, sees_escalated=True)
-CONTRIBUTOR = Audience(user_id=ME, sees_unassigned=True, sees_escalated=False)
-VIEWER = Audience(user_id=ME, sees_unassigned=False, sees_escalated=False)
+MANAGER = Audience(user_id=ME, unassigned=EVERYWHERE, escalated=EVERYWHERE)
+CONTRIBUTOR = Audience(user_id=ME, unassigned=EVERYWHERE, escalated=NOWHERE)
+VIEWER = Audience(user_id=ME, unassigned=NOWHERE, escalated=NOWHERE)
 
 
 def state_for(due: date) -> str:
@@ -113,6 +116,33 @@ class SectionTests(SimpleTestCase):
         self.assertTrue(is_stale(OVERDUE, date(2026, 2, 8), CUT))
         self.assertFalse(is_stale(OVERDUE, date(2026, 2, 9), CUT))
         self.assertFalse(is_stale(PENDING, date(2026, 2, 8), CUT))
+
+
+class ProjectRoleTests(SimpleTestCase):
+    """⚑D29 (#222): Gestor en la obra A y Colaborador en la B."""
+
+    A, B = uuid.uuid4(), uuid.uuid4()
+    MIXED = Audience(user_id=ME, unassigned=Reach(projects=frozenset({A, B})),
+                     escalated=Reach(projects=frozenset({A})))  # fmt: skip
+
+    def place(self, project: uuid.UUID, due: date, assignee: uuid.UUID | None,
+              direction: str = "IN") -> str | None:  # fmt: skip
+        return section_of(
+            direction=direction, state=state_for(due), due=due, assignee_id=assignee,
+            audience=self.MIXED, cut=CUT, project_id=project,
+        )  # fmt: skip
+
+    def test_escalated_and_owed_only_where_manager(self) -> None:
+        late = date(2026, 3, 16)
+        self.assertEqual(self.place(self.A, late, OTHER), ESCALATED)
+        self.assertIsNone(self.place(self.B, late, OTHER))
+        self.assertEqual(self.place(self.A, late, None, "OUT"), OWED)
+        self.assertIsNone(self.place(self.B, late, None, "OUT"))
+        self.assertEqual(self.place(self.B, late, ME, "OUT"), OWED)
+
+    def test_unassigned_where_it_can_take(self) -> None:
+        self.assertEqual(self.place(self.B, TODAY, None), UNASSIGNED)
+        self.assertIsNone(self.place(uuid.uuid4(), TODAY, None))
 
 
 class SignalTests(SimpleTestCase):

@@ -89,6 +89,7 @@ class SameRuleTests(FollowupQueryCase):
                 section = section_of(
                     direction=row.direction, state=state, due=row.response_due_on,
                     assignee_id=effective_assignee_id(ctx, row), audience=audience, cut=cut,
+                    project_id=row.project_id,
                 )  # fmt: skip
                 expected[row.pk] = section
                 stale = is_stale(state, row.response_due_on, cut)

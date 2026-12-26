@@ -944,15 +944,25 @@ def can_manage_correspondence_followup(ctx: RequestContext, org_id: UUID) -> boo
 
 
 def can_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
-    """Sección "Sin responsable" de "Mis pendientes" (en las obras que lee): quien puede
-    tomarlas."""
+    """Sección "Sin responsable" de "Mis pendientes": quien puede tomarlas **en alguna obra**.
+    Las filas son solo las de las obras donde puede (`can_take_correspondence`, ⚑D29)."""
     return _correspondence_any_scope(ctx, org_id, Capability.ASSIGN)
 
 
 def can_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
-    """Sección "Escaladas" (en las obras que lee): el Gestor."""
-    return _correspondence_any_scope(ctx, org_id, Capability.ASSIGN) and _correspondence_any_scope(
-        ctx, org_id, Capability.REVIEW
+    """Sección "Escaladas": quien es Gestor **en alguna obra**, con las dos capacidades en el mismo
+    rol (desde #222 un rol puede tener `assign` en una obra y `review` en ninguna). Las filas
+    son solo las de las obras donde reasigna (`can_reassign_correspondence`, ⚑D29)."""
+    access = ctx.access_for(Section.CORRESPONDENCE)
+    return (
+        ctx.org_id == org_id
+        and ctx.is_member
+        and access is not None
+        and any(
+            role_has_capability(access.section, role, Capability.ASSIGN)
+            and role_has_capability(access.section, role, Capability.REVIEW)
+            for role in access.effective_roles
+        )
     )
 
 

@@ -364,3 +364,8 @@ Cambios tras la revisión de código:
 - **Ingesta (§5.7):** si el responsable por defecto deja de ser válido justo al radicar, se radica sin responsable.
 - **Tope de la Ley 1755 al editar (§1.4):** pasar del tope con una edición manual no se bloquea; al guardar sale una advertencia.
 - **Semáforo en el registro de la obra (§3.4 y §5.3):** lo que no está por vencer dice «Pendiente», porque la fecha límite está en la columna de al lado. En el detalle, en «Mis pendientes» y en la lista sigue «Vence el dd/mm/aaaa».
+
+Cambios al pasar encima de la PR #222 (roles por proyecto, ADR-0047), el 2026-12-26:
+
+- **⚑D29 (interpreta §2 y §3.2):** el rol puede ser distinto en cada obra. Se elige la lectura más restrictiva. «Sin responsable» muestra solo las obras donde la persona puede tomarlas. «Escaladas», y para el Gestor lo que nos deben sin responsable, solo las obras donde es Gestora. El contador suma las escaladas igual. Reasignar, prorrogar y exportar ya preguntaban por la obra. La configuración de la organización sigue pidiendo el rol de Gestor en toda la organización.
+- La migración pasa a ser la `0041_correspondence_followup` y el ADR el 0048: la 0040 y el ADR-0047 son de #222.

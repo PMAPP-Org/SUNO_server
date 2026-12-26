@@ -45,7 +45,8 @@ class CounterTests(TestCase):
         with CaptureQueriesContext(connection) as captured:
             found = platform_navigation(ctx)["CORRESPONDENCE_URGENT"]
         sql = [q["sql"] for q in captured.captured_queries]
-        return found, [s for s in sql if "SAVEPOINT" not in s]
+        # Solo las del contador: el menú hace otras (p. ej. la de superusuario de #222).
+        return found, [s for s in sql if "SAVEPOINT" not in s and '"communication"' in s]
 
     def test_counts_what_is_urgent_in_one_query(self) -> None:
         w = self.w

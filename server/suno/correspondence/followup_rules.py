@@ -35,7 +35,10 @@ __all__ = [
     "TODAY_MINE",
     "UNASSIGNED",
     "URGENT",
+    "EVERYWHERE",
+    "NOWHERE",
     "Audience",
+    "Reach",
     "Cutoffs",
     "FollowupSettings",
     "Signal",
@@ -123,14 +126,34 @@ def cutoffs(today: date, settings: FollowupSettings) -> Cutoffs:
 
 
 @dataclass(frozen=True)
+class Reach:
+    """En qué obras aplica algo que depende del rol. Con #222 el rol puede ser distinto en cada
+    obra (ADR-0047); `everywhere` es un acceso de toda la organización (⚑D29)."""
+
+    everywhere: bool = False
+    projects: frozenset[UUID] = frozenset()
+
+    def covers(self, project_id: UUID | None) -> bool:
+        return self.everywhere or (project_id is not None and project_id in self.projects)
+
+    @property
+    def anywhere(self) -> bool:
+        return self.everywhere or bool(self.projects)
+
+
+EVERYWHERE = Reach(everywhere=True)
+NOWHERE = Reach()
+
+
+@dataclass(frozen=True)
 class Audience:
-    """Quién mira "Mis pendientes" y qué le deja ver su rol (⚑D5)."""
+    """Quién mira "Mis pendientes" y en qué obras su rol le deja ver qué (⚑D5, ⚑D29)."""
 
     user_id: UUID
-    #: Gestor y Colaborador (`ASSIGN`).
-    sees_unassigned: bool
-    #: Gestor (`ASSIGN` y `REVIEW`).
-    sees_escalated: bool
+    #: Obras donde es Gestor o Colaborador (`ASSIGN`).
+    unassigned: Reach
+    #: Obras donde es Gestor (`ASSIGN` y `REVIEW`).
+    escalated: Reach
 
 
 def section_of(
@@ -141,9 +164,10 @@ def section_of(
     assignee_id: UUID | None,
     audience: Audience,
     cut: Cutoffs,
+    project_id: UUID | None = None,
 ) -> str | None:
     """`assignee_id` es el responsable **efectivo**: `None` si no tiene o si perdió el
-    acceso."""
+    acceso. `project_id`: la obra, para el rol que el usuario tiene en ella (⚑D29)."""
     if state not in (PENDING, OVERDUE) or due is None:
         return None
     mine = assignee_id is not None and assignee_id == audience.user_id
@@ -156,10 +180,14 @@ def section_of(
             return SOON_MINE if due <= cut.soon_until else None
         if assignee_id is None:
             urgent = state == OVERDUE or due <= cut.soon_until
-            return UNASSIGNED if audience.sees_unassigned and urgent else None
-        escalated = audience.sees_escalated and state == OVERDUE and due <= cut.escalate_until
+            return UNASSIGNED if audience.unassigned.covers(project_id) and urgent else None
+        escalated = (
+            audience.escalated.covers(project_id) and state == OVERDUE and due <= cut.escalate_until
+        )
         return ESCALATED if escalated else None
-    if state == OVERDUE and (mine or (assignee_id is None and audience.sees_escalated)):
+    if state == OVERDUE and (
+        mine or (assignee_id is None and audience.escalated.covers(project_id))
+    ):
         return OWED
     return None
 
