@@ -4,6 +4,28 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.27.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.26.2...v0.27.0) (2026-12-26)
+
+
+### Agregado
+
+* **accesos:** asignar usuarios y roles por proyecto ([#222](https://github.com/PMAPP-Org/SUNO_server/issues/222)) ([7ddba83](https://github.com/PMAPP-Org/SUNO_server/commit/7ddba830d8c4757e44e2f7913acf02242ddd717a))
+* **correspondencia:** pieza C4a — responsables y seguimiento dentro de SUNO ([#234](https://github.com/PMAPP-Org/SUNO_server/issues/234)) ([f6c7991](https://github.com/PMAPP-Org/SUNO_server/commit/f6c7991eee4fcc96e6dcda708222112f54d0da8f))
+* **proyectos:** enviar a la app los proyectos visibles ([#223](https://github.com/PMAPP-Org/SUNO_server/issues/223)) ([7505da7](https://github.com/PMAPP-Org/SUNO_server/commit/7505da7a7359a9b09249bff0b267edd44a07561d))
+
+
+### Corregido
+
+* **seguridad:** sqlparse 0.6.1 y excepciones de Pillow y wcmatch ([#226](https://github.com/PMAPP-Org/SUNO_server/issues/226)) ([4f42268](https://github.com/PMAPP-Org/SUNO_server/commit/4f42268f6595906c2dc3ed287743debcc2333dc5))
+
+
+### Dependencias y build
+
+* **deps:** bump grafana/grafana from 13.3.2 to 13.4.0 in /infra ([#219](https://github.com/PMAPP-Org/SUNO_server/issues/219)) ([6ae74ef](https://github.com/PMAPP-Org/SUNO_server/commit/6ae74ef9b99af4b78cdaa563aba9bea3400d98b7))
+* **deps:** bump prom/prometheus from v3.16.0 to v3.17.0 in /infra ([#218](https://github.com/PMAPP-Org/SUNO_server/issues/218)) ([78c5236](https://github.com/PMAPP-Org/SUNO_server/commit/78c5236f336d0fd62f2487cadc36320ffe806e84))
+* **deps:** bump the actions group with 4 updates ([#220](https://github.com/PMAPP-Org/SUNO_server/issues/220)) ([3c91378](https://github.com/PMAPP-Org/SUNO_server/commit/3c9137864c7ce07deff85232217c616306e8dcd8))
+* **deps:** bump the python group in /server with 8 updates ([#221](https://github.com/PMAPP-Org/SUNO_server/issues/221)) ([d5538cf](https://github.com/PMAPP-Org/SUNO_server/commit/d5538cffc6d810d49bd9f3711637319df962e62e))
+
 ## [0.26.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.26.1...v0.26.2) (2026-12-19)
 
 
