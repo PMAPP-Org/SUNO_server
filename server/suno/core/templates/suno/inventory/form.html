@@ -1,0 +1,29 @@
+{% extends "suno/inventory/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<a class="eq-back" href="{% url 'inventory:dashboard' %}">← Volver</a>
+<section class="eq-form-shell">
+  <header><p class="editorial-label">Inventario</p><h1>{{ title }}</h1><p>Define la identificación y las reglas de control del artículo.</p></header>
+  <form method="post" class="eq-form inv-item-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    {% for field in form %}
+      {% if field.field.widget.input_type == 'checkbox' %}
+        <label class="inv-check-field">
+          <span class="inv-check-control">{{ field }} <strong>{{ field.label }}</strong></span>
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {{ field.errors }}
+        </label>
+      {% else %}
+        <label{% if field.name == 'description' %} class="eq-field-wide"{% endif %}>
+          <span>{{ field.label }}{% if field.field.required %}<b aria-hidden="true">*</b>{% endif %}</span>
+          {{ field }}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {{ field.errors }}
+        </label>
+      {% endif %}
+    {% endfor %}
+    <div class="eq-form-actions"><button class="eq-button eq-button-primary" type="submit">Guardar</button><a data-peek-close href="{% url 'inventory:dashboard' %}">Cancelar</a></div>
+  </form>
+</section>
+{% endblock %}

@@ -1343,6 +1343,7 @@ components:
             - BUDGETS
             - FORMS
             - EQUIPMENT
+            - INVENTORY
             - GIS
             - REPORTS
             - USERS_ACCESS
@@ -1356,6 +1357,11 @@ components:
             - VIEWER
             - EQUIPMENT_OPERATOR
             - SST_AUDITOR
+            - INVENTORY_MANAGER
+            - STOCK_KEEPER
+            - INVENTORY_REQUESTER
+            - INVENTORY_APPROVER
+            - INVENTORY_AUDITOR
             - ACCESS_ADMIN
         scope:
           type: string
@@ -1383,6 +1389,11 @@ components:
               - publish
               - export
               - schedule
+              - request
+              - receive
+              - dispatch
+              - count
+              - reverse
               - manage_access
 
     RefreshToken:

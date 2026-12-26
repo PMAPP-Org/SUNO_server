@@ -141,6 +141,14 @@ class AuditAction:
     TRANSPORT_SETTLEMENT_CREATED = "transport.settlement_created"
     TRANSPORT_SETTLEMENT_CONFIRMED = "transport.settlement_confirmed"
 
+    # Inventario de obra.
+    INVENTORY_CATALOG_CHANGED = "inventory.catalog_changed"
+    INVENTORY_REQUEST_SUBMITTED = "inventory.request_submitted"
+    INVENTORY_REQUEST_APPROVED = "inventory.request_approved"
+    INVENTORY_REQUEST_REJECTED = "inventory.request_rejected"
+    INVENTORY_REQUEST_DISPATCHED = "inventory.request_dispatched"
+    INVENTORY_REQUEST_RECEIVED = "inventory.request_received"
+
     # Presupuestos (costos, pieza 3).
     BUDGET_CREATED = "budgets.created"
     BUDGET_VERSION_APPLIED = "budgets.version_applied"

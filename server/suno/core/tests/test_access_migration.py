@@ -7,6 +7,7 @@ from importlib import import_module
 from django.test import SimpleTestCase
 
 from suno.core.access import AccessScope, Section, SectionRole
+from suno.core.access_services import LEGACY_GRANTS
 from suno.core.models import Role
 
 MIGRATION = import_module("suno.core.migrations.0015_add_section_access")
@@ -34,3 +35,13 @@ class LegacyGrantMappingTests(SimpleTestCase):
     def test_field_agent_does_not_gain_budget_access(self) -> None:
         sections = {section for section, _role, _scope in MIGRATION.LEGACY_GRANTS[Role.FIELD_AGENT]}
         self.assertNotIn(Section.BUDGETS, sections)
+
+    def test_new_owners_and_admins_receive_inventory_management(self) -> None:
+        expected = (
+            Section.INVENTORY,
+            SectionRole.INVENTORY_MANAGER,
+            AccessScope.ORGANIZATION,
+        )
+        self.assertIn(expected, LEGACY_GRANTS[str(Role.OWNER)])
+        self.assertIn(expected, LEGACY_GRANTS[str(Role.ADMIN)])
+        self.assertNotIn(expected, LEGACY_GRANTS[str(Role.FIELD_AGENT)])

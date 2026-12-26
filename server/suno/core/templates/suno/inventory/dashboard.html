@@ -1,0 +1,116 @@
+{% load static %}
+{% static 'suno/brand/icons.svg' as suno_icons %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f2">
+  <title>Gestión de inventario de obra · SUNO</title>
+  <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
+  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261111-inventory-v1">
+  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261111-inventory-v1">
+  <link rel="stylesheet" href="{% static 'suno/css/inventory.css' %}?v=20261112-operations-v1">
+  <script src="{% static 'suno/js/web.js' %}" defer></script>
+  <script src="{% static 'suno/js/peek.js' %}" defer></script>
+</head>
+<body class="workspace-page">
+  <a class="skip-link" href="#workspace-content">Saltar al contenido</a>
+  <div class="app-shell">
+    {% include "suno/_sidebar.html" with active="inventory" %}
+
+    <div class="workspace-frame">
+      <header class="workspace-topbar">
+        <button class="sidebar-toggle" type="button" aria-controls="workspace-sidebar" aria-expanded="false" data-sidebar-toggle><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#menu"></use></svg><span class="sr-only">Abrir navegación</span></button>
+        <div class="project-selector"><span>Módulo</span><strong>Inventario de obra</strong></div>
+        <form class="global-search" method="get" action="{% url 'inventory:dashboard' %}"><label class="sr-only" for="inventory-global-search">Buscar artículo</label><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#search"></use></svg><input id="inventory-global-search" name="q" type="search" value="{{ query }}" placeholder="Buscar por código o nombre"></form>
+        <div class="topbar-actions"><span class="topbar-avatar">{{ request.user.display_name|default:request.user.username|first|upper }}</span></div>
+      </header>
+
+      <main id="workspace-content" class="workspace-content inventory-workspace">
+        <section class="workspace-heading">
+          <div><h1>Inventario de obra</h1><p>Materiales, señalización, herramientas, proveedores y lugares de acopio en una sola vista.</p></div>
+          <div class="inventory-heading-actions">
+            <p class="workspace-scope">{{ organization.name }}<br><span>{{ section_role }}</span></p>
+            {% if can_create %}<a data-peek class="button" href="{% url 'inventory:item_create' %}">Registrar artículo</a>{% endif %}
+          </div>
+        </section>
+
+        <section class="metrics-strip" aria-label="Indicadores de inventario">
+          <article><span>Artículos activos</span><strong>{{ item_count }}</strong><small>Materiales y herramientas</small></article>
+          <article><span>Proveedores</span><strong>{{ supplier_count }}</strong><small>Fuentes de suministro activas</small></article>
+          <article><span>Lugares de acopio</span><strong>{{ site_count }}</strong><small>Bodegas, frentes y acopios</small></article>
+          <article><span>Activos serializados</span><strong>{{ asset_count }}</strong><small>Herramientas con trazabilidad</small></article>
+        </section>
+
+        <section class="inv-operations" aria-labelledby="inventory-operations-title">
+          <div class="module-heading inv-operations-head">
+            <div><h2 id="inventory-operations-title">Operación de materiales</h2><p>Solicitudes, despachos y recepción en los frentes de obra.</p></div>
+            {% if can_request %}<a data-peek class="button" href="{% url 'inventory:request_create' %}">Solicitar insumos</a>{% endif %}
+          </div>
+          <div class="inv-pipeline" aria-label="Estado de solicitudes">
+            <div><span>Por aprobar</span><strong>{{ request_counts.submitted }}</strong></div>
+            <div><span>Por despachar</span><strong>{{ request_counts.approved }}</strong></div>
+            <div><span>En tránsito</span><strong>{{ request_counts.dispatched }}</strong></div>
+            <div><span>Recibidas</span><strong>{{ request_counts.received }}</strong></div>
+          </div>
+          <div class="inv-request-table" role="table" aria-label="Solicitudes recientes">
+            <div class="inv-request-table-head" role="row"><span>Solicitud</span><span>Proyecto</span><span>Insumo</span><span>Ruta</span><span>Requerido</span><span>Estado</span></div>
+            {% for material_request in material_requests %}
+              {% with line=material_request.lines.all|first %}
+              <a data-peek class="inv-request-row" href="{% url 'inventory:request_detail' material_request.pk %}" role="row">
+                <span><strong>{{ material_request.reference }}</strong><small>{{ material_request.requester.display_name|default:material_request.requester.username }}</small></span>
+                <span>{{ material_request.project.name }}</span>
+                <span><strong>{{ line.item.sku }}</strong><small>{{ line.requested_quantity|floatformat:"-3" }} {{ line.item.base_unit.symbol }}</small></span>
+                <span>{{ material_request.source_site.code }} → {{ material_request.destination_site.code }}</span>
+                <time datetime="{{ material_request.needed_by|date:'Y-m-d' }}">{{ material_request.needed_by|date:"d M" }}</time>
+                <span><em class="inv-status inv-status-{{ material_request.status }}"><i></i>{{ material_request.get_status_display }}</em></span>
+              </a>
+              {% endwith %}
+            {% empty %}
+              <div class="empty-row"><div><strong>Sin solicitudes</strong><p>Registra la primera necesidad de un frente de obra.</p></div></div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <div class="workspace-primary inventory-primary">
+          <section class="inventory-catalog" aria-labelledby="inventory-catalog-title">
+            <div class="module-heading"><div><h2 id="inventory-catalog-title">Catálogo</h2></div><span class="module-note">{{ items|length }} resultado{{ items|length|pluralize:"s" }}</span></div>
+            <form class="inventory-filters" method="get">
+              <label><span class="sr-only">Buscar</span><input name="q" type="search" value="{{ query }}" placeholder="Código, nombre o descripción"></label>
+              <label><span class="sr-only">Categoría</span><select name="category"><option value="">Todas las categorías</option>{% for category in categories %}<option value="{{ category.pk }}" {% if selected_category == category.pk|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></label>
+              <button class="button" type="submit">Filtrar</button>
+            </form>
+            <div class="inventory-table" role="table" aria-label="Catálogo de inventario">
+              <div class="inventory-table-head" role="row"><span>Código</span><span>Artículo</span><span>Categoría</span><span>Unidad</span><span>Control</span></div>
+              {% for item in items %}
+              <div class="inventory-row" role="row" data-searchable="{{ item.sku }} {{ item.name }} {{ item.category.name }}">
+                <span><strong>{{ item.sku }}</strong></span>
+                <span>{% if request.user.is_staff %}<a href="{% url 'admin:core_inventoryitem_change' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</span>
+                <span>{{ item.category.name }}</span><span>{{ item.base_unit.symbol }}</span><span>{{ item.get_tracking_mode_display }}</span>
+              </div>
+              {% empty %}<div class="empty-row"><div><strong>Sin resultados</strong><p>Ajusta la búsqueda o registra un nuevo artículo.</p></div></div>{% endfor %}
+            </div>
+          </section>
+
+          <section class="map-module" aria-labelledby="inventory-map-title">
+            <div class="map-module-head"><div><h2 id="inventory-map-title">Acopios en el mapa</h2></div><span>{{ map_points|length }} localizado{{ map_points|length|pluralize:"s" }}</span></div>
+            <div class="map-viewer" data-map-viewer>
+              <div class="map-stage" data-map-stage><img src="{% static 'suno/brand/topography.png' %}" alt="" width="1224" height="1285"><div class="map-marker-layer" data-map-markers></div></div>
+              <div class="map-tools" aria-label="Herramientas del mapa"><button type="button" data-map-zoom="in" aria-label="Acercar"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#plus"></use></svg></button><button type="button" data-map-zoom="out" aria-label="Alejar"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#minus"></use></svg></button><button type="button" data-map-layer aria-pressed="true" aria-label="Mostrar u ocultar topografía"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#layers"></use></svg></button></div>
+              {% if not map_points %}<div class="map-empty"><strong>Sin lugares georreferenciados</strong><span>Agrega coordenadas a las bodegas y acopios.</span></div>{% endif %}
+              <aside class="record-panel" data-record-panel hidden><button type="button" data-record-close aria-label="Cerrar detalle">×</button><h3 data-record-title></h3><dl><div><dt>Responsable</dt><dd data-record-author></dd></div><div><dt>Registrado</dt><dd data-record-date></dd></div><div><dt>Coordenadas</dt><dd data-record-coordinates></dd></div></dl></aside>
+            </div>
+          </section>
+        </div>
+
+        <div class="inventory-secondary">
+          <section aria-labelledby="inventory-sites-title"><div class="module-heading"><h2 id="inventory-sites-title">Lugares de inventario</h2>{% if can_create and request.user.is_staff %}<a class="text-link" href="{% url 'admin:core_inventorysite_add' %}">Añadir</a>{% endif %}</div><div class="inventory-list">{% for site in sites %}<div><span><strong>{{ site.code }}</strong><small>{{ site.get_site_type_display }}{% if site.project %} · {{ site.project.name }}{% endif %}</small></span><span>{{ site.name }}</span></div>{% empty %}<p>Sin lugares registrados.</p>{% endfor %}</div></section>
+          <section aria-labelledby="inventory-suppliers-title"><div class="module-heading"><h2 id="inventory-suppliers-title">Proveedores</h2>{% if can_create and request.user.is_staff %}<a class="text-link" href="{% url 'admin:core_inventorysupplier_add' %}">Añadir</a>{% endif %}</div><div class="inventory-list">{% for supplier in suppliers %}<div><span><strong>{{ supplier.name }}</strong><small>{{ supplier.tax_id|default:"Sin identificación" }}</small></span><span>{{ supplier.get_status_display }}</span></div>{% empty %}<p>Sin proveedores registrados.</p>{% endfor %}</div></section>
+        </div>
+      </main>
+    </div>
+  </div>
+  {{ map_points|json_script:"platform-map-data" }}
+</body>
+</html>

@@ -227,3 +227,44 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
   .sidebar-nav a { position: relative; }
   .sidebar-nav a .nav-count { position: absolute; top: 2px; right: 8px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
 }
+
+/* Inventario de obra: catálogo operativo, mapa y directorios. */
+.inventory-heading-actions { display: flex; align-items: flex-end; gap: 22px; }
+.inventory-heading-actions .workspace-scope { align-self: center; }
+.inventory-primary { grid-template-columns: minmax(0, 58fr) minmax(390px, 42fr); }
+.inventory-catalog { min-width: 0; }
+.inventory-filters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(160px, .6fr) auto; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--suno-line); }
+.inventory-filters input, .inventory-filters select { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); background: var(--suno-white); color: var(--suno-ink); font-size: 12px; }
+.inventory-table { min-width: 0; }
+.inventory-table-head, .inventory-row { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(180px, 1.5fr) minmax(120px, 1fr) 70px minmax(90px, .8fr); gap: 14px; align-items: center; }
+.inventory-table-head { min-height: 40px; border-bottom: 1px solid var(--suno-line); color: var(--suno-muted); font-size: 9px; text-transform: uppercase; }
+.inventory-row { min-height: 58px; border-bottom: 1px solid var(--suno-line); font-size: 11px; }
+.inventory-row strong { font-family: var(--suno-mono); font-size: 10px; }
+.inventory-row a { font-weight: 600; text-decoration: none; }
+.inventory-row a:hover { color: var(--suno-red); }
+.inventory-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px; padding-top: 8px; }
+.inventory-secondary .module-heading { align-items: center; }
+.inventory-list > div { min-height: 60px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; border-bottom: 1px solid var(--suno-line); font-size: 11px; }
+.inventory-list > div > span:first-child { display: grid; min-width: 0; }
+.inventory-list strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.inventory-list small { color: var(--suno-muted); font-size: 9px; }
+.inventory-list > div > span:last-child { color: var(--suno-muted); text-align: right; }
+.inventory-list > p { padding: 24px 0; color: var(--suno-muted); font-size: 11px; }
+
+@media (max-width: 1100px) {
+  .inventory-primary { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 767px) {
+  .inventory-heading-actions { width: 100%; align-items: stretch; flex-direction: column; }
+  .inventory-heading-actions .workspace-scope { align-self: flex-start; }
+  .inventory-filters { grid-template-columns: 1fr; }
+  .inventory-table { width: 100%; max-width: 100%; }
+  .inventory-table-head { display: none; }
+  .inventory-row { min-width: 0; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 13px 0; }
+  .inventory-row > span:nth-child(2) { grid-column: 1; font-size: 12px; }
+  .inventory-row > span:nth-child(3) { grid-column: 2; grid-row: 1; color: var(--suno-muted); text-align: right; }
+  .inventory-row > span:nth-child(4) { grid-column: 2; grid-row: 2; color: var(--suno-muted); text-align: right; }
+  .inventory-row > span:nth-child(5) { grid-column: 1 / -1; padding-top: 5px; color: var(--suno-muted); }
+  .inventory-secondary { grid-template-columns: 1fr; }
+}

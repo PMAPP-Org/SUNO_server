@@ -1,0 +1,65 @@
+{% extends "suno/inventory/base.html" %}
+{% block title %}{{ material_request.reference }}{% endblock %}
+{% block content %}
+<a class="eq-back" href="{% url 'inventory:dashboard' %}">← Volver</a>
+<article class="eq-form-shell inv-request-detail">
+  <header class="inv-request-head">
+    <div>
+      <p class="editorial-label">Solicitud de insumos</p>
+      <h1>{{ material_request.reference }}</h1>
+      <p>{{ material_request.project.name }}{% if material_request.task %} · {{ material_request.task.wbs|default:material_request.task.outline_number }} {{ material_request.task.name }}{% endif %}</p>
+    </div>
+    <span class="inv-status inv-status-{{ material_request.status }}"><i></i>{{ material_request.get_status_display }}</span>
+  </header>
+
+  <ol class="inv-progress" aria-label="Progreso de la solicitud">
+    <li class="is-done"><span>1</span><strong>Solicitada</strong><small>{{ material_request.created_at|date:"d M, H:i" }}</small></li>
+    <li{% if material_request.approved_at or material_request.status == status_dispatched or material_request.received_at %} class="is-done"{% endif %}><span>2</span><strong>Aprobada</strong><small>{% if material_request.approved_at %}{{ material_request.approved_at|date:"d M, H:i" }}{% else %}Pendiente{% endif %}</small></li>
+    <li{% if material_request.dispatched_at %} class="is-done"{% endif %}><span>3</span><strong>Despachada</strong><small>{% if material_request.dispatched_at %}{{ material_request.dispatched_at|date:"d M, H:i" }}{% else %}Pendiente{% endif %}</small></li>
+    <li{% if material_request.received_at %} class="is-done"{% endif %}><span>4</span><strong>Recibida</strong><small>{% if material_request.received_at %}{{ material_request.received_at|date:"d M, H:i" }}{% else %}Pendiente{% endif %}</small></li>
+  </ol>
+
+  <section class="inv-route" aria-label="Ruta del material">
+    <div><small>Origen</small><strong>{{ material_request.source_site.name }}</strong><span>{{ material_request.source_site.code }}</span></div>
+    <div class="inv-route-arrow" aria-hidden="true">→</div>
+    <div><small>Destino</small><strong>{{ material_request.destination_site.name }}</strong><span>{{ material_request.destination_site.get_site_type_display }}</span></div>
+    <div><small>Fecha requerida</small><strong>{{ material_request.needed_by|date:"d/m/Y" }}</strong><span>{{ material_request.requester.display_name|default:material_request.requester.username }}</span></div>
+  </section>
+
+  <section class="inv-request-lines" aria-labelledby="request-lines-title">
+    <div class="inv-section-title"><h2 id="request-lines-title">Insumos solicitados</h2><span>{{ material_request.lines.count }} referencia{{ material_request.lines.count|pluralize:"s" }}</span></div>
+    <div class="inv-lines-head"><span>Código</span><span>Artículo</span><span>Solicitado</span><span>Aprobado</span></div>
+    {% for line in material_request.lines.all %}
+      <div class="inv-line"><strong>{{ line.item.sku }}</strong><span>{{ line.item.name }}</span><span>{{ line.requested_quantity|floatformat:"-3" }} {{ line.item.base_unit.symbol }}</span><span>{% if line.approved_quantity %}{{ line.approved_quantity|floatformat:"-3" }} {{ line.item.base_unit.symbol }}{% else %}—{% endif %}</span></div>
+    {% endfor %}
+  </section>
+
+  <dl class="inv-request-meta">
+    <div><dt>Uso previsto</dt><dd>{{ material_request.purpose }}</dd></div>
+    <div><dt>Actividad / EDT</dt><dd>{% if material_request.task %}{{ material_request.task.wbs|default:material_request.task.outline_number }} · {{ material_request.task.name }}{% else %}Sin actividad asociada{% endif %}</dd></div>
+    {% if material_request.notes %}<div><dt>Observaciones</dt><dd>{{ material_request.notes }}</dd></div>{% endif %}
+    {% if material_request.rejection_reason %}<div class="inv-rejection"><dt>Motivo del rechazo</dt><dd>{{ material_request.rejection_reason }}</dd></div>{% endif %}
+  </dl>
+
+  <footer class="inv-request-actions">
+    {% if material_request.status == status_submitted %}
+      {% if can_reject %}
+        <form method="post" action="{% url 'inventory:request_action' material_request.pk 'rechazar' %}" class="inv-reject-form">
+          {% csrf_token %}
+          <label><span>Motivo del rechazo</span><input name="reason" required maxlength="300" placeholder="Indica por qué no puede atenderse"></label>
+          <button class="eq-button" type="submit">Rechazar</button>
+        </form>
+      {% endif %}
+      {% if can_approve %}<form method="post" action="{% url 'inventory:request_action' material_request.pk 'aprobar' %}">{% csrf_token %}<button class="eq-button eq-button-primary" type="submit">Aprobar solicitud</button></form>{% endif %}
+    {% elif material_request.status == status_approved and can_dispatch %}
+      <p>La solicitud está lista para preparar y entregar desde el origen.</p>
+      <form method="post" action="{% url 'inventory:request_action' material_request.pk 'despachar' %}">{% csrf_token %}<button class="eq-button eq-button-primary" type="submit">Confirmar despacho</button></form>
+    {% elif material_request.status == status_dispatched and can_receive %}
+      <p>Confirma que el material llegó al frente indicado.</p>
+      <form method="post" action="{% url 'inventory:request_action' material_request.pk 'recibir' %}">{% csrf_token %}<button class="eq-button eq-button-primary" type="submit">Confirmar recepción</button></form>
+    {% else %}
+      <p>Esta solicitud no tiene acciones pendientes para tu rol.</p>
+    {% endif %}
+  </footer>
+</article>
+{% endblock %}

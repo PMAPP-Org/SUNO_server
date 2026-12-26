@@ -21,6 +21,7 @@ al del propio doc 08:
   nómina importada (costos, pieza 6d).
 - `correspondence` — directorio, tipos, comunicaciones y soportes (correspondencia, pieza C1).
 - `mail`     — cuentas de correo, cursores, correos leídos y reglas (correspondencia, pieza C2).
+- `inventory` — catálogos de artículos, proveedores y lugares de inventario.
 
 Todos los modelos se reexportan aquí para que `from suno.core.models
 import Record` funcione igual que con un `models.py` plano.
@@ -145,6 +146,27 @@ from .inspection import (
     FaultStatus,
     InspectionStatus,
     PreoperationalItem,
+)
+from .inventory import (
+    InventoryAliasKind,
+    InventoryAsset,
+    InventoryAssetStatus,
+    InventoryCategory,
+    InventoryItem,
+    InventoryItemAlias,
+    InventoryItemUnit,
+    InventoryMaterialRequest,
+    InventoryMovement,
+    InventoryMovementType,
+    InventoryRequestLine,
+    InventoryRequestStatus,
+    InventorySite,
+    InventorySiteType,
+    InventorySupplier,
+    InventorySupplierItem,
+    InventorySupplierStatus,
+    InventoryTrackingMode,
+    InventoryUnit,
 )
 from .labor import (
     BenefitFactor,
@@ -277,6 +299,25 @@ __all__ = [
     "ProjectCommunicationTerm",
     "ProjectCorrespondenceSettings",
     "RecipientRole",
+    "InventoryAliasKind",
+    "InventoryAsset",
+    "InventoryAssetStatus",
+    "InventoryCategory",
+    "InventoryItem",
+    "InventoryItemAlias",
+    "InventoryItemUnit",
+    "InventoryMaterialRequest",
+    "InventoryMovement",
+    "InventoryMovementType",
+    "InventoryRequestLine",
+    "InventoryRequestStatus",
+    "InventorySite",
+    "InventorySiteType",
+    "InventorySupplier",
+    "InventorySupplierItem",
+    "InventorySupplierStatus",
+    "InventoryTrackingMode",
+    "InventoryUnit",
     "TransportContractor",
     "TransportMaterial",
     "TransportRate",

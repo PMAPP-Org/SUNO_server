@@ -76,6 +76,15 @@ from suno.core.models import (
     Device,
     FormTemplate,
     FormTemplateVersion,
+    InventoryAsset,
+    InventoryCategory,
+    InventoryItem,
+    InventoryItemAlias,
+    InventoryItemUnit,
+    InventorySite,
+    InventorySupplier,
+    InventorySupplierItem,
+    InventoryUnit,
     Job,
     LocationNode,
     MailAccount,
@@ -132,6 +141,104 @@ class OrganizationAdmin(OrgScopedAdmin):
 
     def has_delete_permission(self, request: Any, obj: Any = None) -> bool:
         return False
+
+
+# --- Inventario de obra: catálogos base --------------------------------------
+
+
+class InventoryCatalogAdmin(OrgScopedAdmin):
+    """Catálogos inactivables y auditados; no se borran físicamente."""
+
+    domain_section = Section.INVENTORY
+
+    def has_delete_permission(self, request: Any, obj: Any = None) -> bool:
+        return False
+
+    def save_model(self, request: Any, obj: Any, form: Any, change: bool) -> None:
+        super().save_model(request, obj, form, change)
+        audit.record(
+            admin_context(request),
+            action=AuditAction.INVENTORY_CATALOG_CHANGED,
+            target=f"{obj._meta.model_name}:{obj.pk}",
+            metadata={"operation": "updated" if change else "created"},
+        )
+
+
+@admin.register(InventoryCategory)
+class InventoryCategoryAdmin(InventoryCatalogAdmin):
+    list_display = ("code_prefix", "name", "parent", "active")
+    list_filter = ("active",)
+    search_fields = ("code_prefix", "name")
+    list_select_related = ("parent",)
+
+
+@admin.register(InventoryUnit)
+class InventoryUnitAdmin(InventoryCatalogAdmin):
+    list_display = ("code", "name", "symbol", "decimal_places", "active")
+    list_filter = ("active",)
+    search_fields = ("code", "name", "symbol")
+
+
+@admin.register(InventoryItem)
+class InventoryItemAdmin(InventoryCatalogAdmin):
+    list_display = (
+        "sku",
+        "name",
+        "category",
+        "base_unit",
+        "tracking_mode",
+        "is_returnable",
+        "active",
+    )
+    list_filter = ("tracking_mode", "is_returnable", "requires_expiry", "active", "category")
+    search_fields = ("sku", "name", "description")
+    list_select_related = ("category", "base_unit")
+
+
+@admin.register(InventoryItemUnit)
+class InventoryItemUnitAdmin(InventoryCatalogAdmin):
+    list_display = ("item", "unit", "factor_to_base")
+    search_fields = ("item__sku", "item__name", "unit__code")
+    list_select_related = ("item", "unit")
+
+
+@admin.register(InventorySupplier)
+class InventorySupplierAdmin(InventoryCatalogAdmin):
+    list_display = ("name", "tax_id", "status", "contact_name", "active")
+    list_filter = ("status", "active")
+    search_fields = ("name", "tax_id", "contact_name", "email")
+
+
+@admin.register(InventorySupplierItem)
+class InventorySupplierItemAdmin(InventoryCatalogAdmin):
+    list_display = ("supplier", "item", "supplier_sku", "pack_quantity", "active")
+    list_filter = ("active", "supplier")
+    search_fields = ("supplier__name", "item__sku", "item__name", "supplier_sku")
+    list_select_related = ("supplier", "item")
+
+
+@admin.register(InventoryItemAlias)
+class InventoryItemAliasAdmin(InventoryCatalogAdmin):
+    list_display = ("value", "kind", "item", "supplier")
+    list_filter = ("kind",)
+    search_fields = ("value", "item__sku", "item__name")
+    list_select_related = ("item", "supplier")
+
+
+@admin.register(InventorySite)
+class InventorySiteAdmin(InventoryCatalogAdmin):
+    list_display = ("code", "name", "site_type", "project", "holds_stock", "active")
+    list_filter = ("site_type", "holds_stock", "active", "project")
+    search_fields = ("code", "name", "project__name")
+    list_select_related = ("project", "parent", "location_node", "responsible")
+
+
+@admin.register(InventoryAsset)
+class InventoryAssetAdmin(InventoryCatalogAdmin):
+    list_display = ("item", "serial", "status", "created_at")
+    list_filter = ("status", "item__category")
+    search_fields = ("serial", "item__sku", "item__name")
+    list_select_related = ("item", "item__category")
 
 
 @admin.register(AppUser)
