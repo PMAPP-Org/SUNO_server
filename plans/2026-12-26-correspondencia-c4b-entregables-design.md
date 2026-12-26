@@ -1,0 +1,231 @@
+# Correspondencia, pieza C4b: cronograma de entregables
+
+Fecha: 2026-12-26. Repo: `SUNO_server` (una PR, web). La app móvil no cambia.
+
+## Contexto
+
+Esta pieza cubre la última parte de la petición original: "control de cronograma de entregables, respuestas y solicitudes".
+
+Lo que ya existe:
+- **C1 (ADR-0044):** controla las **respuestas** que debemos o nos deben, con fecha límite y estado derivado.
+- **C4a (ADR-0048):** les dio responsable y la página "Mis pendientes".
+
+Lo que falta es lo que hay que **entregar** en una fecha y no es una respuesta. Puede ser algo fijado por contrato (el informe mensual a la interventoría, el plan de calidad, los informes SST y ambientales) o algo pedido en un oficio ("remitir el cronograma ajustado a más tardar el día X").
+
+Por decisión del usuario del 2026-12-18 (spec de C4a, decisiones 3 y 4), C4 se partió en dos PR:
+- C4a fue primero.
+- **C4b** trae los entregables: contractuales o creados desde un oficio, y cumplidos **siempre** con un radicado.
+
+### Lo que hace la industria
+
+Investigado el 2026-12-18. Las fuentes están al final.
+
+- **Procore (Submittals)** lleva un registro de entregables:
+  - cada uno tiene una fecha requerida, de la que se calculan hacia atrás las fechas planeadas;
+  - se puede ligar a una tarea del cronograma;
+  - el responsable del momento es el *Ball in Court*.
+- **CMAA (Submittal Register)** lleva un registro con la fecha requerida de cada entregable, cuya entrega se liga a una comunicación o transmittal.
+- **Aconex** guarda los entregables en documentos y transmittals, aparte del correo.
+- **Práctica colombiana de obra:**
+  - hay entregables contractuales, muchas veces recurrentes, como el informe mensual o semanal;
+  - y entregables pedidos por oficio;
+  - lo entregado sin radicar no tiene validez (ANI, IDU, citado en C1).
+- **Estados y vistas habituales:**
+  - estados: pendiente, por vencer, vencido, entregado a tiempo, entregado tarde y cerrado o anulado;
+  - vistas: registro filtrable y calendario.
+
+## Decisiones tomadas
+
+| # | Tema | Decisión | Origen |
+|---|---|---|---|
+| 1 | Correo | SUNO no envía correos. Los entregables se siguen dentro de SUNO, como en C4a. | Usuario, 2026-12-18 |
+| 2 | Qué es un entregable | Puede ser **contractual** (se carga a mano) o **derivado de una comunicación** ("Crear entregable" desde el oficio). Se cumple **siempre** con un radicado de la misma obra. | Usuario, 2026-12-18 |
+| 3 | Recurrencia | Series simples: semanal, mensual (un día del mes o el último) y cada N días. Las fechas se crean de una vez, hasta 60 o hasta 24 meses, y se corren al día hábil siguiente o anterior. Cada fecha se edita sola. | Recomendación aprobada con el resumen del 2026-12-18 |
+| 4 | Cronograma de obra | Enlace **opcional** a una tarea. Solo muestra la fecha de fin de la tarea y avisa si el entregable vence después o si la tarea se retiró. **Nunca** mueve la fecha sola. | Ídem |
+| 5 | Vistas | Registro (lista filtrable con Excel) y calendario mensual, sin Gantt. Los entregables aparecen también en "Mis pendientes" y en el contador. | Ídem |
+| 6 | Permisos | Se usa la sección `CORRESPONDENCE` con el rol de cada obra (#222), sin capacidades nuevas. | Práctica de C4a |
+
+## 1. Modelo de datos
+
+Va en una migración nueva de `core`, la `0042`, reversible y con `db_default` (ADR-0025).
+
+### 1.1 Entregable (`Deliverable`, por obra)
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `project` | FK `Project`, `PROTECT` | |
+| `code` | Char(20) | `ENT-NNNN`, consecutivo por obra e inmutable. Lleva un contador propio con bloqueo, como el radicado de C1. |
+| `title` | Char(300) | |
+| `description` | Text, vacío | |
+| `origin` | `contract` o `request` | `request` exige `source_communication` (`CHECK`). |
+| `source_communication` | FK `Communication`, nula, `PROTECT` | El oficio que lo pidió. Debe ser de la misma obra y no estar anulado. |
+| `direction` | `OUT` (debemos entregar) o `IN` (nos deben entregar) | Misma semántica de C1. |
+| `counterpart_entity` | FK `CorrespondenceEntity`, `PROTECT` | Obligatoria. |
+| `expected_type` | FK `CommunicationType`, nula | Solo orienta: el radicado que lo cumple puede ser de otro tipo. |
+| `contract_reference` | Char(200), vacío | Por ejemplo, "Cláusula 7.3". |
+| `assignee` | FK `AppUser`, nula, `PROTECT` | Con las mismas reglas de C4a (`assignees`). Se propone el responsable por defecto de la obra. |
+| `assigned_at` | DateTime nulo | |
+| `due_on` | Date | Fecha comprometida vigente. |
+| `baseline_due_on` | Date | La primera fecha, inmutable, para medir corrimientos. |
+| `task` | FK `Task`, nula, `PROTECT` | Debe ser de la misma obra. |
+| `series` | FK `DeliverableSeries`, nula, `PROTECT` | |
+| `detached` | Bool, por defecto `false`, no editable | La ocurrencia se cambió a mano (§1.3). |
+| `waived_at`, `waived_by`, `waived_reason` | | Cierre sin entrega. Motivo de al menos 10 caracteres (`CHECK`). |
+| `voided_at`, `voided_by`, `voided_reason` | | Anulación, como en C1. |
+| `created_at`, `created_by`, `updated_at`, `updated_by` | | |
+
+Restricciones:
+- `UNIQUE (project, code)`.
+- `CHECK`: `due_on` como máximo `baseline_due_on` + 10 años (el mismo tope de C4a).
+- `CHECK`: si `origin = request`, debe haber `source_communication`.
+- `CHECK`: un entregable no está a la vez cerrado sin entrega y anulado.
+
+Índice: `(project, due_on)` parcial sobre los abiertos.
+
+### 1.2 Entrega (`DeliverableSubmission`)
+
+Liga un entregable con el radicado que lo cumple.
+
+| Campo | Notas |
+|---|---|
+| `deliverable` | FK, `PROTECT` |
+| `communication` | FK `Communication`, `PROTECT` |
+| `linked_at`, `linked_by` | |
+
+- Es `UNIQUE (deliverable, communication)`.
+- Un entregable puede tener **varias** entregas, por ejemplo una entrega parcial y luego la completa. Una comunicación puede cumplir varios entregables, como un informe que cubre dos.
+- Validaciones:
+  - la comunicación es de la misma obra y no está anulada;
+  - el **sentido es coherente**: una **saliente** cumple un `OUT` y una **entrante** cumple un `IN`.
+- Desligar exige motivo y queda en la auditoría (como "desligar respuesta" en C1).
+- Si se anula la comunicación, el entregable **vuelve a abierto**: en el estado solo cuentan las entregas no anuladas.
+
+### 1.3 Serie (`DeliverableSeries`)
+
+| Campo | Notas |
+|---|---|
+| `project`, `title`, `origin`, `direction`, `counterpart_entity`, `expected_type`, `contract_reference`, `assignee`, `task` | Plantilla que copia cada ocurrencia. |
+| `frequency` | `weekly`, `monthly` o `every_n_days`. |
+| `interval` | 1–12 para semanal y mensual; 1–365 para cada N días. |
+| `day_of_month` | 1–31, o `0` para el último día del mes. Solo en la mensual. |
+| `weekday` | 0–6. Solo en la semanal. |
+| `start_on` | |
+| `end_on` o `count` | Uno de los dos (`CHECK`). |
+| `business_day_adjust` | `next`, `previous` o `none`. Usa los festivos de C1. |
+
+- Al crear la serie se crean sus ocurrencias, como mucho **60** y nunca más allá de **24 meses** desde `start_on`. Si el fin pedido pasa de ese tope, se avisa.
+- **Editar la serie** solo regenera las ocurrencias **futuras** (fecha a partir de hoy) **sin entregas, sin cierre y sin cambios a mano**. Las demás se conservan y se informa cuántas quedaron sin tocar.
+- **Cancelar la serie** anula las ocurrencias futuras abiertas, con motivo.
+- Una ocurrencia cambia a mano si se reprograma, se reasigna, se edita o se liga una entrega. Esa marca la guarda el campo `Deliverable.detached`, que no se puede editar.
+
+### 1.4 Estado derivado (en Python y en SQL, con una prueba de que coinciden, como en C1)
+
+Gana el primero que aplica:
+
+| Estado | Condición |
+|---|---|
+| `void` (anulado) | `voided_at` |
+| `waived` (cerrado sin entrega) | `waived_at` |
+| `delivered_on_time` (entregado a tiempo) | Tiene entregas no anuladas y la **primera**, por `received_on`, cumple `received_on ≤ due_on`. |
+| `delivered_late` (entregado tarde) | Tiene entregas, pero la primera llegó después de `due_on`. |
+| `overdue` (vencido) | `due_on < hoy` |
+| `pending` (pendiente) | Lo demás. |
+
+"Hoy" es la fecha local de `America/Bogota`. "Vence pronto" se calcula con el semáforo de C4a (`followup_signal`) y los umbrales de la organización.
+
+## 2. Servicios
+
+Van en `correspondence/deliverables.py`, con `scoped_qs`, `transaction.atomic` y `audit.record`. El orden de bloqueo es proyecto → contador → entregable → comunicación.
+
+| Servicio | Efecto | Auditoría |
+|---|---|---|
+| `create_deliverable` | Valida §1.1 y asigna `code`. | `deliverable.created` |
+| `create_from_communication` | Precarga desde el oficio: obra, contraparte, sentido contrario al del oficio, responsable y fecha propuesta. | `deliverable.created` (con el radicado de origen) |
+| `update_deliverable` | Edita título, descripción, referencia, tipo esperado y tarea. Rechaza un formulario viejo, como en el I1 de C4a. | `deliverable.updated` |
+| `reschedule` | Cambia `due_on` con motivo obligatorio. Marca `detached`. | `deliverable.rescheduled`, con la fecha anterior, la nueva y el motivo |
+| `assign`, `take`, `release` | Las mismas reglas que en las comunicaciones de C4a. | `deliverable.assigned` |
+| `link_submission`, `unlink_submission` | §1.2. La entrega se liga por **radicado**, como "Ligar respuesta" en C1. | `deliverable.submitted` / `.unlinked` |
+| `waive`, `void` | Con motivo de 10 caracteres o más. | `deliverable.waived` / `.voided` |
+| `create_series`, `update_series`, `cancel_series` | §1.3. | `deliverable_series.*` |
+
+### Permisos
+
+Matriz `CORRESPONDENCE`, con el rol de **cada obra**. No hay capacidades nuevas.
+
+| Acción | Quién |
+|---|---|
+| Crear entregables o series, ligar entregas | Gestor y Colaborador (`CREATE`) |
+| Editar | Gestor y Colaborador (`UPDATE`) |
+| Reprogramar, cerrar sin entrega, anular, editar o cancelar una serie, desligar | Gestor |
+| Tomar, soltar, reasignar | Igual que en C4a |
+| Consulta | Ve y exporta, sin acciones |
+
+## 3. Vistas web
+
+Sin JavaScript nuevo. Tienen que verse bien a 1440 y a 390 px; en el teléfono, cada fila es una ficha, como en C4a.
+
+1. **Pestaña "Entregables"** en Correspondencia de la obra:
+   - Filtros por estado, sentido, responsable, contraparte, origen, serie y rango de fechas.
+   - Tiene paginación y exportación a Excel con la convención de C1, más las columnas de serie, tarea, primera entrega y corrimiento (`due_on − baseline_due_on`).
+   - Botones "Nuevo entregable" y "Nueva serie".
+2. **Calendario mensual**, también en la pestaña de la obra:
+   - Es una tabla de 7 columnas armada en el servidor, con enlaces al mes anterior y al siguiente.
+   - Cada día muestra, como fichas, los entregables y las **fechas límite de respuesta** de las comunicaciones abiertas, con el semáforo en texto.
+   - Si hay más de 4 en un día, sale un "+N" que lleva a la lista filtrada.
+   - En el teléfono es una lista por día.
+3. **Detalle del entregable:**
+   - Muestra datos, estado con semáforo, oficio de origen, serie, tarea (fin y fin de línea base) y entregas ligadas con sus radicados.
+   - Avisa si vence después del fin de la tarea o si la tarea se retiró (`retired_in`).
+   - Tiene un historial de reprogramaciones y la auditoría.
+   - Acciones: ligar entrega, reprogramar, tomar o asignar, cerrar sin entrega y anular.
+4. **Serie:** formulario de creación con vista previa de las fechas antes de confirmar (un paso más, sin JavaScript). Detalle con sus ocurrencias, editar y cancelar.
+5. **Comunicación (C1):**
+   - **"Crear entregable"** en el detalle de una comunicación no anulada.
+   - Una sección **"Entregables que cumple"**, con los entregables a los que está ligada.
+6. **"Mis pendientes" (C4a):** los entregables abiertos entran en las **mismas secciones** que las comunicaciones, con la misma regla de sección y de alcance por obra.
+   - Una columna "Clase" (Respuesta o Entregable) los distingue.
+   - "Nos deben y está vencido" incluye los entregables `IN` vencidos.
+   - "Sin responsable" y "Escaladas" aplican igual.
+   - Las filas se ordenan por fecha límite, mezclando las dos clases.
+7. **Contador del menú:** suma los entregables urgentes con la misma regla que las comunicaciones. Sigue siendo **una sola consulta**, con una subconsulta por clase, y nunca rompe la página.
+8. **Lista de todas las obras (C4a, `pendientes/todas/`):** gana el filtro "Clase" y su Excel incluye los entregables.
+
+## 4. Pruebas
+
+1. **Modelo y migración:** las restricciones de §1; aplicar, revertir y volver a aplicar con datos; la versión anterior corre sin errores mientras se despliega.
+2. **Consecutivo:** dos creaciones a la vez no repiten código, y no se salta números al deshacer una transacción.
+3. **Estado:** una tabla de casos; Python y SQL dan lo mismo, incluidos fines de semana y festivos; una entrega anulada reabre el entregable.
+4. **Sentido:** una entrante no cumple un `OUT`; no se puede ligar una comunicación de otra obra ni una anulada.
+5. **Series:**
+   - mensual en días 29, 30 y 31, y el último día de febrero en año bisiesto;
+   - ajuste al día hábil siguiente o anterior con festivos;
+   - los topes de 60 ocurrencias y de 24 meses;
+   - al editarla, las ocurrencias separadas, entregadas o pasadas no se tocan;
+   - al cancelarla, solo se anulan las futuras abiertas.
+6. **Cronograma de obra:** una tarea de otra obra se rechaza; el aviso cuando el entregable vence después de la tarea o cuando la tarea se retira; una nueva importación no mueve `due_on`.
+7. **Permisos:** la matriz de §2 con roles distintos en cada obra (Gestor en A, Colaborador en B), IDOR por id y por radicado, y 404 con otra organización.
+8. **"Mis pendientes" y contador:** cada fila en una sola sección, la mezcla de las dos clases y el número de consultas constante.
+9. **Rendimiento:** "Mis pendientes" con 5000 comunicaciones y 5000 entregables en 20 obras, con `ANALYZE`, en 1 s como máximo; el contador en 0,1 s como máximo.
+10. **Vistas:** revisión visual a 1440 y 390 px, y foco con teclado.
+
+## 5. Documentación
+
+- ADR nuevo, el 0049: entregables y su cumplimiento por radicado, series materializadas, enlace a una tarea que no mueve la fecha, y la mezcla en "Mis pendientes".
+- `docs/arquitectura`: modelo de datos y flujos.
+- Issues de limitaciones conocidas.
+- Fila del grupo de revisión en `docs/bugs/historial.md`, sección 2.
+
+## Fuera de alcance
+
+- Flujo de revisión del entregable: aprobado o devuelto con correcciones, al estilo submittals.
+- Fechas calculadas hacia atrás desde la fecha requerida en obra, con tiempos de revisión.
+- Gantt de entregables, feed ICS y recurrencia RRULE completa.
+- Que una nueva importación del cronograma mueva las fechas.
+- Ligar entregas solas desde la ingesta de C2 y C3: la persona liga la entrega.
+- Cualquier correo saliente.
+
+## Fuentes
+
+- Procore: [crear un submittal (Schedule Task)](https://support.procore.com/products/online/user-guide/project-level/submittals/tutorials/create-a-submittal), [cálculos de fechas desde el cronograma](https://v2.support.procore.com/product-manuals/submittals-project/tutorials/set-up-submittal-schedule-calculations).
+- Aconex: [avisos automáticos de vencidos](https://help.aconex.com/tasks/receive-automatic-email-notifications-for-overdue-tasks/).
+- Spec de C1 (`plans/2026-12-09-correspondencia-c1-registro-design.md`, con CMAA, ANI e IDU) y de C4a (`plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`).
