@@ -1,0 +1,17 @@
+{% for field in form.hidden_fields %}{{ field }}{% endfor %}
+<div class="co-grid">
+  {% include "suno/correspondence/_field.html" with field=form.title wide=True %}
+  {% include "suno/correspondence/_field.html" with field=form.counterpart %}
+  {% if form.due_on %}{% include "suno/correspondence/_field.html" with field=form.due_on %}{% endif %}
+  {% if form.assignee %}{% include "suno/correspondence/_field.html" with field=form.assignee %}{% endif %}
+</div>
+{% if form.direction %}<fieldset class="co-radio"><legend>{{ form.direction.label }}</legend>{{ form.direction }}</fieldset>{% endif %}
+<details class="co-more"{% if form.opens_more %} open{% endif %}>
+  <summary>Más opciones</summary>
+  <div class="co-grid">
+    {% include "suno/correspondence/_field.html" with field=form.contract_reference %}
+    {% include "suno/correspondence/_field.html" with field=form.expected_type %}
+    {% include "suno/correspondence/_field.html" with field=form.task %}
+    {% include "suno/correspondence/_field.html" with field=form.description wide=True %}
+  </div>
+</details>

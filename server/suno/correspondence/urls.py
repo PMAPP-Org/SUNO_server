@@ -42,4 +42,17 @@ urlpatterns = [
     path("entregables/nuevo/", deliverable_views.deliverable_new, name="deliverable_new"),
     path("entregables/series/nueva/", deliverable_views.series_new, name="series_new"),
     path(D, deliverable_views.deliverable_detail, name="deliverable"),
+    path(D + "editar/", deliverable_views.deliverable_edit, name="deliverable_edit"),
+    path(D + "entregar/", deliverable_views.deliverable_submit, name="deliverable_submit"),
+    path(
+        D + "desligar/<uuid:submission_id>/",
+        deliverable_views.deliverable_unlink,
+        name="deliverable_unlink",
+    ),
+    path(
+        D + "reprogramar/", deliverable_views.deliverable_reschedule, name="deliverable_reschedule"
+    ),
+    path(D + "responsable/", deliverable_views.deliverable_assign, name="deliverable_assign"),
+    path(D + "cerrar/", deliverable_views.deliverable_waive, name="deliverable_waive"),
+    path(D + "anular/", deliverable_views.deliverable_void, name="deliverable_void"),
 ]
