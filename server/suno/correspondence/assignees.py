@@ -16,7 +16,7 @@ from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
-from django.db.models import Case, Exists, F, OuterRef, Q, QuerySet, UUIDField, When
+from django.db.models import Case, Exists, F, Model, OuterRef, Q, QuerySet, UUIDField, When
 from django.utils import timezone
 
 from suno.core import audit
@@ -26,6 +26,7 @@ from suno.core.context import RequestContext
 from suno.core.models import (
     AppUser,
     Communication,
+    Deliverable,
     Membership,
     Project,
     ProjectCorrespondenceSettings,
@@ -51,6 +52,7 @@ __all__ = [
     "effective_assignee_id",
     "filter_by_assignee",
     "is_assignable",
+    "may_assign",
     "with_assignee",
 ]
 
@@ -78,8 +80,8 @@ def _covers(ctx: RequestContext, section: str, user: Any, project: Any) -> Q:
 
 
 def assignable_q(ctx: RequestContext) -> Q:
-    """Para filas `Communication`: el responsable guardado conserva el acceso. Falso si no
-    hay responsable."""
+    """Para filas `Communication` o `Deliverable`: el responsable guardado conserva el acceso.
+    Falso si no hay responsable."""
     user, project = OuterRef("assignee_id"), OuterRef("project_id")
     member = scoped_qs(ctx, Membership).filter(user_id=user, user__is_active=True)
     return (
@@ -89,8 +91,9 @@ def assignable_q(ctx: RequestContext) -> Q:
     )
 
 
-def with_assignee(ctx: RequestContext, rows: QuerySet[Communication]) -> QuerySet[Communication]:
-    """Anota `fu_assignee`: el responsable efectivo, o `NULL`."""
+def with_assignee[M: Model](ctx: RequestContext, rows: QuerySet[M]) -> QuerySet[M]:
+    """Anota `fu_assignee`: el responsable efectivo, o `NULL`. Sirve para comunicaciones y
+    entregables (C4b): los dos tienen `assignee_id` y `project_id`."""
     return rows.annotate(
         fu_assignee=Case(
             When(assignable_q(ctx), then=F("assignee_id")),
@@ -100,9 +103,7 @@ def with_assignee(ctx: RequestContext, rows: QuerySet[Communication]) -> QuerySe
     )
 
 
-def filter_by_assignee(
-    rows: QuerySet[Communication], value: str, user_id: UUID
-) -> QuerySet[Communication]:
+def filter_by_assignee[M: Model](rows: QuerySet[M], value: str, user_id: UUID) -> QuerySet[M]:
     """`rows` viene de `with_assignee`; `value` ya está validado (`MINE`, `NOBODY` o un id)."""
     if not value:
         return rows
@@ -150,7 +151,9 @@ def is_assignable(ctx: RequestContext, project_id: UUID, user_id: UUID) -> bool:
     return _members(ctx, project_id).filter(user_id=user_id).exists()
 
 
-def effective_assignee_id(ctx: RequestContext, communication: Communication) -> UUID | None:
+def effective_assignee_id(
+    ctx: RequestContext, communication: Communication | Deliverable
+) -> UUID | None:
     found: UUID | None = communication.assignee_id
     if found is None or not is_assignable(ctx, communication.project_id, found):
         return None
@@ -180,14 +183,14 @@ def check_assignee(ctx: RequestContext, project: Project, user_id: UUID | None) 
     return member.user
 
 
-def _may_assign(
+def may_assign(
     ctx: RequestContext,
     project: Project,
     effective: UUID | None,
     target: UUID | None,
 ) -> bool:
-    """Spec 2 (⚑D2): el Gestor, a cualquiera; el Colaborador toma la que no tiene responsable
-    o suelta la suya."""
+    """Spec 2 de C4a (⚑D2): el Gestor, a cualquiera; el Colaborador toma lo que no tiene
+    responsable o suelta lo suyo. También para los entregables (C4b)."""
     if can_reassign_correspondence(ctx, project):
         return True
     if not can_take_correspondence(ctx, Assignable(project.org_id, project.pk, effective)):
@@ -203,7 +206,7 @@ def apply_assignment(
         return False
     if communication.voided_at is not None:
         raise CorrespondenceRejected(["Una comunicación anulada no se asigna."])
-    if not _may_assign(ctx, project, effective_assignee_id(ctx, communication), user_id):
+    if not may_assign(ctx, project, effective_assignee_id(ctx, communication), user_id):
         raise PermissionDenied
     user = check_assignee(ctx, project, user_id)
     before = communication.assignee
