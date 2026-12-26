@@ -249,10 +249,10 @@ Así quedaron al implementar (plan `plans/2026-12-26-correspondencia-c4b-entrega
 | D11 | Reprogramar | Solo abierto, fecha distinta, no antes de hoy, tope de 10 años; lleva la fecha que se vio. |
 | D12 | Tope de 10 años | `CHECK` de 3653 días; el servicio usa años de calendario. |
 | **D13** | Series | El día sale de la primera entrega; "último día", "número de entregas" y el ajuste al día hábil van en "Más opciones". Siempre contractuales. |
-| D14 | Fechas de una serie | Días 29–31 al último del mes; 60 o 24 meses; festivos de C1; dos fechas en el mismo día hábil son una. |
-| D15 | Editar una serie | Solo se reciclan las ocurrencias libres; se informa cuántas no se tocaron. |
+| D14 | Fechas de una serie | Días 29–31 al último del mes; 60 o 24 meses; festivos de C1; dos fechas en el mismo día hábil son una. Revisión de código (M1): una fecha corrida al día hábil no sale de [primera entrega, «Hasta»]: si no cabe, se corre al otro lado; las fechas ya pasadas no se crean y la vista previa dice cuántas. La primera entrega no puede ser de hace más de un año (I2). |
+| D15 | Editar una serie | Revisión de código (I1): cada ocurrencia guarda su lugar en la regla (`series_index`) y se empareja con la fecha de ese lugar en la regla nueva. Una conservada (cambiada a mano, entregada o cerrada) ocupa su lugar; una libre futura toma la fecha de su lugar o se anula si su lugar ya no está en el futuro; solo un lugar sin ocurrencia recibe una nueva. Cambiar solo el título no mueve ni crea nada. |
 | D16 | Cancelar | Anula las futuras abiertas; la serie guarda `cancelled_*`. |
-| D17 | `detached` | Al reprogramar, editar, ligar una entrega o cambiar el responsable. |
+| D17 | `detached` | Al reprogramar, editar y ligar una entrega. Cambiar el responsable no la marca (revisión de código). |
 | D18 | Mis pendientes | La misma regla de C4a; un entregable que debemos se sigue como una entrante. |
 | D19 | Consultas | Constantes: una agregada por clase y, por sección, una con filas por clase. |
 | D20 | Contador | Una consulta: la de las comunicaciones más los entregables como `(SELECT COUNT(*) FROM (…))`. Se escribe con un `Func` de plantilla fija, no con una subclase de `Subquery`, porque semgrep (`extends-custom-expression`) bloquea la subclase. |

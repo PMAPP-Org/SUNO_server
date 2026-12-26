@@ -247,13 +247,14 @@ Invariantes en la BD: una prórroga tiene fecha original, autor y un motivo de 1
 
 | Tabla | Campos |
 |---|---|
-| `deliverable` | `project_id`, `code` (`ENT-NNNN`), `title`, `description`, `origin` (`contract`/`request`), `source_communication_id`, `direction` (`OUT` debemos / `IN` nos deben), `counterpart_entity_id`, `expected_type_id`, `contract_reference`, `assignee_id`, `assigned_at`, `due_on`, `baseline_due_on`, `task_id`, `series_id`, `detached`, `waived_*`, `voided_*`, autoría |
+| `deliverable` | `project_id`, `code` (`ENT-NNNN`), `title`, `description`, `origin` (`contract`/`request`), `source_communication_id`, `direction` (`OUT` debemos / `IN` nos deben), `counterpart_entity_id`, `expected_type_id`, `contract_reference`, `assignee_id`, `assigned_at`, `due_on`, `baseline_due_on`, `task_id`, `series_id`, `series_index` (lugar en la regla de la serie), `detached`, `waived_*`, `voided_*`, autoría |
 | `deliverable_submission` | `deliverable_id`, `communication_id`, `linked_by_id`, `linked_at` |
 | `deliverable_series` | La plantilla (como el entregable), `frequency`, `interval`, `day_of_month`, `weekday`, `start_on`, `end_on` o `count`, `business_day_adjust`, `cancelled_*`, autoría |
 | `deliverable_counter` | `project_id` (único), `last_number` |
 
 **Invariantes en la BD:**
-- `UNIQUE (project, code)` y `UNIQUE (deliverable, communication)`;
+- `UNIQUE (project, code)`, `UNIQUE (deliverable, communication)` y `UNIQUE (series, series_index)`;
+- `series_index` va si y solo si hay serie, y empieza en 1;
 - el origen `request` va si y solo si hay comunicación de origen;
 - `due_on <= baseline_due_on + 3653 días`;
 - un entregable no está a la vez cerrado sin entrega y anulado;

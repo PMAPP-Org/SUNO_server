@@ -19,7 +19,7 @@ C1 sigue las respuestas que debemos y nos deben; C4a les dio responsable, "Mis p
 - La entrega se liga desde la comunicación ("Es la entrega de") o por radicado con sugerencias (`<datalist>`, sin JavaScript).
 - Lo demás va plegado en "Más opciones".
 
-**3. Series materializadas.** Una serie (semanal, mensual o cada N días) crea todas sus ocurrencias de una vez, hasta 60 y antes de 24 meses, corridas al día hábil con los festivos de C1. Editar la serie recicla solo las ocurrencias libres: futuras, sin cambios a mano, sin entregas y sin cerrar. Las demás no se tocan y se dice cuántas son.
+**3. Series materializadas.** Una serie (semanal, mensual o cada N días) crea de una vez sus ocurrencias futuras, hasta 60 y antes de 24 meses, corridas al día hábil con los festivos de C1 sin salir del rango pedido. Cada ocurrencia guarda su **lugar** en la regla (`series_index`, único por serie). Editar la serie empareja cada lugar con su fecha nueva: una ocurrencia conservada (cambiada a mano al editarla o reprogramarla, entregada o cerrada) ocupa su lugar y no se recicla; una libre toma la fecha de su lugar o se anula si su lugar ya no está en el futuro; solo los lugares sin ninguna ocurrencia reciben una nueva. Cambiar el responsable no cuenta como cambio a mano. (Corregido en la revisión de código: la primera versión repartía las libres desde la primera fecha y duplicaba obligaciones.)
 
 **4. El cronograma de obra solo informa.** La tarea ligada muestra su fin y avisa si el entregable vence después o si la tarea se retiró. Nunca mueve la fecha.
 
@@ -28,6 +28,8 @@ C1 sigue las respuestas que debemos y nos deben; C4a les dio responsable, "Mis p
 **6. La matriz de permisos no cambia.** Crear y ligar es `create` (Gestor y Colaborador); editar, `update`; cerrar sin entrega, anular, desligar y editar o cancelar una serie, `schedule` (solo el Gestor). Todo con el rol de cada obra (ADR-0047).
 
 **Reprogramar** (decisión del usuario del 2026-12-26, sobre el plan): lo hace el Gestor de la obra (`schedule`) y también el **responsable efectivo** del entregable cuando es Colaborador en esa obra (`update`), solo en los suyos. Es una política propia, `policies.can_reschedule_deliverable`, que recibe el responsable ya resuelto (quien perdió el acceso no cuenta). Sigue pidiendo motivo, queda en la auditoría, conserva `baseline_due_on`, respeta el tope de 10 años y rechaza un formulario viejo. Consulta nunca reprograma, y ser Gestor en otra obra no da nada en esta.
+
+Un Colaborador puede tomar un entregable libre (C4a), reprogramarlo y soltarlo: es coherente con esta decisión, porque mientras lo tiene es su responsable. Cada paso queda en la auditoría del entregable (responsable, reprogramación con el motivo y la fecha anterior), así que el Gestor ve quién movió qué. Se dejó así a propósito en la revisión de código (M2).
 
 ## Consecuencias
 
