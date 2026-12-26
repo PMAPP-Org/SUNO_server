@@ -3,11 +3,13 @@
 
 from django.urls import path
 
-from . import mail_views, views
+from . import deliverable_views, mail_views, views
 
 app_name = "correspondence"
 
 C = "<uuid:communication_id>/"
+D = "entregables/<uuid:deliverable_id>/"
+S = "entregables/series/<uuid:series_id>/"
 
 urlpatterns = [
     path("", views.register_list, name="list"),
@@ -25,4 +27,19 @@ urlpatterns = [
     path("nueva/", views.new, name="new"),
     path("configuracion/", views.settings_page, name="settings"),
     path("por-clasificar/", mail_views.project_inbox, name="inbox"),
+    # C4b: entregables.
+    path("entregables/", deliverable_views.deliverable_list, name="deliverables"),
+    path(
+        "entregables/entregables.xlsx",
+        deliverable_views.deliverable_export,
+        name="deliverables_export",
+    ),
+    path(
+        "entregables/calendario/",
+        deliverable_views.deliverable_calendar,
+        name="deliverables_calendar",
+    ),
+    path("entregables/nuevo/", deliverable_views.deliverable_new, name="deliverable_new"),
+    path("entregables/series/nueva/", deliverable_views.series_new, name="series_new"),
+    path(D, deliverable_views.deliverable_detail, name="deliverable"),
 ]
