@@ -672,7 +672,10 @@ def can_read_material_catalog(ctx: RequestContext, org_id: UUID) -> bool:
         ctx.org_id == org_id
         and ctx.is_member
         and access is not None
-        and role_has_capability(access.section, access.role, Capability.READ)
+        and any(
+            role_has_capability(access.section, role, Capability.READ)
+            for role in access.effective_roles
+        )
     )
 
 
@@ -837,7 +840,9 @@ def _correspondence_any_scope(ctx: RequestContext, org_id: UUID, capability: Cap
         ctx.org_id == org_id
         and ctx.is_member
         and access is not None
-        and role_has_capability(access.section, access.role, capability)
+        and any(
+            role_has_capability(access.section, role, capability) for role in access.effective_roles
+        )
     )
 
 

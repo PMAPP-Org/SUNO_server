@@ -19,6 +19,8 @@ from django.db import models
 
 __all__ = [
     "CAPABILITY_MATRIX",
+    "PROJECT_ROLE_SECTIONS",
+    "PROJECT_SCOPED_SECTIONS",
     "AccessScope",
     "Capability",
     "Section",
@@ -314,6 +316,24 @@ CAPABILITY_MATRIX: dict[Any, dict[Any, frozenset[Capability]]] = {
         SectionRole.VIEWER: _caps(Capability.READ),
     },
 }
+
+
+#: Secciones cuyas políticas preguntan por el proyecto. En las demás, un acceso limitado a
+#: proyectos no concede ninguna operación: solo tienen sentido para toda la organización.
+PROJECT_SCOPED_SECTIONS: tuple[Any, ...] = (
+    Section.PROJECTS,
+    Section.COSTS,
+    Section.LABOR,
+    Section.CORRESPONDENCE,
+    Section.EQUIPMENT,
+    Section.USERS_ACCESS,
+)
+
+#: Secciones que admiten un rol distinto en cada proyecto. Equipos queda fuera: "el operador
+#: solo ve lo suyo" se decide con un único rol, y mezclarlos mostraría registros ajenos.
+PROJECT_ROLE_SECTIONS: frozenset[Any] = frozenset(
+    {Section.PROJECTS, Section.COSTS, Section.LABOR, Section.CORRESPONDENCE}
+)
 
 
 def capabilities_for(section: Any, role: Any) -> frozenset[Capability]:

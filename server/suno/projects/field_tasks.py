@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -33,7 +33,7 @@ from suno.matrix.locations import Tree, load_trees
 from suno.matrix.progress import task_progress
 from suno.matrix.quantities import plan_lines_with_facts, suno_pct_by_task
 
-from .access import responsible_outlines
+from .access import responsible_outlines, visible_projects
 
 
 def field_tasks(ctx: RequestContext) -> list[dict[str, Any]]:
@@ -157,9 +157,25 @@ def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict
     ]
 
 
-def list_version(items: list[dict[str, Any]], catalog: list[dict[str, Any]]) -> str:
-    """Huella SHA-256 de la lista y del catálogo de ítems (`project_items`, pieza 4b):
-    cambia si cambia cualquier dato entregado."""
-    payload = {"items": items, "project_items": catalog}
+def field_projects(ctx: RequestContext) -> list[dict[str, Any]]:
+    """Contrato `FieldProject`: los proyectos que quien llama ve en el panel
+    (`visible_projects`), tenga o no tareas a cargo. Una query."""
+    check_read_field_tasks(ctx, ctx.org_id)
+    return [
+        {"id": str(p.pk), "name": p.name, "code": p.code, "description": p.description}
+        for p in visible_projects(ctx)
+        .only("id", "name", "code", "description")
+        .order_by("name", "pk")
+    ]
+
+
+def list_version(
+    items: list[dict[str, Any]],
+    catalog: list[dict[str, Any]],
+    projects: Sequence[dict[str, Any]] = (),
+) -> str:
+    """Huella SHA-256 de la lista, del catálogo de ítems (`project_items`, pieza 4b) y de
+    los proyectos visibles: cambia si cambia cualquier dato entregado."""
+    payload = {"items": items, "project_items": catalog, "projects": list(projects)}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

@@ -1,0 +1,44 @@
+{% extends "suno/access/base.html" %}
+{% block content %}
+<section class="workspace-heading access-heading">
+  <div><p class="editorial-label">Control de acceso</p><h1>Usuarios y <span>accesos</span></h1><p>Elige un proyecto y asigna qué puede hacer cada persona en él.</p></div>
+  <p class="workspace-scope">{{ organization.name }}<br><span>{{ projects|length }} proyecto{{ projects|length|pluralize:"s" }}</span></p>
+</section>
+
+{% if manages_all %}{% include "suno/access/_tabs.html" with tab="projects" %}
+{% include "suno/access/_pending.html" %}{% endif %}
+
+{% if selected %}
+<div class="access-by-project">
+  <nav class="access-project-list" aria-label="Proyectos">
+    <h2>Proyectos</h2>
+    <ul>{% for item in projects %}<li><a href="?proyecto={{ item.project.pk }}" {% if item.project.pk == selected.pk %}aria-current="true"{% endif %}><strong>{{ item.project.name }}</strong><small>{% if item.project.code %}{{ item.project.code }} · {% endif %}{{ item.people }} persona{{ item.people|pluralize:"s" }}</small></a></li>{% endfor %}</ul>
+  </nav>
+  <section class="access-project-panel" aria-labelledby="project-title">
+    <div class="access-panel-head"><div><h2 id="project-title">{{ selected.name }}</h2>{% if selected.description %}<p class="access-hint">{{ selected.description }}</p>{% endif %}</div>
+      <label class="access-search"><span class="sr-only">Buscar persona</span><input type="search" placeholder="Buscar persona" data-platform-search></label></div>
+    <div class="access-table-wrap">
+      <table class="access-matrix access-project-table">
+        <thead><tr><th scope="col">Persona</th>{% for section in sections %}<th scope="col">{{ section }}</th>{% endfor %}<th scope="col"><span class="sr-only">Guardar</span></th></tr></thead>
+        <tbody>
+        {% for row in rows %}{% with user=row.membership.user %}
+          <tr data-searchable="{{ user }} {{ user.username }}">
+            <th scope="row">{% if manages_all %}<a href="?usuario={{ user.pk }}">{% endif %}<strong>{{ user }}</strong><small>{{ row.membership.get_role_display }}{% if row.is_self %} · tu cuenta{% endif %}</small>{% if manages_all %}</a>{% endif %}</th>
+            {% for cell in row.cells %}<td>{% if cell.organization %}<span class="access-role">{{ cell.role_label }}</span><small>Toda la organización</small>{% else %}<select name="role_{{ cell.section }}" form="roles-{{ user.pk }}" aria-label="{{ cell.label }} de {{ user }}" {% if not row.editable %}disabled{% endif %}><option value="">Sin acceso</option>{% for role in cell.roles %}<option value="{{ role.value }}" {% if role.value == cell.current %}selected{% endif %}>{{ role.label }}</option>{% endfor %}</select>{% if cell.note %}<small>{{ cell.note }}</small>{% endif %}{% endif %}</td>{% endfor %}
+            <td>{% if row.editable %}<form method="post" id="roles-{{ user.pk }}" action="{% url 'access_control:matrix' %}" autocomplete="off">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}"><input type="hidden" name="project_id" value="{{ selected.pk }}"><button class="button" type="submit" name="action" value="project_roles" aria-label="Guardar accesos de {{ user }}">Guardar</button></form>{% elif row.locked %}<small>Debe cambiarla otro administrador</small>{% elif manages_all %}<a href="?usuario={{ user.pk }}">Abrir ficha</a>{% endif %}</td>
+          </tr>
+        {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+      <p class="access-empty" data-search-empty hidden>Nadie coincide con la búsqueda.</p>
+    </div>
+    <p class="access-hint">{% if manages_all %}Quien administra el proyecto ve esta página, pero solo con sus proyectos. «Toda la organización» ya incluye este proyecto y se cambia en la ficha de la persona, igual que Registros de campo, Presupuestos, Formularios, Mapas, Reportes y Operación técnica.{% else %}«Toda la organización» ya incluye este proyecto y solo lo cambia quien administra la organización.{% endif %}</p>
+    <details class="access-guide"><summary>Qué puede hacer cada rol</summary>
+      {% for item in role_guide %}<h3>{{ item.section }}</h3><dl>{% for role in item.roles %}<div><dt>{{ role.label }}</dt><dd>{{ role.capabilities }}</dd></div>{% endfor %}</dl>{% endfor %}
+    </details>
+  </section>
+</div>
+{% else %}
+<p class="access-notice">Todavía no hay proyectos. Cuando crees uno en Proyectos podrás asignarle personas aquí.</p>
+{% endif %}
+{% endblock %}
