@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, timedelta
+from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase
@@ -31,7 +32,7 @@ class DeliverableConstraintTests(TestCase):
     def setUp(self) -> None:
         self.w = corr_world()
 
-    def rejects(self, **values: object) -> None:
+    def rejects(self, **values: Any) -> None:
         with self.assertRaises(IntegrityError), transaction.atomic():
             item(self.w, TODAY, **values)
 
