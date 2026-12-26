@@ -75,6 +75,10 @@ __all__ = [
     "can_see_escalated_correspondence",
     "can_see_unassigned_correspondence",
     "can_take_correspondence",
+    "can_create_deliverable",
+    "can_manage_deliverables",
+    "can_reschedule_deliverable",
+    "can_update_deliverable",
     "check_add_correspondence_contacts",
     "check_close_correspondence",
     "check_create_correspondence",
@@ -96,6 +100,10 @@ __all__ = [
     "check_see_escalated_correspondence",
     "check_see_unassigned_correspondence",
     "check_take_correspondence",
+    "check_create_deliverable",
+    "check_manage_deliverables",
+    "check_reschedule_deliverable",
+    "check_update_deliverable",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -966,6 +974,42 @@ def can_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
     )
 
 
+# Correspondencia C4b (spec 2, ⚑D2): entregables. Siguen el rol de cada obra (#222) y la matriz
+# no cambia: el Gestor es el único con `schedule`. Ver y exportar son los de C1; tomar y
+# reasignar, los de C4a.
+
+
+def can_create_deliverable(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Crear entregables y series y ligar el radicado que los cumple: Gestor y Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.CREATE)
+
+
+def can_update_deliverable(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Editar qué hay que entregar, la contraparte, la referencia, el tipo y la tarea: Gestor y
+    Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.UPDATE)
+
+
+def can_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Cerrar sin entrega, anular, desligar una entrega y editar o cancelar una serie: el Gestor
+    (`schedule`, como los plazos de la obra)."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.SCHEDULE)
+
+
+def can_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> bool:
+    """Reprogramar un entregable: el Gestor de la obra (`schedule`) o su responsable **efectivo**
+    cuando puede editar en esa obra (`update`, el Colaborador), solo en los suyos. Decisión del
+    usuario del 2026-12-26 sobre el plan de C4b. `item.assignee_id` ya viene resuelto
+    (`assignees.effective_assignee_id`): quien perdió el acceso no cuenta."""
+    if _correspondence(ctx, item.org_id, item.project_id, Capability.SCHEDULE):
+        return True
+    return (
+        item.assignee_id is not None
+        and item.assignee_id == ctx.user_id
+        and _correspondence(ctx, item.org_id, item.project_id, Capability.UPDATE)
+    )
+
+
 def check_read_record(ctx: RequestContext, record: OrgScopedResource) -> None:
     if not can_read_record(ctx, record):
         raise _denial(ctx, record.org_id)
@@ -1314,3 +1358,23 @@ def check_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> No
 def check_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> None:
     if not can_see_escalated_correspondence(ctx, org_id):
         raise _denial(ctx, org_id)
+
+
+def check_create_deliverable(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_create_deliverable(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_update_deliverable(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_update_deliverable(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_manage_deliverables(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> None:
+    if not can_reschedule_deliverable(ctx, item):
+        raise _denial(ctx, item.org_id)
