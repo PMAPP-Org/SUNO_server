@@ -18,7 +18,9 @@
     <dt>Destinatarios</dt>
     <dd>{% for link in entities %}{{ link.entity.name }} ({% if link.is_primary %}principal{% else %}{{ link.get_role_display|lower }}{% endif %}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}{% if contacts %}<br>{% for link in contacts %}{{ link.contact.name }} ({{ link.get_role_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</dd>
     <dt>Referencia externa</dt><dd>{{ communication.external_reference|default:"—" }}</dd>
-    <dt>Fecha límite</dt><dd>{% if communication.requires_response %}{{ communication.response_due_on|date:"d/m/Y" }}{% else %}No requiere respuesta{% endif %}</dd>
+    <dt>Fecha límite</dt><dd>{% if communication.requires_response %}{{ communication.response_due_on|date:"d/m/Y" }}{% if signal %} <span class="co-state co-signal-{{ signal.code }}">{{ signal.text }}</span>{% endif %}{% else %}No requiere respuesta{% endif %}</dd>
+    {% if communication.extended_at %}<dt>Prorrogada</dt><dd>Antes vencía el {{ communication.original_due_on|date:"d/m/Y" }} · {{ communication.extended_by }} · {{ communication.extended_at|date:"d/m/Y" }} · {{ communication.extension_reason }}{% if communication.extension_notice %} · Informada con <a href="{% url 'correspondence:detail' project.pk communication.extension_notice_id %}">{{ communication.extension_notice.filing_number }}</a>{% endif %}</dd>{% endif %}
+    <dt>Responsable</dt><dd>{% if assignee %}{{ assignee }} · desde el {{ communication.assigned_at|date:"d/m/Y" }}{% else %}Sin responsable{% endif %}</dd>
     {% if communication.source_url %}<dt>Webmail</dt><dd><a href="{{ communication.source_url }}" target="_blank" rel="noopener noreferrer">Abrir el correo</a></dd>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- source_url solo admite https:// (validación del servicio con el esquema normalizado y CHECK communication_source_https en la BD), así que no puede ser javascript: ni data: #}
     <dt>Radicó</dt><dd>{{ communication.registered_by }} · {{ communication.registered_at|date:"d/m/Y H:i" }}</dd>
     {% if mail_origin %}<dt>Llegó por correo</dt><dd>{{ mail_origin }}</dd>{% endif %}
@@ -27,6 +29,39 @@
   </dl>
   {% if communication.summary %}<h3>Resumen</h3><p class="co-summary">{{ communication.summary }}</p>{% endif %}
 </section>
+{% if can_reassign or can_take or can_release or can_extend %}
+<section class="cl-panel" aria-labelledby="co-followup">
+  <h2 id="co-followup">Seguimiento</h2>
+  {% if can_reassign %}
+  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form co-inline">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=assign_form.responsable %}
+    <button class="button secondary" type="submit">Asignar</button>
+  </form>
+  {% elif can_take %}
+  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="tomar"><p class="co-actions"><button class="button secondary" type="submit">Tomarla</button></p></form>
+  {% elif can_release %}
+  <form method="post" action="{% url 'correspondence:assign' project.pk communication.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="soltar"><p class="co-actions"><button class="button secondary" type="submit">Soltarla</button></p></form>
+  {% endif %}
+  {% if can_extend %}
+  <h3 class="co-after">Prorrogar</h3>
+  {% if extension_cap and extension_cap <= communication.response_due_on %}
+  <p class="cl-note">Ya no se puede prorrogar más: la Ley 1755 permite hasta el doble del plazo inicial, que se cumple el {{ extension_cap|date:"d/m/Y" }}.</p>
+  {% else %}
+  <p class="cl-note">{% if extension_cap %}Este tipo está sujeto a la Ley 1755: la nueva fecha puede ir hasta el {{ extension_cap|date:"d/m/Y" }}, el doble del plazo inicial.{% else %}Este tipo no tiene tope de ley.{% endif %} SUNO no envía correos: informa tú a la contraparte el motivo y la nueva fecha.</p>
+  <form method="post" action="{% url 'correspondence:extend' project.pk communication.pk %}" class="co-form">
+    <div class="co-grid">
+      {% include "suno/correspondence/_field.html" with field=extend_form.new_due_on %}
+      {% include "suno/correspondence/_field.html" with field=extend_form.notice %}
+      {% include "suno/correspondence/_field.html" with field=extend_form.reason wide=True %}
+    </div>
+    {% csrf_token %}
+    <p class="co-actions"><button class="button secondary" type="submit">Prorrogar</button></p>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
 <section class="cl-panel" aria-labelledby="co-files">
   <h2 id="co-files">Soportes</h2>
   {% if files %}

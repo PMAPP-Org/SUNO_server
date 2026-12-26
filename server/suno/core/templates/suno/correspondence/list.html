@@ -37,6 +37,7 @@
     <label>Tipo <select name="tipo"><option value="">Todos</option>{% for t in types %}<option value="{{ t.pk }}" {% if t.pk == filters.type_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></label>
     <label>Estado <select name="estado"><option value="">Todos</option>{% for value, label in state_labels.items %}<option value="{{ value }}" {% if value == filters.state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label>Entidad <select name="entidad"><option value="">Todas</option>{% for e in entities %}<option value="{{ e.pk }}" {% if e.pk == filters.entity_id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></label>
+    <label>Responsable <select name="responsable"><option value="">Todos</option><option value="yo" {% if filters.assignee == "yo" %}selected{% endif %}>Yo</option><option value="sin" {% if filters.assignee == "sin" %}selected{% endif %}>Sin responsable</option>{% for value, label in people %}<option value="{{ value }}" {% if value == filters.assignee %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     <label>Desde <input type="date" name="desde" value="{{ filters.date_from|date:'Y-m-d' }}"></label>
     <label>Hasta <input type="date" name="hasta" value="{{ filters.date_to|date:'Y-m-d' }}"></label>
     <button class="button" type="submit">Filtrar</button>
@@ -45,9 +46,9 @@
   <div class="pj-scroll">
     <table class="pj-table co-table">
       <caption class="sr-only">Comunicaciones de la obra</caption>
-      <thead><tr><th scope="col">Radicado</th><th scope="col">Fecha</th><th scope="col">Sentido</th><th scope="col">Tipo</th><th scope="col">Asunto</th><th scope="col">Entidad</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
+      <thead><tr><th scope="col">Radicado</th><th scope="col">Fecha</th><th scope="col">Sentido</th><th scope="col">Tipo</th><th scope="col">Asunto</th><th scope="col">Entidad</th><th scope="col">Responsable</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
       <tbody>
-      {% for row, party, state, state_label in rows %}
+      {% for row, party, state, state_label, signal, assignee in rows %}
         <tr>
           <td><a href="{% url 'correspondence:detail' project.pk row.pk %}">{{ row.filing_number }}</a></td>
           <td>{{ row.received_on|date:"d/m/Y" }}</td>
@@ -55,7 +56,8 @@
           <td>{{ row.type.name }}</td>
           <td class="pj-name">{{ row.subject }}</td>
           <td class="pj-wrap">{{ party|default:"—" }}</td>
-          <td><span class="co-state co-{{ state }}">{{ state_label }}</span></td>
+          <td class="pj-wrap">{{ assignee|default:"—" }}</td>
+          <td><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ state_label }}{% endif %}</span></td>
           <td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td>
         </tr>
       {% endfor %}

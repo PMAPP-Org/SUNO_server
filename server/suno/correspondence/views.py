@@ -19,7 +19,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, QueryDict
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -43,8 +43,11 @@ from suno.core.policies import (
     can_close_correspondence,
     can_create_correspondence,
     can_export_correspondence,
+    can_extend_correspondence,
     can_link_correspondence,
     can_manage_correspondence_terms,
+    can_reassign_correspondence,
+    can_take_correspondence,
     can_update_correspondence,
     can_void_correspondence,
 )
@@ -52,6 +55,14 @@ from suno.core.scoping import scoped_qs
 from suno.projects.views import _ctx, _project_context, _render
 
 from .access import get_communication, get_correspondence_project, readable_projects
+from .assignees import (
+    NOT_ASSIGNABLE,
+    Assignable,
+    assignable_users,
+    assignee_options,
+    default_assignee_id,
+    effective_assignee_id,
+)
 from .catalog import (
     clear_project_term,
     effective_prefix,
@@ -63,7 +74,27 @@ from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
-from .forms import CommunicationForm, LinkForm, PrefixForm, ReasonForm, TermForm, UploadForm
+from .followup import (
+    assign,
+    exceeded_cap,
+    extend,
+    extension_cap,
+    release,
+    set_project_settings,
+    take,
+)
+from .followup_queries import load_settings
+from .followup_rules import followup_signal
+from .forms import (
+    AssigneeForm,
+    CommunicationForm,
+    ExtendForm,
+    LinkForm,
+    PrefixForm,
+    ReasonForm,
+    TermForm,
+    UploadForm,
+)
 from .mail_inbox import get_message, inbox_count, mail_origin, staged_from_message
 from .prefill import prefill
 from .queries import (
@@ -78,6 +109,8 @@ from .queries import (
     register_rows,
 )
 from .services import (
+    EditConflict,
+    Shown,
     attach_original,
     close_without_response,
     current_state,
@@ -116,10 +149,13 @@ def register_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
     page = Paginator(register_rows(ctx, project, filters, today), PAGE_SIZE).get_page(
         request.GET.get("pagina")
     )
+    followup_settings = load_settings(ctx)
     rows = []
     for row in page.object_list:
         state = str(getattr(row, "state", ""))
-        rows.append((row, counterpart(row), state, STATE_LABELS[state]))
+        signal = followup_signal(state, row.response_due_on, today, followup_settings)
+        assignee = row.assignee if getattr(row, "fu_assignee", None) else None
+        rows.append((row, counterpart(row), state, STATE_LABELS[state], signal, assignee))
     return _render(
         request,
         ctx,
@@ -135,6 +171,7 @@ def register_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "types": scoped_qs(ctx, CommunicationType).order_by("name"),
             "entities": scoped_qs(ctx, CorrespondenceEntity).order_by("name"),
             "directions": Direction.choices,
+            "people": [(str(user.pk), str(user)) for user in assignable_users(ctx, project)],
         },
     )
 
@@ -188,8 +225,17 @@ FIELD_LABELS = {
 }
 
 
-def _choices(ctx: RequestContext, keep: Communication | None = None) -> dict[str, Any]:
-    """Listas del formulario: lo activo, más lo que la comunicación ya usa (al editar)."""
+def _choices(
+    ctx: RequestContext, project: Project, keep: Communication | None = None
+) -> dict[str, Any]:
+    """Listas del formulario: lo activo, más lo que la comunicación ya usa (al editar), y quién
+    puede ser responsable (C4a)."""
+    users, editable = assignee_options(
+        ctx,
+        project,
+        current_id=keep.assignee_id if keep is not None else None,
+        creating=keep is None,
+    )
     type_id = keep.type_id if keep is not None else None
     entity_ids: set[Any] = set()
     contact_ids: set[Any] = set()
@@ -198,6 +244,8 @@ def _choices(ctx: RequestContext, keep: Communication | None = None) -> dict[str
         entity_ids = {link.entity_id for link in entities} | {keep.sender_entity_id}
         contact_ids = {link.contact_id for link in contacts} | {keep.sender_contact_id}
     return {
+        "assignees": users,
+        "assignee_locked": not editable,
         "types": scoped_qs(ctx, CommunicationType)
         .filter(Q(is_active=True) | Q(pk=type_id))
         .order_by("name"),
@@ -237,6 +285,10 @@ def _event_detail(event: AuditEvent) -> str:
         parts.append(f"{data.get('request')} respondida por {data['response']}")
     if data.get("changed"):
         parts.append("Cambió " + ", ".join(FIELD_LABELS.get(n, n) for n in data["changed"]))
+    if event.action == AuditAction.COMMUNICATION_ASSIGNED:
+        parts.append(f"De {data.get('from_name') or 'nadie'} a {data.get('to_name') or 'nadie'}")
+    if event.action == AuditAction.COMMUNICATION_EXTENDED and data.get("after"):
+        parts.append(f"Nueva fecha límite: {date.fromisoformat(data['after']):%d/%m/%Y}")
     if data.get("reason"):
         parts.append(str(data["reason"]))
     if data.get("files"):
@@ -250,12 +302,25 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
     ctx = _ctx(request)
     project = get_correspondence_project(ctx, project_id)
     communication = get_communication(ctx, project, communication_id)
-    state = current_state(ctx, communication, timezone.localdate())
+    today = timezone.localdate()
+    state = current_state(ctx, communication, today)
     answers_to, answered_by = links_of(ctx, communication)
     entities, contacts = recipients_of(ctx, communication)
     numbered = _numbered(ctx, communication)
     voided = communication.voided_at is not None
     has_original = any(item.role == "original" for _, item in numbered)
+    effective = effective_assignee_id(ctx, communication)
+    can_reassign = can_reassign_correspondence(ctx, project) and not voided
+    can_take = (
+        not voided
+        and not can_reassign
+        and can_take_correspondence(ctx, Assignable(project.org_id, project.pk, effective))
+    )
+    can_extend = (
+        can_extend_correspondence(ctx, project)
+        and communication.direction == INBOUND
+        and state in OPEN_STATES
+    )
     return _render(
         request,
         ctx,
@@ -297,12 +362,28 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
             "close_form": ReasonForm(prefix="cierre"),
             "void_form": ReasonForm(prefix="anulacion"),
             "upload_form": UploadForm(),
+            "signal": followup_signal(
+                state, communication.response_due_on, today, load_settings(ctx)
+            ),
+            "assignee": communication.assignee if effective is not None else None,
+            "can_reassign": can_reassign,
+            "can_take": can_take and effective is None,
+            "can_release": can_take and effective is not None,
+            "assign_form": AssigneeForm(
+                users=assignable_users(ctx, project), initial={"responsable": str(effective or "")}
+            )
+            if can_reassign
+            else None,
+            "can_extend": can_extend,
+            "extension_cap": extension_cap(ctx, project, communication) if can_extend else None,
+            "extend_form": ExtendForm(),
         },
     )
 
 
 def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any]:
     entities, contacts = recipients_of(ctx, communication)
+    assignee = str(effective_assignee_id(ctx, communication) or "")
     return {
         "type": str(communication.type_id),
         "subject": communication.subject,
@@ -320,7 +401,47 @@ def _initial(ctx: RequestContext, communication: Communication) -> dict[str, Any
         "source_url": communication.source_url,
         "requires_response": communication.requires_response,
         "response_due_on": communication.response_due_on,
+        "assignee": assignee,
+        "shown_due": communication.response_due_on.isoformat()
+        if communication.response_due_on
+        else "",
+        "shown_assignee": assignee,
     }
+
+
+def _shown(sent: Mapping[str, str]) -> Shown:
+    """Los ocultos del formulario. Si faltan o no se entienden cuentan como "nada": si la
+    comunicación tiene fecha o responsable, se avisa en vez de pisarlos."""
+    try:
+        due = date.fromisoformat(sent.get("shown_due", ""))
+    except ValueError:
+        due = None
+    try:
+        assignee = UUID(sent.get("shown_assignee", ""))
+    except ValueError:
+        assignee = None
+    return Shown(due=due, assignee_id=assignee)
+
+
+def _refreshed(
+    ctx: RequestContext, project: Project, communication_id: UUID, sent: QueryDict
+) -> CommunicationForm:
+    """El formulario tras un `EditConflict`: conserva lo escrito, pone los valores actuales en lo
+    que el usuario no había tocado y la nueva referencia, para poder volver a guardar."""
+    current = get_communication(ctx, project, communication_id)
+    initial = _initial(ctx, current)
+    values = sent.copy()
+    if sent.get("response_due_on", "") == sent.get("shown_due", ""):
+        values["response_due_on"] = initial["shown_due"]
+    if sent.get("assignee", "") == sent.get("shown_assignee", ""):
+        values["assignee"] = initial["assignee"]
+    values["shown_due"] = initial["shown_due"]
+    values["shown_assignee"] = initial["shown_assignee"]
+    form = CommunicationForm(
+        values, initial=initial, editing=True, **_choices(ctx, project, keep=current)
+    )
+    form.is_valid()
+    return form
 
 
 @login_required(login_url="platform_login")
@@ -331,22 +452,45 @@ def edit(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
     communication = get_communication(ctx, project, communication_id)
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
-    choices = _choices(ctx, keep=communication)
+    choices = _choices(ctx, project, keep=communication)
     errors: list[str] = []
+    initial = _initial(ctx, communication)
     if request.method == "POST":
-        form = CommunicationForm(request.POST, editing=True, **choices)
+        sent = request.POST.copy()
+        shown = _shown(sent)
+        # Un campo fijo no viaja: sin él, el usuario no tocó el responsable (⚑D22).
+        assign = sent.get("assignee", sent.get("shown_assignee", "")) != sent.get(
+            "shown_assignee", ""
+        )
+        if not assign:
+            # Lo que vio puede ya no estar en la lista (perdió el acceso): no es error suyo.
+            sent["assignee"] = initial["assignee"]
+        form = CommunicationForm(sent, initial=initial, editing=True, **choices)
         if form.is_valid():
             try:
-                update_communication(
-                    ctx, project, communication.pk, form.to_data(direction=communication.direction)
+                saved = update_communication(
+                    ctx,
+                    project,
+                    communication.pk,
+                    form.to_data(direction=communication.direction),
+                    assign=assign,
+                    shown=shown,
                 )
+            except EditConflict as exc:
+                errors = exc.errors
+                form = _refreshed(ctx, project, communication.pk, sent)
             except CorrespondenceRejected as exc:
                 errors = exc.errors
             else:
                 messages.success(request, "Comunicación guardada.")
-                return redirect("correspondence:detail", project.pk, communication.pk)
+                cap = exceeded_cap(ctx, project, saved)
+                if cap is not None:
+                    messages.warning(
+                        request, f"La fecha límite pasa del tope de la Ley 1755 ({cap:%d/%m/%Y})."
+                    )
+                return redirect("correspondence:detail", project.pk, saved.pk)
     else:
-        form = CommunicationForm(initial=_initial(ctx, communication), editing=True, **choices)
+        form = CommunicationForm(initial=initial, editing=True, **choices)
     return _render(
         request,
         ctx,
@@ -362,6 +506,8 @@ def _act(
     communication_id: UUID,
     action: Callable[[], object],
     success: str,
+    *,
+    to_pending: bool = False,
 ) -> HttpResponse:
     """Una acción del detalle: su mensaje y de vuelta al detalle. Un 403 o un 404 del servicio
     no se atrapan."""
@@ -372,6 +518,8 @@ def _act(
             messages.error(request, error)
     else:
         messages.success(request, success)
+    if to_pending:
+        return redirect("correspondence_org:followup")
     return redirect("correspondence:detail", project.pk, communication_id)
 
 
@@ -433,6 +581,73 @@ def void(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Http
         communication_id,
         lambda: void_communication(ctx, project, communication_id, reason),
         "Comunicación anulada.",
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def assign_view(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    """Asignar (Gestor), o tomar y soltar (C4a, spec 2). El servicio decide quién puede."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    to_pending = request.POST.get("volver") == "pendientes"
+    action = request.POST.get("accion")
+    if action in ("tomar", "soltar"):
+        taking = action == "tomar"
+        service = take if taking else release
+        return _act(
+            request,
+            project,
+            communication.pk,
+            lambda: service(ctx, project, communication.pk),
+            "La comunicación quedó a tu cargo."
+            if taking
+            else "La comunicación quedó sin responsable.",
+            to_pending=to_pending,
+        )
+    form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
+    if not form.is_valid():
+        messages.error(request, NOT_ASSIGNABLE)
+        return redirect("correspondence:detail", project.pk, communication.pk)
+    user_id = form.user_id()
+    return _act(
+        request,
+        project,
+        communication.pk,
+        lambda: assign(ctx, project, communication.pk, user_id),
+        "Responsable asignado." if user_id else "La comunicación quedó sin responsable.",
+        to_pending=to_pending,
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def extend_view(request: HttpRequest, project_id: UUID, communication_id: UUID) -> HttpResponse:
+    """Prórroga de la Ley 1755 (C4a, spec 1.4): solo el Gestor."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    communication = get_communication(ctx, project, communication_id)
+    if not can_extend_correspondence(ctx, project):
+        raise PermissionDenied
+    form = ExtendForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Escribe la nueva fecha límite y el motivo de la prórroga.")
+        return redirect("correspondence:detail", project.pk, communication.pk)
+    values = form.cleaned_data
+    return _act(
+        request,
+        project,
+        communication.pk,
+        lambda: extend(
+            ctx,
+            project,
+            communication.pk,
+            values["new_due_on"],
+            values["reason"],
+            values.get("notice") or "",
+        ),
+        "Comunicación prorrogada. Informa a la contraparte el motivo y la nueva fecha.",
     )
 
 
@@ -578,6 +793,11 @@ def _new_form(
     )
 
 
+def _default_assignee(ctx: RequestContext, project: Project) -> str:
+    """El responsable por defecto de la obra, para el valor inicial (C4a, spec 1.2)."""
+    return str(default_assignee_id(ctx, project) or "")
+
+
 def _uploaded(
     request: HttpRequest, ctx: RequestContext, project: Project, choices: dict[str, Any]
 ) -> HttpResponse:
@@ -595,6 +815,7 @@ def _uploaded(
     initial.setdefault("document_date", today)
     initial.setdefault("received_on", today)
     message_id = staged.parsed.message_id if staged.parsed is not None else ""
+    initial["assignee"] = _default_assignee(ctx, project)
     initial["token"] = sign_upload(ctx, project, staged.files, message_id=message_id)
     form = CommunicationForm(initial=initial, **choices)
     return _new_form(
@@ -639,6 +860,7 @@ def _from_mail(
         initial.pop("sender_entity", None)
         initial.pop("sender_contact", None)
         notes = [note for note in notes if not note.startswith("El remitente")]
+    initial["assignee"] = _default_assignee(ctx, project)
     initial["token"] = sign_upload(
         ctx, project, staged.files, message_id=message.message_id, mail_message=str(message.pk)
     )
@@ -674,7 +896,7 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
     project = get_correspondence_project(ctx, project_id)
     if not can_create_correspondence(ctx, project):
         raise PermissionDenied
-    choices = _choices(ctx)
+    choices = _choices(ctx, project)
     if request.method == "GET":
         if request.GET.get("correo"):
             return _from_mail(request, ctx, project, choices, request.GET["correo"])
@@ -686,7 +908,12 @@ def new(request: HttpRequest, project_id: UUID) -> HttpResponse:
                 {**_context(ctx, project), "sub": "new", "upload_form": UploadForm()},
             )
         today = timezone.localdate()
-        initial = {"token": sign_upload(ctx, project), "document_date": today, "received_on": today}
+        initial = {
+            "token": sign_upload(ctx, project),
+            "document_date": today,
+            "received_on": today,
+            "assignee": _default_assignee(ctx, project),
+        }
         return _new_form(request, ctx, project, CommunicationForm(initial=initial, **choices))
     action = request.POST.get("accion", "")
     if action == "subir":
@@ -717,6 +944,14 @@ def _save_settings(request: HttpRequest, ctx: RequestContext, project: Project) 
         if action == "prefijo":
             set_prefix(ctx, project, request.POST.get("prefix", ""))
             messages.success(request, "Prefijo guardado.")
+            return
+        if action == "responsable":
+            assignee_form = AssigneeForm(request.POST, users=assignable_users(ctx, project))
+            if not assignee_form.is_valid():
+                messages.error(request, NOT_ASSIGNABLE)
+                return
+            set_project_settings(ctx, project, assignee_form.user_id())
+            messages.success(request, "Responsable por defecto guardado.")
             return
         if action not in ("plazo", "quitar"):
             return
@@ -798,5 +1033,9 @@ def settings_page(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "prefix": prefix,
             "prefix_fixed": scoped_qs(ctx, Communication).filter(project=project).exists(),
             "prefix_form": PrefixForm(initial={"prefix": prefix}),
+            "assignee_form": AssigneeForm(
+                users=assignable_users(ctx, project),
+                initial={"responsable": _default_assignee(ctx, project)},
+            ),
         },
     )

@@ -43,6 +43,9 @@ def get_communication(
             "updated_by",
             "closed_without_response_by",
             "voided_by",
+            "assignee",
+            "extended_by",
+            "extension_notice",
         )
         .filter(pk=communication_id, project=project)
         .first()

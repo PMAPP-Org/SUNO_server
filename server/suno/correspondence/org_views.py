@@ -33,6 +33,7 @@ from suno.core.models import (
 from suno.core.policies import (
     can_add_correspondence_contacts,
     can_manage_correspondence_directory,
+    can_manage_correspondence_followup,
     can_manage_mail_ingest,
     can_read_correspondence_directory,
 )
@@ -70,6 +71,7 @@ def _page(request: HttpRequest, ctx: RequestContext, template: str, **context: A
             "can_add": can_add_correspondence_contacts(ctx, ctx.org_id),
             "can_manage_directory": can_manage_correspondence_directory(ctx, ctx.org_id),
             "can_manage_mail": can_manage_mail_ingest(ctx, ctx.org_id),
+            "can_manage_followup": can_manage_correspondence_followup(ctx, ctx.org_id),
             **context,
         },
     )
@@ -309,6 +311,7 @@ def _type_form(
                 "response_days": kind.response_days,
                 "response_day_kind": kind.response_day_kind,
                 "is_active": kind.is_active,
+                "statutory_petition": kind.statutory_petition,
             },
             editing=True,
         )

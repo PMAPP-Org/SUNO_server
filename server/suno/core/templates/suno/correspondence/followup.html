@@ -1,0 +1,23 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Mis pendientes de correspondencia{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">Correspondencia</p><h1>Mis pendientes</h1><p>Lo que vence o ya venció en las obras que ves, al {{ today|date:"d/m/Y" }}.</p>
+  {% include "suno/correspondence/_org_nav.html" with org_sub="followup" %}</div>
+</section>
+{% for section, rows in sections %}
+<section class="pj-panel" aria-labelledby="fu-{{ section.code }}">
+  <div class="cl-head">
+    <h2 id="fu-{{ section.code }}">{{ section.label }} ({{ section.total }})</h2>
+    <a class="text-link" href="{% url 'correspondence_org:followup_list' %}?seccion={{ section.code }}">Ver todas<span class="sr-only">: {{ section.label }}</span></a>
+  </div>
+  {% include "suno/correspondence/_followup_table.html" with caption=section.label show_assignee=section.shows_assignee can_take=section.can_take %}
+</section>
+{% empty %}
+<section class="pj-panel"><p class="pj-empty">No tienes pendientes de correspondencia. Hoy es {{ today|date:"d/m/Y" }}.</p></section>
+{% endfor %}
+<section class="pj-panel">
+  {% if summary.stale %}<p><a href="{% url 'correspondence_org:followup_list' %}?seccion=antiguas">{{ summary.stale }} vencida{{ summary.stale|pluralize }} hace {{ summary.settings.stale_after_business_days }} o más días hábiles</a></p>{% endif %}
+  <p class="co-actions"><a class="button secondary" href="{% url 'correspondence_org:followup_list' %}">Todas las pendientes de mis obras</a></p>
+</section>
+{% endblock %}

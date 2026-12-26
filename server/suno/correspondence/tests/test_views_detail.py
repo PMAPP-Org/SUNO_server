@@ -99,6 +99,8 @@ class DetailTests(TestCase):
         response = self.client.post(
             self.base + "editar/",
             {
+                # El oculto con la fecha que mostró el formulario (C4a).
+                "shown_due": self.request.response_due_on.isoformat(),
                 "type": str(self.w.oficio.pk),
                 "subject": "Asunto corregido",
                 "document_date": "2026-03-20",

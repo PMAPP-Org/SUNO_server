@@ -50,14 +50,22 @@ from suno.core.policies import (
     can_close_correspondence,
     can_create_correspondence,
     can_link_correspondence,
+    can_reassign_correspondence,
     can_update_correspondence,
     can_void_correspondence,
 )
 from suno.core.scoping import scoped_qs
 from suno.materials.common import lock_project
 
+from .assignees import (
+    apply_assignment,
+    check_assignee,
+    default_assignee_id,
+    effective_assignee_id,
+)
 from .catalog import default_prefix
 from .common import CorrespondenceRejected, clean_reason
+from .deadlines import latest_due
 from .files import StagedFile, load_upload, register_staged, verify_staged
 from .states import INBOUND, OPEN_STATES, OUTBOUND, derive_state
 
@@ -71,8 +79,11 @@ __all__ = [
     "unlink_response",
     "void_communication",
     "CommunicationData",
+    "EditConflict",
+    "Shown",
     "current_state",
     "data_errors",
+    "due_too_far",
     "filing_number",
     "first_response_on",
     "link_errors",
@@ -123,6 +134,8 @@ class CommunicationData:
     source_url: str = ""
     #: Radicados de la obra a los que responde (solo al radicar, ⚑D13).
     responds_to: tuple[str, ...] = ()
+    #: C4a: responde por la comunicación. Al editar solo cuenta con `assign=True`.
+    assignee_id: UUID | None = None
 
 
 @dataclass
@@ -134,6 +147,13 @@ class _Parties:
 def filing_number(prefix: str, direction: str, year: int, sequence: int) -> str:
     """`PREFIJO-E|S-AAAA-NNNN`; con más de 9999 crece a 5 dígitos (spec 1.3)."""
     return f"{prefix}-{'E' if direction == INBOUND else 'S'}-{year}-{sequence:04d}"
+
+
+def due_too_far(received: date) -> str:
+    return (
+        f"La fecha límite no puede pasar del {latest_due(received):%d/%m/%Y}, 10 años después del "
+        "recibo o envío: revisa el año."
+    )
 
 
 def data_errors(data: CommunicationData, today: date) -> list[str]:
@@ -160,6 +180,8 @@ def data_errors(data: CommunicationData, today: date) -> list[str]:
         errors.append("Escribe la fecha límite de respuesta.")
     if data.response_due_on is not None and data.response_due_on < data.received_on:
         errors.append("La fecha límite no puede ser anterior a la de recibo o envío.")
+    if data.response_due_on is not None and data.response_due_on > latest_due(data.received_on):
+        errors.append(due_too_far(data.received_on))
     if len(data.external_reference.strip()) > MAX_REFERENCE:
         errors.append(f"La referencia externa pasa de {MAX_REFERENCE} caracteres.")
     url = clean_source_url(data.source_url)
@@ -457,6 +479,15 @@ def _link(ctx: RequestContext, request: Communication, response: Communication) 
     )
 
 
+def _check_assignee_choice(ctx: RequestContext, project: Project, user_id: UUID | None) -> None:
+    """C4a, spec 2 (⚑D2): al radicar, el Colaborador se pone a sí mismo o acepta el responsable
+    por defecto de la obra; asignar a otra persona es del Gestor."""
+    if user_id is None or user_id == ctx.user_id or can_reassign_correspondence(ctx, project):
+        return
+    if user_id != default_assignee_id(ctx, project):
+        raise PermissionDenied
+
+
 def _create(
     ctx: RequestContext,
     project: Project,
@@ -466,14 +497,22 @@ def _create(
     message_id: str,
     nonce: str | None,
     extra: dict[str, Any] | None = None,
+    optional_assignee: bool = False,
 ) -> Communication:
     """El registro, dentro de la transacción de quien llama: proyecto → `nonce` → contador →
-    comunicaciones citadas (⚑D24)."""
+    comunicaciones citadas (⚑D24). Con `optional_assignee` (la ingesta), un responsable que ya no
+    es válido se omite en vez de rechazar (revisión de C4a, M3)."""
     today = timezone.localdate()
     lock_project(ctx, project)
     if nonce is not None:
         _spend(ctx, nonce)
     kind, parties = _checked(ctx, data, None)
+    try:
+        assignee = check_assignee(ctx, project, data.assignee_id)
+    except CorrespondenceRejected:
+        if not optional_assignee:
+            raise
+        assignee = None
     prefix = _fixed_prefix(ctx, project)
     year = today.year
     sequence = _next_sequence(ctx, project, data.direction, year)
@@ -499,6 +538,8 @@ def _create(
         requires_response=data.requires_response,
         response_due_on=data.response_due_on if data.requires_response else None,
         registered_by_id=ctx.user_id,
+        assignee=assignee,
+        assigned_at=timezone.now() if assignee is not None else None,
     )
     _write_recipients(ctx, communication, data, parties)
     _write_files(ctx, communication, files)
@@ -508,7 +549,12 @@ def _create(
         ctx,
         action=AuditAction.COMMUNICATION_REGISTERED,
         target=f"communication:{communication.pk}",
-        metadata={**_metadata(communication), "files": len(files), **(extra or {})},
+        metadata={
+            **_metadata(communication),
+            "files": len(files),
+            "assignee": str(assignee.pk) if assignee is not None else None,
+            **(extra or {}),
+        },
     )
     return communication
 
@@ -549,6 +595,7 @@ def register_communication(
     errors = data_errors(data, timezone.localdate())
     if errors:
         raise CorrespondenceRejected(errors)
+    _check_assignee_choice(ctx, project, data.assignee_id)
     upload = load_upload(ctx, project, token)
     verify_staged(upload.files)
     with transaction.atomic():
@@ -585,7 +632,14 @@ def file_from_mail(
         raise CorrespondenceRejected(errors)
     with transaction.atomic():
         return _create(
-            ctx, project, data, files=files, message_id=message_id, nonce=None, extra=extra
+            ctx,
+            project,
+            data,
+            files=files,
+            message_id=message_id,
+            nonce=None,
+            extra=extra,
+            optional_assignee=True,
         )
 
 
@@ -610,12 +664,46 @@ EDITABLE = (
 )  # fmt: skip
 
 
+@dataclass(frozen=True)
+class Shown:
+    """Lo que mostraba el formulario de edición al abrirse (revisión de C4a, I1)."""
+
+    due: date | None
+    assignee_id: UUID | None
+
+
+class EditConflict(CorrespondenceRejected):
+    """La fecha límite o el responsable cambiaron mientras alguien editaba."""
+
+
+def _check_shown(ctx: RequestContext, communication: Communication, shown: Shown) -> None:
+    """Con la fila bloqueada. El responsable que cuenta es el efectivo, el que se muestra."""
+    errors: list[str] = []
+    due = communication.response_due_on
+    if due != shown.due:
+        now = f"Ahora es el {due:%d/%m/%Y}." if due else "Ahora no tiene fecha límite."
+        errors.append(f"La fecha límite cambió mientras editabas: revísala. {now}")
+    if effective_assignee_id(ctx, communication) != shown.assignee_id:
+        name = communication.assignee if effective_assignee_id(ctx, communication) else None
+        now = f"Ahora es {name}." if name else "Ahora no tiene responsable."
+        errors.append(f"El responsable cambió mientras editabas: revísalo. {now}")
+    if errors:
+        raise EditConflict(errors)
+
+
 def update_communication(
-    ctx: RequestContext, project: Project, communication_id: UUID, data: CommunicationData
+    ctx: RequestContext,
+    project: Project,
+    communication_id: UUID,
+    data: CommunicationData,
+    *,
+    assign: bool = False,
+    shown: Shown | None = None,
 ) -> Communication:
     """Spec 4: asunto, resumen, tipo, fechas, partes, referencia, enlace y respuesta requerida
     con su fecha límite. El radicado, el sentido y el proyecto no se tocan; una anulada no se
-    edita (⚑D14)."""
+    edita (⚑D14). `assign`: aplica también `data.assignee_id`, con las reglas de C4a (⚑D22).
+    `shown`: lo que vio quien edita; si ya no es lo actual, `EditConflict` y no se guarda nada."""
     if not can_update_correspondence(ctx, project):
         raise PermissionDenied
     errors = data_errors(data, timezone.localdate())
@@ -628,6 +716,8 @@ def update_communication(
             raise CorrespondenceRejected(["Una comunicación anulada no se edita."])
         if data.direction != communication.direction:
             raise CorrespondenceRejected(["El sentido de una comunicación no se cambia."])
+        if shown is not None:
+            _check_shown(ctx, communication, shown)
         if communication.requires_response and not data.requires_response:
             # Sin esto, los vínculos y el cierre quedan huérfanos y vuelven a contar si se marca
             # de nuevo (regresión de la revisión de C1).
@@ -635,6 +725,11 @@ def update_communication(
                 raise CorrespondenceRejected(["Quita primero las respuestas ligadas."])
             if communication.closed_without_response_at is not None:
                 raise CorrespondenceRejected(["La comunicación está cerrada sin respuesta."])
+        if communication.original_due_on is not None and not data.requires_response:
+            # C4a (⚑D17): el CHECK `communication_original_due_needs_response` daría un 500.
+            raise CorrespondenceRejected(
+                ["La comunicación está prorrogada: no se le quita la respuesta requerida."]
+            )
         _kind, parties = _checked(ctx, data, communication)
         inbound = communication.direction == INBOUND
         values: dict[str, Any] = {
@@ -665,6 +760,8 @@ def update_communication(
             target=f"communication:{communication.pk}",
             metadata={**_metadata(communication), "changed": changed},
         )
+        if assign:
+            apply_assignment(ctx, project, communication, data.assignee_id)
     return communication
 
 
