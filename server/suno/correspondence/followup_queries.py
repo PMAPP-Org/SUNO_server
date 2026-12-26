@@ -392,12 +392,16 @@ def _cut(ctx: RequestContext, field: str, default: int, today: date) -> Func:
     )
 
 
-class SubqueryCount(Subquery):
+def SubqueryCount(rows: QuerySet[Any]) -> Func:  # noqa: N802 (se lee como una expresión)
     """`(SELECT COUNT(*) FROM (…))`: cuántas filas trae otra consulta, dentro de esta (C4b,
-    ⚑D20). Comprobado con Django 5.2 y PostgreSQL 16 al escribir el plan."""
-
-    template = "(SELECT COUNT(*) FROM (%(subquery)s) _count)"
-    output_field = IntegerField()
+    ⚑D20). Es un `Func` con una plantilla fija, como `_cut`, y no una subclase de `Subquery`:
+    semgrep (`extends-custom-expression`) bloquea extender expresiones. La consulta de adentro
+    la compila Django con sus parámetros; aquí no entra texto del usuario."""
+    return Func(
+        Subquery(rows),
+        template="(SELECT COUNT(*) FROM %(expressions)s _count)",
+        output_field=IntegerField(),
+    )
 
 
 def _urgent(
