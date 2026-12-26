@@ -60,9 +60,9 @@ def register_workbook(rows: Sequence[Communication]) -> bytes:
 
 FOLLOWUP_SHEET = "Pendientes"
 FOLLOWUP_HEADER = [
-    "clase", "numero", "obra", "sentido", "obligacion", "tipo", "asunto", "contraparte",
+    "radicado", "obra", "sentido", "obligacion", "tipo", "asunto", "contraparte",
     "fecha_recibo_envio", "fecha_limite", "estado", "semaforo", "responsable",
-    "fecha_limite_original", "prorrogada_el", "motivo_prorroga",
+    "fecha_limite_original", "prorrogada_el", "motivo_prorroga", "clase",
 ]  # fmt: skip
 
 
@@ -75,23 +75,23 @@ def _followup_row(
         signal = followup_signal(state, row.due_on, today, settings, masculine=True)
         moved = row.baseline_due_on if row.baseline_due_on != row.due_on else None
         return [
-            "Entregable", row.code, row.project.name, DeliverableDirection(row.direction).label,
+            row.code, row.project.name, DeliverableDirection(row.direction).label,
             DELIVERABLE_OBLIGATIONS[row.direction], None, row.title, row.counterpart_entity.name,
             None, row.due_on.isoformat(), DELIVERABLE_STATE_LABELS[state],
             signal.text if signal else None, responsible,
-            moved.isoformat() if moved else None, None, None,
+            moved.isoformat() if moved else None, None, None, "Entregable",
         ]  # fmt: skip
     due, original = row.response_due_on, row.original_due_on
     signal = followup_signal(state, due, today, settings)
     extended = timezone.localtime(row.extended_at).date() if row.extended_at else None
     return [
-        "Respuesta", row.filing_number, row.project.name,
+        row.filing_number, row.project.name,
         "Entrante" if row.direction == "IN" else "Saliente",
         OBLIGATION_LABELS[obligation(row.direction)] if row.requires_response else None,
         row.type.name, row.subject, counterpart(row), row.received_on.isoformat(),
         due.isoformat() if due else None, STATE_LABELS[state], signal.text if signal else None,
         responsible, original.isoformat() if original else None,
-        extended.isoformat() if extended else None, row.extension_reason or None,
+        extended.isoformat() if extended else None, row.extension_reason or None, "Respuesta",
     ]  # fmt: skip
 
 

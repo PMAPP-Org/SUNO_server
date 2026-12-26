@@ -78,6 +78,6 @@ class MixedPagesTests(TestCase):
         response = self.client.get(EXPORT)
         sheet = zipfile.ZipFile(io.BytesIO(response.content)).read("xl/worksheets/sheet1.xml")
         text = sheet.decode()
-        for value in ("clase", "numero", "Entregable", "Respuesta", found.code, "Plan de calidad",
+        for value in ("clase", "radicado", "Entregable", "Respuesta", found.code, "Plan de calidad",
                       "Debemos entregar", "2026-03-16"):  # fmt: skip
             self.assertIn(value, text)

@@ -4,8 +4,10 @@ las de concurrencia (M9), en `test_deliverable_concurrency`."""
 
 from __future__ import annotations
 
+import io
 import re
 import unittest
+import zipfile
 from datetime import date
 from typing import Any
 from unittest import mock
@@ -13,7 +15,7 @@ from unittest import mock
 from django.http import Http404
 from django.test import TestCase
 
-from suno.core.models import DeliverableSeries, Task
+from suno.core.models import Deliverable, DeliverableSeries, Task
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -31,6 +33,7 @@ from suno.correspondence.deliverables import (
 
 from .deliverable_factories import item, letter
 from .factories import TODAY, corr_world
+from .followup_factories import comm
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -122,6 +125,27 @@ class AuthorshipTests(ReviewCase):
         take_deliverable(w.ctx(w.contributor), w.project, free.pk)
         free.refresh_from_db()
         self.assertEqual((free.updated_by_id, free.detached), (w.contributor.pk, False))
+
+
+@skip_without_db
+class FollowupExcelTests(ReviewCase):
+    def test_the_header_keeps_radicado_and_adds_clase_at_the_end(self) -> None:
+        """M6: el encabezado de C4a no cambia; «clase» va al final."""
+        w = self.w
+        found = item(w, TODAY, title="Plan de calidad")
+        sent = comm(w, TODAY, subject="Solicitud")
+        self.client.force_login(w.admin)
+        response = self.client.get("/plataforma/correspondencia/pendientes/todas.xlsx")
+        book = zipfile.ZipFile(io.BytesIO(response.content))
+        strings = book.read("xl/sharedStrings.xml").decode() if "xl/sharedStrings.xml" in \
+            book.namelist() else ""  # fmt: skip
+        sheet = book.read("xl/worksheets/sheet1.xml").decode() + strings
+        self.assertLess(sheet.index("radicado"), sheet.index("obra"))
+        self.assertLess(sheet.index("motivo_prorroga"), sheet.index("clase"))
+        self.assertNotIn(">numero<", sheet)
+        for value in (found.code, sent.filing_number, "Entregable", "Respuesta"):
+            self.assertIn(value, sheet)
+        self.assertEqual(Deliverable.objects.count(), 1)
 
 
 @skip_without_db
