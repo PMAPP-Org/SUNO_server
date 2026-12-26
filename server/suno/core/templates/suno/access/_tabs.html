@@ -1,0 +1,4 @@
+<nav class="access-tabs" aria-label="Vistas de accesos">
+  <a href="{% url 'access_control:matrix' %}" {% if tab == "projects" %}aria-current="page"{% endif %}>Por proyecto</a>
+  <a href="{% url 'access_control:matrix' %}?vista=usuarios" {% if tab == "users" %}aria-current="page"{% endif %}>Por usuario</a>
+</nav>

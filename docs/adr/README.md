@@ -51,3 +51,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0044](0044-registro-de-correspondencia.md) | Registro de correspondencia por obra, radicado y estado derivado | Aceptada |
 | [0045](0045-ingesta-de-correo-por-imap.md) | Ingesta de correo por IMAP, credenciales cifradas y clasificación en orden fijo | Aceptada |
 | [0046](0046-conector-microsoft-graph.md) | Microsoft 365 y Outlook por Graph, con permisos delegados y dos lectores en un flujo | Aceptada |
+| [0047](0047-rol-por-proyecto-en-los-accesos.md) | Rol propio por proyecto en los accesos | Aceptada |

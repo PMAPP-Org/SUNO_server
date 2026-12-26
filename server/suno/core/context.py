@@ -117,6 +117,23 @@ class SectionAccess:
     role: SectionRoleValue
     scope: str
     project_ids: frozenset[UUID] = frozenset()
+    #: Solo los proyectos cuyo rol difiere de ``role``. Tupla, para seguir siendo hashable.
+    project_roles: tuple[tuple[UUID, SectionRoleValue], ...] = ()
+
+    def role_for(self, project_id: UUID | None) -> SectionRoleValue:
+        """Rol vigente en el proyecto: el propio si lo tiene, o el de la sección."""
+        if self.scope != AccessScope.ORGANIZATION:
+            for candidate, role in self.project_roles:
+                if candidate == project_id:
+                    return role
+        return self.role
+
+    @property
+    def effective_roles(self) -> frozenset[SectionRoleValue]:
+        """Roles que ejerce de verdad en algún proyecto de su alcance."""
+        if self.scope == AccessScope.ORGANIZATION or not self.project_ids:
+            return frozenset({self.role})
+        return frozenset(self.role_for(project_id) for project_id in self.project_ids)
 
     def covers_project(self, project_id: UUID) -> bool:
         return self.scope == AccessScope.ORGANIZATION or project_id in self.project_ids
@@ -186,7 +203,9 @@ class RequestContext:
         if not self.is_member:
             return False
         access = self.access_for(section)
-        if access is None or not role_has_capability(access.section, access.role, capability):
+        if access is None or not role_has_capability(
+            access.section, access.role_for(project_id), capability
+        ):
             return False
         if access.scope == AccessScope.ORGANIZATION:
             return True
@@ -221,7 +240,7 @@ def resolve_request_context(principal: Principal) -> RequestContext:
     )
     section_access: tuple[SectionAccess, ...] = ()
     if roles:
-        grouped: dict[tuple[str, str, str], set[UUID]] = {}
+        grouped: dict[tuple[str, str, str], dict[UUID, str]] = {}
         rows = (
             SectionGrant.objects.filter(
                 user_id=principal.user_id,
@@ -229,20 +248,31 @@ def resolve_request_context(principal: Principal) -> RequestContext:
                 active=True,
             )
             .order_by("section", "project_scopes__project_id")
-            .values_list("section", "role", "scope", "project_scopes__project_id")
+            .values_list(
+                "section",
+                "role",
+                "scope",
+                "project_scopes__project_id",
+                "project_scopes__role",
+            )
         )
-        for section, role, scope, project_id in rows:
-            projects = grouped.setdefault((section, role, scope), set())
+        for section, role, scope, project_id, project_role in rows:
+            projects = grouped.setdefault((section, role, scope), {})
             if project_id is not None:
-                projects.add(project_id)
+                projects[project_id] = project_role or role
         section_access = tuple(
             SectionAccess(
                 section=section,
                 role=role,
                 scope=scope,
-                project_ids=frozenset(project_ids),
+                project_ids=frozenset(projects),
+                project_roles=tuple(
+                    (project_id, project_role)
+                    for project_id, project_role in projects.items()
+                    if project_role != role
+                ),
             )
-            for (section, role, scope), project_ids in grouped.items()
+            for (section, role, scope), projects in grouped.items()
         )
     return RequestContext(
         user_id=principal.user_id,
