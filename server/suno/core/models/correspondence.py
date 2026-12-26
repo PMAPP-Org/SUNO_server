@@ -835,6 +835,9 @@ class Deliverable(OrgScopedModel):
         on_delete=models.PROTECT,
         related_name="occurrences",
     )
+    #: El lugar de la ocurrencia en la regla de su serie (1, 2, …): editar la serie empareja
+    #: cada lugar con su fecha nueva (revisión de C4b, I1). Nulo en un entregable suelto.
+    series_index = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     #: La ocurrencia se cambió a mano: editar la serie ya no la toca (spec 1.3, ⚑D17).
     detached = models.BooleanField(default=False, db_default=False, editable=False)
     waived_at = models.DateTimeField(null=True, blank=True)
@@ -872,6 +875,14 @@ class Deliverable(OrgScopedModel):
             ),
             _closing_ok("waived_at", "waived_by", "waived_reason", "deliverable_waive_ok"),
             _closing_ok("voided_at", "voided_by", "void_reason", "deliverable_void_ok"),
+            models.UniqueConstraint(
+                fields=["series", "series_index"], name="deliverable_series_index_uq"
+            ),
+            models.CheckConstraint(
+                condition=Q(series__isnull=True, series_index__isnull=True)
+                | Q(series__isnull=False, series_index__isnull=False, series_index__gte=1),
+                name="deliverable_series_index_ok",
+            ),
         ]
         indexes = [
             # "Mis pendientes", el contador y el calendario (⚑D19).

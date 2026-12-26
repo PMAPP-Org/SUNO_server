@@ -97,6 +97,8 @@ __all__ = [
 MAX_TITLE = 300
 MAX_DESCRIPTION = 5000
 MAX_REFERENCE = 200
+#: La fecha más antigua de un entregable (revisión de C4b, I2), como el calendario del mes.
+OLDEST_DUE = date(2000, 1, 1)
 CODE_PREFIX = "ENT"
 ALREADY_CREATED = "Este entregable ya se creó: el formulario se envió dos veces."
 #: Lo que dice "Editar" de cada campo que cambió mientras alguien editaba (⚑D26).
@@ -190,6 +192,11 @@ def data_errors(data: DeliverableData, today: date) -> list[str]:
         errors.append("Elige la contraparte.")
     if data.due_on is None:
         errors.append("Elige la fecha de entrega.")
+    elif data.due_on < OLDEST_DUE:
+        # Revisión de C4b, I2: un año sin sentido (el 1) no llega al calendario de festivos.
+        errors.append(
+            f"La fecha de entrega no puede ser anterior al {OLDEST_DUE:%d/%m/%Y}: revisa el año."
+        )
     elif data.due_on > latest_due(today):
         errors.append(
             f"La fecha de entrega no puede pasar del {latest_due(today):%d/%m/%Y}: revisa el año."
@@ -300,7 +307,9 @@ def _record(ctx: RequestContext, action: str, deliverable: Deliverable, **extra:
 
 def _touch(deliverable: Deliverable) -> list[str]:
     """Marca como cambiada a mano una ocurrencia de una serie (⚑D17). Devuelve el campo que
-    hay que sumar a `update_fields`."""
+    hay que sumar a `update_fields`. Solo la marcan los cambios de fecha o de contenido
+    (editar, reprogramar) y ligar una entrega; el responsable no (revisión de C4b, I1): quien
+    toma una ocurrencia la sigue teniendo cuando se edita la serie."""
     if deliverable.series_id is None or deliverable.detached:
         return []
     deliverable.detached = True
@@ -550,7 +559,8 @@ def apply_deliverable_assignment(
     before = deliverable.assignee
     deliverable.assignee = user
     deliverable.assigned_at = timezone.now() if user is not None else None
-    deliverable.save(update_fields=["assignee", "assigned_at", *_touch(deliverable)])
+    deliverable.updated_by_id = ctx.user_id
+    deliverable.save(update_fields=["assignee", "assigned_at", "updated_by", "updated_at"])
     _record(
         ctx,
         AuditAction.DELIVERABLE_ASSIGNED,
@@ -629,7 +639,10 @@ def waive_deliverable(
         deliverable.waived_at = timezone.now()
         deliverable.waived_by_id = ctx.user_id
         deliverable.waived_reason = text
-        deliverable.save(update_fields=["waived_at", "waived_by", "waived_reason"])
+        deliverable.updated_by_id = ctx.user_id
+        deliverable.save(
+            update_fields=["waived_at", "waived_by", "waived_reason", "updated_by", "updated_at"]
+        )
         _record(ctx, AuditAction.DELIVERABLE_WAIVED, deliverable, reason=text)
     return deliverable
 
@@ -652,7 +665,10 @@ def void_deliverable(
         deliverable.voided_at = timezone.now()
         deliverable.voided_by_id = ctx.user_id
         deliverable.void_reason = text
-        deliverable.save(update_fields=["voided_at", "voided_by", "void_reason"])
+        deliverable.updated_by_id = ctx.user_id
+        deliverable.save(
+            update_fields=["voided_at", "voided_by", "void_reason", "updated_by", "updated_at"]
+        )
         _record(ctx, AuditAction.DELIVERABLE_VOIDED, deliverable, reason=text)
     return deliverable
 
@@ -709,9 +725,8 @@ def link_submission(
             communication=communication,
             linked_by_id=ctx.user_id,
         )
-        touched = _touch(deliverable)
-        if touched:
-            deliverable.save(update_fields=touched)
+        deliverable.updated_by_id = ctx.user_id
+        deliverable.save(update_fields=[*_touch(deliverable), "updated_by", "updated_at"])
         _record(
             ctx,
             AuditAction.DELIVERABLE_SUBMITTED,

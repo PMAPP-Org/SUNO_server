@@ -52,6 +52,9 @@ def item(
         "created_by": world.admin,
     }
     fields.update(values)
+    if fields.get("series") is not None and "series_index" not in fields:
+        # El siguiente lugar libre de la serie (revisión de C4b, I1).
+        fields["series_index"] = Deliverable.objects.filter(series=fields["series"]).count() + 1
     found = Deliverable(**fields)
     if save:
         found.save()

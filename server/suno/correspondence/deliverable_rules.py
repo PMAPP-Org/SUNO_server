@@ -17,6 +17,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from suno.projects.workdays import WorkCalendar
+
 from .deadlines import holiday_calendar
 from .states import INBOUND, OUTBOUND, OVERDUE, PENDING
 
@@ -191,10 +193,20 @@ class SeriesDates:
     capped: bool
     #: 24 meses después de la primera fecha: ninguna fecha llega a este día.
     horizon: date
+    #: Fechas de la regla que ya pasaron y no se crean (revisión de C4b, M1).
+    past: int = 0
+
+
+def _shift(day: date, step: timedelta, working: WorkCalendar) -> date:
+    while not working.is_working(day):
+        day += step
+    return day
 
 
 def series_dates(rule: SeriesRule) -> SeriesDates:
-    """Spec 1.3. `rule` ya pasó `rule_errors`."""
+    """Spec 1.3. `rule` ya pasó `rule_errors`. Una fecha corrida al día hábil no sale del rango
+    pedido (revisión de C4b, M1): si al anterior queda antes de la primera entrega o al
+    siguiente pasa de «Hasta», se corre al otro lado; si tampoco cabe, no se crea."""
     horizon = add_months(rule.start_on, MAX_MONTHS)
     found: list[date] = []
     capped = False
@@ -209,13 +221,16 @@ def series_dates(rule: SeriesRule) -> SeriesDates:
         found.append(day)
     step = {NEXT: ONE_DAY, PREVIOUS: -ONE_DAY}.get(rule.adjust)
     if step is not None:
-        # Un año antes por el ajuste hacia atrás de un 1 de enero.
-        working = holiday_calendar(rule.start_on.year - 1, horizon.year)
+        # Un año antes y uno después por el ajuste de un 1 de enero o un 31 de diciembre.
+        working = holiday_calendar(rule.start_on.year - 1, horizon.year + 1)
+        last = rule.end_on or date.max
         moved = []
         for day in found:
-            while not working.is_working(day):
-                day += step
-            moved.append(day)
+            shifted = _shift(day, step, working)
+            if not rule.start_on <= shifted <= last:
+                shifted = _shift(day, -step, working)
+            if rule.start_on <= shifted <= last:
+                moved.append(shifted)
         # Dos fechas que caen en el mismo día hábil (cada día, un fin de semana) son una sola.
         found = sorted(set(moved))
     return SeriesDates(dates=tuple(found), capped=capped, horizon=horizon)

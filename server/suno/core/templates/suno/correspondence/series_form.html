@@ -39,6 +39,7 @@
     <section aria-labelledby="se-preview" class="co-term">
       <h3 id="se-preview">Estas son las fechas</h3>
       {% if capped %}<p class="co-warning" role="status">{{ capped }}</p>{% endif %}
+      {% if preview.past %}<p class="cl-note" role="status">{{ preview.past }} fecha{{ preview.past|pluralize }} de la regla ya pas{{ preview.past|pluralize:"ó,aron" }} y no se crea{{ preview.past|pluralize:",n" }}.</p>{% endif %}
       <ol>{% for day in preview.dates %}<li>{{ day|date:"l d/m/Y" }}</li>{% endfor %}</ol>
     </section>
     {% endif %}

@@ -69,6 +69,7 @@ class DeliverablesMigrationTests(unittest.TestCase):
             org_id=org.pk, project_id=project.pk, code="ENT-0001", title="Informe mensual",
             origin="contract", direction="OUT", counterpart_entity_id=entity.pk,
             due_on=date(2026, 4, 6), baseline_due_on=date(2026, 4, 6), series_id=series.pk,
+            series_index=1,
             created_by_id=user.pk,
         )  # fmt: skip
         new.get_model("core", "DeliverableSubmission").objects.create(

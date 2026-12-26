@@ -98,16 +98,33 @@ class BusinessDayTests(SimpleTestCase):
     ONE = {"frequency": MONTHLY, "count": 1}
 
     def test_next_and_previous_working_day(self) -> None:
-        for start, adjust, expected in (
-            (date(2027, 3, 22), NEXT, date(2027, 3, 23)),  # San José, lunes
-            (date(2027, 3, 22), PREVIOUS, date(2027, 3, 19)),
-            (date(2027, 5, 1), NEXT, date(2027, 5, 3)),  # sábado y festivo
-            (date(2027, 5, 1), PREVIOUS, date(2027, 4, 30)),
-            (date(2027, 1, 1), PREVIOUS, date(2026, 12, 31)),  # cruza el año
-            (date(2027, 3, 25), NEXT, date(2027, 3, 29)),  # Jueves Santo a lunes
+        # Para «anterior», la primera entrega es el día 1 y la regla cae en el festivo: así la
+        # fecha corrida no queda antes de la primera (revisión de C4b, M1).
+        for start, day, adjust, expected in (
+            (date(2027, 3, 22), None, NEXT, date(2027, 3, 23)),  # San José, lunes
+            (date(2027, 3, 1), 22, PREVIOUS, date(2027, 3, 19)),
+            (date(2027, 5, 1), None, NEXT, date(2027, 5, 3)),  # sábado y festivo
+            (date(2027, 4, 1), 1, PREVIOUS, date(2027, 4, 30)),  # el 1 de mayo
+            (date(2026, 12, 1), 1, PREVIOUS, date(2026, 12, 31)),  # cruza el año
+            (date(2027, 3, 25), None, NEXT, date(2027, 3, 29)),  # Jueves Santo a lunes
         ):
             with self.subTest(start=start, adjust=adjust):
-                self.assertEqual(dates(start_on=start, adjust=adjust, **self.ONE), [expected])
+                found = dates(start_on=start, day_of_month=day, adjust=adjust, frequency=MONTHLY,
+                              count=2 if day == 1 else 1)  # fmt: skip
+                self.assertEqual(found[-1], expected)
+
+    def test_the_adjusted_date_stays_in_the_range(self) -> None:
+        """Revisión de C4b, M1: al anterior quedaría antes de la primera entrega, o al siguiente
+        pasaría de «Hasta»: se corre al otro lado."""
+        # El 1/1/2027 es festivo: al anterior sería el 31/12/2026; queda el lunes 4.
+        self.assertEqual(dates(frequency=MONTHLY, start_on=date(2027, 1, 1), count=1,
+                               adjust=PREVIOUS), [date(2027, 1, 4)])  # fmt: skip
+        # El 1/5/2027 es sábado y festivo y «Hasta» es ese día: al siguiente pasaría; queda el 30/4.
+        self.assertEqual(
+            dates(frequency=MONTHLY, start_on=date(2027, 4, 1), day_of_month=1,
+                  end_on=date(2027, 5, 1), adjust=NEXT),
+            [date(2027, 4, 1), date(2027, 4, 30)],
+        )  # fmt: skip
 
     def test_two_dates_on_the_same_working_day_are_one(self) -> None:
         # Del 9 al 11 de enero de 2027: sábado, domingo y Reyes (lunes).
