@@ -28,7 +28,7 @@
 </section>
 <section class="cl-panel" aria-labelledby="de-submissions">
   <h2 id="de-submissions">Entregas</h2>
-  {% if submissions %}<ul>{% for link in submissions %}<li><a href="{% url 'correspondence:detail' project.pk link.communication_id %}">{{ link.communication.filing_number }}</a> · {{ link.communication.received_on|date:"d/m/Y" }} · {{ link.communication.subject }}{% if link.communication.voided_at %} <small class="cl-note">(anulada: no cuenta)</small>{% endif %}
+  {% if submissions %}<ul>{% for link, unlink_form in submissions %}<li><a href="{% url 'correspondence:detail' project.pk link.communication_id %}">{{ link.communication.filing_number }}</a> · {{ link.communication.received_on|date:"d/m/Y" }} · {{ link.communication.subject }}{% if link.communication.voided_at %} <small class="cl-note">(anulada: no cuenta)</small>{% endif %}
     {% if can_unlink %}<details class="co-discard"><summary>Desligar</summary><form method="post" action="{% url 'correspondence:deliverable_unlink' project.pk deliverable.pk link.pk %}" class="co-form">
       {% include "suno/correspondence/_field.html" with field=unlink_form.reason %}
       {% csrf_token %}

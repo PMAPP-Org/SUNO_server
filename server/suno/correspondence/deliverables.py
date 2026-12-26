@@ -234,6 +234,9 @@ def check_references(
             errors.append("La tarea debe ser del cronograma de esta obra.")
         elif task.retired_in_id is not None and not kept:
             errors.append("Esa tarea ya no está en el cronograma vigente de la obra.")
+        elif task.is_summary and not kept:
+            # Revisión de C4b, M4: la lista solo ofrece tareas que no son resumen.
+            errors.append("Elige una tarea del cronograma que no sea un resumen.")
     if errors:
         raise CorrespondenceRejected(errors)
 
@@ -738,10 +741,15 @@ def link_submission(
 
 
 def unlink_submission(
-    ctx: RequestContext, project: Project, submission_id: UUID, reason: str
+    ctx: RequestContext,
+    project: Project,
+    deliverable_id: UUID,
+    submission_id: UUID,
+    reason: str,
 ) -> Deliverable:
     """Quita una entrega equivocada: el Gestor, con motivo (spec 1.2). Si era la única, el
-    entregable vuelve a pendiente o vencido."""
+    entregable vuelve a pendiente o vencido. La entrega tiene que ser del entregable de la URL
+    (revisión de C4b, M3): si no, 404."""
     if not can_manage_deliverables(ctx, project):
         raise PermissionDenied
     text = clean_reason(reason, "para desligar la entrega")
@@ -750,7 +758,7 @@ def unlink_submission(
         link = (
             scoped_qs(ctx, DeliverableSubmission)
             .select_related("communication")
-            .filter(pk=submission_id, deliverable__project=project)
+            .filter(pk=submission_id, deliverable_id=deliverable_id, deliverable__project=project)
             .first()
         )
         if link is None:

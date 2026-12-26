@@ -125,10 +125,10 @@ class SubmissionTests(TestCase):
         found, sent = item(w, DUE), letter(w, DUE)
         link = self.link(found, sent)
         with self.assertRaises(PermissionDenied):
-            unlink_submission(w.ctx(w.contributor), w.project, link.pk, REASON)
+            unlink_submission(w.ctx(w.contributor), w.project, found.pk, link.pk, REASON)
         with self.assertRaises(CorrespondenceRejected):
-            unlink_submission(w.ctx(), w.project, link.pk, "corto")
-        unlink_submission(w.ctx(), w.project, link.pk, REASON)
+            unlink_submission(w.ctx(), w.project, found.pk, link.pk, "corto")
+        unlink_submission(w.ctx(), w.project, found.pk, link.pk, REASON)
         self.assertEqual(self.state(found), "overdue")
         event = AuditEvent.objects.get(action="deliverable.unlinked")
         self.assertEqual((event.metadata["reason"], event.metadata["filing_number"]),

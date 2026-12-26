@@ -4,14 +4,16 @@ las de concurrencia (M9), en `test_deliverable_concurrency`."""
 
 from __future__ import annotations
 
+import re
 import unittest
 from datetime import date
 from typing import Any
 from unittest import mock
 
+from django.http import Http404
 from django.test import TestCase
 
-from suno.core.models import DeliverableSeries
+from suno.core.models import DeliverableSeries, Task
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -22,10 +24,12 @@ from suno.correspondence.deliverables import (
     DeliverableData,
     assign_deliverable,
     create_deliverable,
+    link_submission,
     take_deliverable,
+    unlink_submission,
 )
 
-from .deliverable_factories import item
+from .deliverable_factories import item, letter
 from .factories import TODAY, corr_world
 
 setUpModule = setup_test_database
@@ -65,6 +69,39 @@ class OldDateTests(ReviewCase):
 
 
 @skip_without_db
+class SummaryTaskTests(ReviewCase):
+    def test_a_summary_task_is_rejected_unless_already_linked(self) -> None:
+        """M4: la lista no ofrece tareas resumen; el servicio tampoco las acepta."""
+        w = self.w
+        summary = Task.objects.create(
+            org=w.org, project=w.project, uid=1, outline_number="1", outline_level=1,
+            sort_order=1, name="Etapa 1", is_summary=True,
+        )  # fmt: skip
+        self.assertEqual(
+            self.rejected(task_id=summary.pk),
+            ["Elige una tarea del cronograma que no sea un resumen."],
+        )
+
+
+@skip_without_db
+class UnlinkUrlTests(ReviewCase):
+    def test_the_submission_must_belong_to_the_deliverable_of_the_url(self) -> None:
+        """M3: desligar con el id de otra entrega de la misma obra da 404."""
+        w = self.w
+        mine, other = item(w, date(2026, 4, 6)), item(w, date(2026, 4, 6))
+        sent = letter(w, TODAY)
+        link = link_submission(w.ctx(), w.project, other.pk, sent.filing_number)
+        with self.assertRaises(Http404):
+            unlink_submission(w.ctx(), w.project, mine.pk, link.pk, "Se ligó a otro entregable.")
+        self.assertTrue(other.submissions.filter(pk=link.pk).exists())
+        url = (f"/plataforma/proyectos/{w.project.pk}/correspondencia/entregables/{mine.pk}/"
+               f"desligar/{link.pk}/")  # fmt: skip
+        self.client.force_login(w.admin)
+        response = self.client.post(url, {"desligar-reason": "Se ligó a otro entregable."})
+        self.assertEqual(response.status_code, 404)
+
+
+@skip_without_db
 class AuthorshipTests(ReviewCase):
     def test_assigning_records_who_and_does_not_detach(self) -> None:
         """M7 e I1: cambiar el responsable deja quién y cuándo, y no marca la ocurrencia como
@@ -85,6 +122,24 @@ class AuthorshipTests(ReviewCase):
         take_deliverable(w.ctx(w.contributor), w.project, free.pk)
         free.refresh_from_db()
         self.assertEqual((free.updated_by_id, free.detached), (w.contributor.pk, False))
+
+
+@skip_without_db
+class DetailIdsTests(ReviewCase):
+    def test_each_unlink_form_has_its_own_ids(self) -> None:
+        """M8: dos entregas ligadas no repiten el `id` del campo del motivo."""
+        w = self.w
+        found = item(w, date(2026, 4, 6))
+        for when in (date(2026, 3, 18), TODAY):
+            link_submission(w.ctx(), w.project, found.pk, letter(w, when).filing_number)
+        self.client.force_login(w.admin)
+        page = self.client.get(
+            f"/plataforma/proyectos/{w.project.pk}/correspondencia/entregables/{found.pk}/"
+        ).content.decode()
+        ids = re.findall(r'id="(id_desligar[^"]*)"', page)
+        self.assertEqual(len(ids), 2)
+        self.assertEqual(len(set(ids)), 2)
+        self.assertEqual(page.count('name="desligar-reason"'), 2)
 
 
 @skip_without_db

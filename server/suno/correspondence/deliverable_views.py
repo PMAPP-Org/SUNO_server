@@ -408,7 +408,12 @@ def deliverable_detail(
         ),
         shift=(deliverable.due_on - deliverable.baseline_due_on).days,
         task_warnings=task_warnings(deliverable),
-        submissions=submissions_of(ctx, deliverable),
+        # Un formulario por entrega con su propio prefijo de `id` (revisión de C4b, M8); el
+        # nombre del campo sigue siendo `desligar-reason`.
+        submissions=[
+            (link, ReasonForm(prefix="desligar", auto_id=f"id_desligar_{link.pk}_%s"))
+            for link in submissions_of(ctx, deliverable)
+        ],
         suggestions=filing_suggestions(ctx, project, deliverable) if can_link else [],
         assignee=deliverable.assignee if effective is not None else None,
         can_edit=can_update_deliverable(ctx, project) and not voided,
@@ -430,7 +435,6 @@ def deliverable_detail(
         reschedule_form=RescheduleForm(initial={"shown_due": deliverable.due_on}),
         waive_form=ReasonForm(prefix="cierre"),
         void_form=ReasonForm(prefix="anulacion"),
-        unlink_form=ReasonForm(prefix="desligar"),
         reschedules=[
             (
                 event,
@@ -559,7 +563,7 @@ def deliverable_unlink(
         request,
         project,
         deliverable_id,
-        lambda: unlink_submission(ctx, project, submission_id, reason),
+        lambda: unlink_submission(ctx, project, deliverable_id, submission_id, reason),
         "Entrega desligada.",
     )
 
