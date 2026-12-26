@@ -9,8 +9,9 @@ from datetime import date
 from django.utils import timezone
 
 from suno.backoffice.export import safe_cell, to_xlsx
-from suno.core.models import Communication
+from suno.core.models import Communication, Deliverable, DeliverableDirection, DeliverableOrigin
 
+from .deliverable_rules import STATE_LABELS as DELIVERABLE_STATE_LABELS
 from .followup_rules import FollowupSettings, followup_signal
 from .queries import counterpart
 from .states import OBLIGATION_LABELS, STATE_LABELS, obligation
@@ -98,3 +99,46 @@ def followup_workbook(
             ]
         )
     return to_xlsx(FOLLOWUP_HEADER, body, sheet_name=FOLLOWUP_SHEET)
+
+
+DELIVERABLE_SHEET = "Entregables"
+DELIVERABLE_HEADER = [
+    "codigo", "que_hay_que_entregar", "quien_entrega", "origen", "pedido_en", "contraparte",
+    "tipo_esperado", "referencia_contrato", "responsable", "fecha_entrega", "fecha_inicial",
+    "corrimiento_dias", "estado", "primera_entrega", "serie", "tarea", "fin_tarea",
+]  # fmt: skip
+
+
+def deliverables_workbook(rows: Sequence[Deliverable]) -> bytes:
+    """La lista de entregables de la obra (spec 3.1): la convención de C1 más la serie, la
+    tarea, la primera entrega y el corrimiento (`due_on − baseline_due_on`, en días). `rows`
+    viene de `deliverable_queries.deliverable_rows`."""
+    body = []
+    for row in rows:
+        first = getattr(row, "first_submitted_on", None)
+        task = row.task
+        body.append(
+            [
+                safe_cell(value)
+                for value in (
+                    row.code,
+                    row.title,
+                    DeliverableDirection(row.direction).label,
+                    DeliverableOrigin(row.origin).label,
+                    row.source_communication.filing_number if row.source_communication else None,
+                    row.counterpart_entity.name,
+                    row.expected_type.name if row.expected_type else None,
+                    row.contract_reference or None,
+                    str(row.assignee) if getattr(row, "fu_assignee", None) else None,
+                    row.due_on.isoformat(),
+                    row.baseline_due_on.isoformat(),
+                    (row.due_on - row.baseline_due_on).days,
+                    DELIVERABLE_STATE_LABELS[str(getattr(row, "state", ""))],
+                    first.isoformat() if first else None,
+                    row.series.title if row.series else None,
+                    str(task) if task else None,
+                    task.finish.isoformat() if task and task.finish else None,
+                )
+            ]
+        )
+    return to_xlsx(DELIVERABLE_HEADER, body, sheet_name=DELIVERABLE_SHEET)
