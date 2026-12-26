@@ -354,3 +354,13 @@ Cambios durante la ejecución, fuera del plan:
 - **A 767 px o menos, cada fila de «Mis pendientes» y de la lista es una ficha:** con la tabla desplazada no se veía el estado.
 - **Con la prórroga en el tope,** el detalle lo dice y no muestra el formulario, que el servicio rechazaría siempre.
 - **Más de 10 años de atraso:** el semáforo dice «Venció el …» sin contar días. Con un año mal escrito (`0026`) el calendario de festivos no alcanza y una sola fila dejaba con error toda la lista.
+
+Cambios tras la revisión de código:
+
+- **Edición con un formulario viejo (precisa D22):** si la fecha límite o el responsable cambiaron mientras alguien editaba, no se guarda nada y se muestran los valores actuales, aunque el usuario no hubiera tocado esos campos.
+- **Máximo de la fecha límite:** 10 años desde el recibo o envío, al radicar, editar y prorrogar. Una fila anterior fuera de ese rango se abre y se corrige.
+- **Tomar y soltar (precisa §2 y D26):** son acciones aparte de reasignar. Si otra persona ya la tiene, un mensaje dice quién, también al Gestor.
+- **Filtro «Responsable» de la lista (§3.3):** solo las personas que pueden ser responsables en alguna obra visible.
+- **Ingesta (§5.7):** si el responsable por defecto deja de ser válido justo al radicar, se radica sin responsable.
+- **Tope de la Ley 1755 al editar (§1.4):** pasar del tope con una edición manual no se bloquea; al guardar sale una advertencia.
+- **Semáforo en el registro de la obra (§3.4 y §5.3):** lo que no está por vencer dice «Pendiente», porque la fecha límite está en la columna de al lado. En el detalle, en «Mis pendientes» y en la lista sigue «Vence el dd/mm/aaaa».

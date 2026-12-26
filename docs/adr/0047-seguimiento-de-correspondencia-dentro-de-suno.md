@@ -17,7 +17,9 @@ C1 registra las comunicaciones y deriva su estado; C2 y C3 radican el correo sol
 
 **4. Los umbrales en días hábiles se convierten en fechas de corte.** La regla de las secciones está en Python (`followup_rules.section_of`) y en SQL (`followup_queries.section_filters`), con una prueba que comprueba que coinciden, como el estado de C1. El contador se calcula en `platform_navigation` con una sola consulta: la configuración entra como subconsulta que elige la fecha de corte en un arreglo calculado en Python. Si falla, el menú sale sin número.
 
-**5. Prórroga según el art. 14 de la Ley 1755 de 2015.** Los tipos marcados como sujetos a la ley no pasan del doble del plazo inicial, contado con el plazo que resuelve la obra y no con una fecha editada a mano. `response_due_on` pasa a la nueva fecha (el estado derivado no cambia) y `original_due_on` guarda la primera.
+**5. Prórroga según el art. 14 de la Ley 1755 de 2015.** Los tipos marcados como sujetos a la ley no pasan del doble del plazo inicial, contado con el plazo que resuelve la obra y no con una fecha editada a mano. `response_due_on` pasa a la nueva fecha (el estado derivado no cambia) y `original_due_on` guarda la primera. El tope es estricto en la prórroga. Al editar la fecha límite a mano es solo una advertencia («La fecha límite pasa del tope de la Ley 1755»): la edición corrige errores de captura y puede hacerla un Colaborador, y bloquearla impediría guardar una fecha que la contraparte sí aceptó. Toda fecha límite tiene un máximo de 10 años desde el recibo o envío.
+
+**6. Nada se pisa sin avisar.** «Tomarla» solo vale si la comunicación no tiene responsable o ya es propia, también para el Gestor; quitársela a otro es reasignar. El formulario de edición lleva la fecha límite y el responsable que mostró: si cambiaron mientras tanto, no guarda y pide revisarlos. Esos valores vienen del navegador, así que solo detectan cambios; los permisos se deciden con la fila bloqueada.
 
 ## Consecuencias
 

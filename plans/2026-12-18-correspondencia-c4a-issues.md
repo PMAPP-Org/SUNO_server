@@ -39,8 +39,8 @@ Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-00
 
 ### 5. Correspondencia: volver a una versión anterior a la 0040 pierde responsables y prórrogas
 
-**Qué pasa.** Revertir la migración 0040 borra las columnas y las dos tablas de configuración.
-**Por qué se dejó así.** La versión anterior no las conoce; la fecha límite prorrogada sí se conserva.
+**Qué pasa.** Revertir la migración 0040 borra las columnas y las dos tablas de configuración. Si después se vuelve a aplicar, «Petición de documentos e información» y «Consulta» quedan **sin** la marca de la Ley 1755 (sus prórrogas no tendrían tope) hasta marcarlas a mano en «Tipos de comunicación»; «Derecho de petición» sí se marca de nuevo.
+**Por qué se dejó así.** La versión anterior no las conoce; la fecha límite prorrogada sí se conserva. Los dos tipos no se marcan por su nombre porque no se distinguen de uno creado por la organización.
 **Cómo se nota.** Solo en una marcha atrás de la base de datos.
 **Qué haría falta.** Desplegar la versión anterior **sin** revertir la migración (es compatible) o reconstruirlas desde la auditoría.
 
@@ -50,3 +50,10 @@ Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-00
 **Por qué se dejó así.** C4a convirtió en fichas la tabla de «Mis pendientes» y la de la lista de la organización; el registro es una tabla de C1 y quedó fuera de la pieza.
 **Cómo se nota.** En el teléfono hay que deslizar la tabla para ver qué está vencido.
 **Qué haría falta.** Usar el mismo patrón (`co-followup` en `projects.css`) en `list.html`.
+
+### 7. Web: en el teléfono, el foco del teclado pasa por el menú lateral cerrado
+
+**Qué pasa.** Por debajo de 768 px el menú se esconde moviéndolo fuera de la pantalla, pero sus enlaces siguen recibiendo el foco: hay que pulsar Tab entre 9 y 15 veces sin ver dónde está el foco antes de llegar a «Abrir navegación».
+**Por qué se dejó así.** Es del menú común de todas las páginas, anterior a C4a; se encontró al revisar el foco en «Mis pendientes».
+**Cómo se nota.** Con teclado o lector de pantalla en una ventana angosta. «Saltar al contenido» lo evita.
+**Qué haría falta.** `visibility: hidden` en `.sidebar` cerrada (y visible con `.open`) en `web.css`.
