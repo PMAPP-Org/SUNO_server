@@ -208,15 +208,22 @@ def _days(count: int) -> str:
 
 
 def followup_signal(
-    state: str, due: date | None, today: date, settings: FollowupSettings
+    state: str,
+    due: date | None,
+    today: date,
+    settings: FollowupSettings,
+    *,
+    masculine: bool = False,
 ) -> Signal | None:
-    """Spec 3.4. `None` si la comunicación no está abierta o no tiene fecha límite."""
+    """Spec 3.4. `None` si no está abierta o no tiene fecha límite. `masculine`: un entregable
+    está "vencido" (C4b, ⚑D24)."""
     if state not in (PENDING, OVERDUE) or due is None:
         return None
     if state == OVERDUE:
         recent = today.year - due.year <= COUNTED_YEARS
         late = business_days_between(due, today) if recent else 0
-        text = f"Vencida hace {_days(late)}" if late >= 1 else f"Venció el {due:%d/%m/%Y}"
+        word = "Vencido" if masculine else "Vencida"
+        text = f"{word} hace {_days(late)}" if late >= 1 else f"Venció el {due:%d/%m/%Y}"
         return Signal("overdue", text)
     if due == today:
         return Signal("today", "Vence hoy")
