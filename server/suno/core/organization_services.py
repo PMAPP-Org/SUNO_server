@@ -50,7 +50,7 @@ DEFAULT_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
     ("Otro", False, None),
 )
 #: Correspondencia C4a (spec 1.5): tipos con los términos de la Ley 1755 (art. 14), además de
-#: "Derecho de petición". La migración 0040 guarda una copia congelada (⚑D27).
+#: "Derecho de petición". La migración 0041 guarda una copia congelada (⚑D27).
 STATUTORY_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
     ("Petición de documentos e información", True, 10),
     ("Consulta", True, 30),

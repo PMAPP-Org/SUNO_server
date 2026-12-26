@@ -336,7 +336,7 @@ Las ⚑ son las del [plan](2026-12-18-correspondencia-c4a-seguimiento-plan.md). 
 | **D15** | **Tope por encima de 120 días (corrige §1.4)** | `doubled_due_date`, hasta 240 días; si el plazo ya no trae días, el doble de la distancia en días calendario. |
 | D16 | `CHECK` del motivo | Quedó con `Length(...) >= 10`, como pedía la spec. |
 | D17 | Quitar «requiere respuesta» | Se rechaza si la comunicación está prorrogada. |
-| D18 | Migración | `0040_correspondence_followup`; la reversa no borra los tipos sembrados. |
+| D18 | Migración | `0041_correspondence_followup`; la reversa no borra los tipos sembrados. |
 | D19 | Semáforo con 0 días hábiles | «Venció el …» o «Vence el …». |
 | D20 | Contador accesible | Número con `aria-hidden` y texto `sr-only`. |
 | **D21** | **Pestaña «Seguimiento» (interpreta §5.5)** | En la subnavegación de Correspondencia, no en «Organización». |

@@ -48,7 +48,7 @@ def forwards_followup(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0039_mail_message_repeat'),
+        ('core', '0040_project_scope_role'),
     ]
 
     operations = [

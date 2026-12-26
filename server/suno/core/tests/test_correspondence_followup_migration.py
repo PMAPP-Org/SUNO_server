@@ -1,4 +1,4 @@
-"""La migración 0040 (correspondencia C4a) marca solo "Derecho de petición", siembra los dos
+"""La migración 0041 (correspondencia C4a) marca solo "Derecho de petición", siembra los dos
 tipos nuevos sin duplicar, se deshace y se vuelve a aplicar con datos (ADR-0025)."""
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from .test_quantity_matrix_migration import _admin, _use, columns, migrate_to, t
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
 
-MIGRATION = import_module("suno.core.migrations.0040_correspondence_followup")
-BEFORE = [("core", "0039_mail_message_repeat")]
-AFTER = [("core", "0040_correspondence_followup")]
+MIGRATION = import_module("suno.core.migrations.0041_correspondence_followup")
+BEFORE = [("core", "0040_project_scope_role")]
+AFTER = [("core", "0041_correspondence_followup")]
 
 
 class FrozenCopyTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class FrozenCopyTests(unittest.TestCase):
 class FollowupMigrationTests(unittest.TestCase):
     def setUp(self) -> None:
         home = connection.settings_dict["NAME"]
-        probe = f"{home}_m0040"
+        probe = f"{home}_m0041"
         quoted = connection.ops.quote_name(probe)
         _admin(f"DROP DATABASE IF EXISTS {quoted}", f"CREATE DATABASE {quoted}")
         self.addCleanup(_admin, f"DROP DATABASE IF EXISTS {quoted}")

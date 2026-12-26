@@ -1,10 +1,10 @@
 # Correspondencia C4a: cambios y borradores de issues
 
-Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-0047](../docs/adr/0047-seguimiento-de-correspondencia-dentro-de-suno.md). Los aplica el controlador con el PR.
+Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-0048](../docs/adr/0048-seguimiento-de-correspondencia-dentro-de-suno.md). Los aplica el controlador con el PR.
 
 ## Issues que ya existen
 
-- **#160** → título "Correspondencia: los avisos son dentro de SUNO, no por correo". Comentario: "Decisión del usuario del 2026-12-18: SUNO hace seguimiento, no envía correos. Los avisos son la página «Mis pendientes» y el contador del menú (ADR-0047). Se cierra con el PR de C4a." Cerrar con el PR.
+- **#160** → título "Correspondencia: los avisos son dentro de SUNO, no por correo". Comentario: "Decisión del usuario del 2026-12-18: SUNO hace seguimiento, no envía correos. Los avisos son la página «Mis pendientes» y el contador del menú (ADR-0048). Se cierra con el PR de C4a." Cerrar con el PR.
 - **#163** → título "Correspondencia: sin tablero agregado de la organización". Comentario: "C4a agregó la lista de todas las obras con filtros y Excel (`/plataforma/correspondencia/pendientes/todas/`, con «Todas» para las cerradas). Falta el tablero agregado." Queda abierto.
 
 ## Issues nuevos (`known-issue`)
@@ -12,7 +12,7 @@ Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-00
 ### 1. Correspondencia: quien no entra a SUNO no se entera de un vencimiento
 
 **Qué pasa.** No hay aviso fuera de SUNO: ni correo, ni push, ni SMS.
-**Por qué se dejó así.** Decisión del usuario (ADR-0047, decisión 1).
+**Por qué se dejó así.** Decisión del usuario (ADR-0048, decisión 1).
 **Cómo se nota.** El responsable que no abre SUNO no ve "Mis pendientes" ni el contador; el Gestor ve la escalada a los 3 días hábiles de atraso.
 **Qué haría falta.** Reabrir la decisión; por ejemplo, un aviso en la app móvil.
 
@@ -37,9 +37,9 @@ Spec: `plans/2026-12-18-correspondencia-c4a-seguimiento-design.md`. ADR: [ADR-00
 **Cómo se nota.** Una obra con plazos muy cortos no puede pedir más anticipación.
 **Qué haría falta.** Los mismos campos, opcionales, en `ProjectCorrespondenceSettings`.
 
-### 5. Correspondencia: volver a una versión anterior a la 0040 pierde responsables y prórrogas
+### 5. Correspondencia: volver a una versión anterior a la 0041 pierde responsables y prórrogas
 
-**Qué pasa.** Revertir la migración 0040 borra las columnas y las dos tablas de configuración. Si después se vuelve a aplicar, «Petición de documentos e información» y «Consulta» quedan **sin** la marca de la Ley 1755 (sus prórrogas no tendrían tope) hasta marcarlas a mano en «Tipos de comunicación»; «Derecho de petición» sí se marca de nuevo.
+**Qué pasa.** Revertir la migración 0041 borra las columnas y las dos tablas de configuración. Si después se vuelve a aplicar, «Petición de documentos e información» y «Consulta» quedan **sin** la marca de la Ley 1755 (sus prórrogas no tendrían tope) hasta marcarlas a mano en «Tipos de comunicación»; «Derecho de petición» sí se marca de nuevo.
 **Por qué se dejó así.** La versión anterior no las conoce; la fecha límite prorrogada sí se conserva. Los dos tipos no se marcan por su nombre porque no se distinguen de uno creado por la organización.
 **Cómo se nota.** Solo en una marcha atrás de la base de datos.
 **Qué haría falta.** Desplegar la versión anterior **sin** revertir la migración (es compatible) o reconstruirlas desde la auditoría.

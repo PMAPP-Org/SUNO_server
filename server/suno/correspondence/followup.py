@@ -192,7 +192,7 @@ def exceeded_cap(
     ctx: RequestContext, project: Project, communication: Communication
 ) -> date | None:
     """El tope de la Ley 1755 si la fecha límite de una entrante lo pasa. Editar la fecha a mano no
-    se bloquea (spec 1.4), solo se avisa; el tope estricto es el de la prórroga (ADR-0047)."""
+    se bloquea (spec 1.4), solo se avisa; el tope estricto es el de la prórroga (ADR-0048)."""
     due = communication.response_due_on
     if communication.direction != INBOUND or due is None:
         return None

@@ -33,7 +33,7 @@ def platform_navigation(ctx: RequestContext) -> dict[str, Any]:
     found: dict[str, Any] = {section: ctx.has_section_access(section) for section in Section.values}
     # "Usuarios y accesos": quien administra algún proyecto. Un acceso sin proyectos no abre nada.
     access = ctx.access_for(Section.USERS_ACCESS)
-    found[Section.USERS_ACCESS] = (
+    found[str(Section.USERS_ACCESS)] = (
         access is not None
         and ctx.is_member
         and (access.scope == AccessScope.ORGANIZATION or bool(access.project_ids))

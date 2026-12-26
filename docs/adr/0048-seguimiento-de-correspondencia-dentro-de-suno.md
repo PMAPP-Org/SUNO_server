@@ -1,4 +1,4 @@
-# ADR-0047: Seguimiento de la correspondencia dentro de SUNO, con responsable y sin correos
+# ADR-0048: Seguimiento de la correspondencia dentro de SUNO, con responsable y sin correos
 
 - **Estado:** Aceptada (amplía [ADR-0044](0044-registro-de-correspondencia.md); reemplaza su previsión de "avisos por correo" en C4)
 - **Fecha:** 2026-12-18
