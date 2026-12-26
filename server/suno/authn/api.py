@@ -60,7 +60,12 @@ def access_profile(request):
                 "scope": access.scope,
                 "project_ids": sorted(access.project_ids, key=str),
                 "capabilities": sorted(
-                    str(capability) for capability in capabilities_for(access.section, access.role)
+                    str(capability)
+                    # Con roles distintos por proyecto, solo lo que puede en todos ellos: el
+                    # contrato tiene una lista por sección y no debe prometer de más.
+                    for capability in frozenset.intersection(
+                        *(capabilities_for(access.section, role) for role in access.effective_roles)
+                    )
                 ),
             }
             for access in ctx.section_access

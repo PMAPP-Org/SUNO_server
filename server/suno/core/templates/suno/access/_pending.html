@@ -1,0 +1,14 @@
+{% if pending_users %}
+<section class="access-panel" aria-labelledby="pending-title">
+  <div class="access-panel-head"><div><h2 id="pending-title">Cuentas sin incorporar</h2><p class="access-hint">Se crearon sin perfil en la organización: no pueden iniciar sesión ni recibir accesos hasta incorporarlas.</p></div><span>{{ pending_users|length }}</span></div>
+  <ul class="access-pending">
+  {% for user in pending_users %}
+    <li><strong>{{ user }}</strong>{% if user.display_name %}<small>{{ user.username }}</small>{% endif %}
+      <form method="post" action="{% url 'access_control:matrix' %}">{% csrf_token %}<input type="hidden" name="user_id" value="{{ user.pk }}">
+        <select name="role" aria-label="Perfil de {{ user }}">{% for role in join_roles %}<option value="{{ role.value }}">{{ role.label }}: {{ role.hint }}</option>{% endfor %}</select>
+        <button class="button" type="submit" name="action" value="add_member">Incorporar</button>
+      </form></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}

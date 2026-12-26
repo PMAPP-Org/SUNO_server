@@ -98,6 +98,7 @@ class AuditAction:
     SCHEDULE_SOURCE_DOWNLOADED = "projects.schedule_source_downloaded"
 
     # Administración de accesos por sección.
+    MEMBER_ADDED = "access.member_added"
     ACCESS_GRANTED = "access.granted"
     ACCESS_CHANGED = "access.changed"
     ACCESS_REVOKED = "access.revoked"

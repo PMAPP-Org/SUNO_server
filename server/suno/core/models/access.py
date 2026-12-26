@@ -9,6 +9,7 @@ from django.db import models
 
 from suno.core.access import (
     CAPABILITY_MATRIX,
+    PROJECT_ROLE_SECTIONS,
     AccessScope,
     ProjectScopeSource,
     Section,
@@ -147,6 +148,15 @@ class SectionProjectScope(OrgScopedModel):
         default=ProjectScopeSource.MANUAL,
         verbose_name="origen",
     )
+    #: Rol en este proyecto. Vacío = el del acceso (`grant.role`).
+    role = models.CharField(
+        max_length=32,
+        choices=SectionRole.choices,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="rol en el proyecto",
+    )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="creado en")
 
     class Meta:
@@ -169,6 +179,11 @@ class SectionProjectScope(OrgScopedModel):
                 errors["grant"] = "El acceso debe pertenecer a la misma organización."
             if self.grant.scope != AccessScope.PROJECTS:
                 errors["grant"] = "Solo un acceso limitado por proyectos admite este alcance."
+            if self.role and (
+                self.grant.section not in PROJECT_ROLE_SECTIONS
+                or self.role not in allowed_roles(self.grant.section)
+            ):
+                errors["role"] = "El rol no está permitido por proyecto en esta sección."
         if self.project_id and self.project.org_id != self.org_id:
             errors["project"] = "El proyecto debe pertenecer a la misma organización."
         if self.granted_by_id and self.granted_by.org_id != self.org_id:

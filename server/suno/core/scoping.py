@@ -43,6 +43,8 @@ __all__ = [
     "get_organization",
     "lock_organization",
     "mail_ingest_user",
+    "is_superuser",
+    "organization_users",
     "scoped_qs",
 ]
 
@@ -157,6 +159,25 @@ def get_app_user(ctx: RequestContext) -> AppUser:
     accesor se llame.
     """
     return AppUser._default_manager.get(pk=ctx.user_id)
+
+
+def organization_users(ctx: RequestContext) -> QuerySet[AppUser]:
+    """Las cuentas cuya organización de origen es la del contexto, tengan membresía o no.
+
+    `AppUser` no hereda `OrgScopedModel` (ver `get_app_user`). "Usuarios y accesos" necesita
+    encontrar las cuentas creadas sin `Membership`, que ninguna tabla scopada nombra; se
+    filtran por `org_id`, así que nunca salen las de otra organización."""
+    return AppUser._default_manager.filter(org_id=ctx.org_id)
+
+
+def is_superuser(ctx: RequestContext) -> bool:
+    """¿El usuario del contexto es superusuario activo de su organización? Una query."""
+    return (
+        ctx.is_member
+        and organization_users(ctx)
+        .filter(pk=ctx.user_id, is_superuser=True, is_active=True)
+        .exists()
+    )
 
 
 def mail_ingest_user(org_id: UUID) -> AppUser:
