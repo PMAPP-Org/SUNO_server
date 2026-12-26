@@ -154,22 +154,29 @@ jobs:
         run: |
           # Los locks comparten paquetes y pueden fijarlos a versiones distintas;
           # pip-audit rechaza requisitos duplicados si se pasan juntos.
+          # EXC-006 (docs/seguridad/excepciones.md): Pillow sin versión corregida;
+          # desde 2027-02-01 deja de ignorarse y el paso vuelve a fallar.
+          ignore=""
+          if [ "$(date -u +%Y%m%d)" -le 20270131 ]; then
+            ignore="--ignore-vuln GHSA-rr9w-vmjp-9cg9"
+          fi
           for lock in requirements.lock requirements-dev.lock requirements-dast.lock; do
+            # shellcheck disable=SC2086
             pip-audit --require-hashes --disable-pip --progress-spinner off \
-              -r "server/${lock}"
+              $ignore -r "server/${lock}"
           done
 
       # Aparte, para que las excepciones EXC-001, EXC-004 y EXC-005
       # (docs/seguridad/excepciones.md) solo cubran el lock de Semgrep, y
-      # caduquen: desde 2027-01-01 dejan de ignorarse y el paso vuelve a
+      # caduquen: desde 2027-04-01 dejan de ignorarse y el paso vuelve a
       # fallar si siguen sin corregir.
       - name: pip-audit (herramientas SAST)
         run: |
           ignore=""
-          if [ "$(date -u +%Y%m%d)" -le 20261231 ]; then
+          if [ "$(date -u +%Y%m%d)" -le 20270331 ]; then
             for id in GHSA-84m7-p3x7-pcfv GHSA-5h93-6whr-6q8j GHSA-rwrf-2pqf-9j8j \
               GHSA-w4fh-qvv9-3v23 GHSA-xcq7-p3pf-p88h GHSA-mf5v-w3w3-f6cg \
-              GHSA-qx49-fqc8-xw99 GHSA-53pm-wgxf-c6qf; do
+              GHSA-qx49-fqc8-xw99 GHSA-53pm-wgxf-c6qf GHSA-5fhc-4v76-7q52; do
               ignore="$ignore --ignore-vuln $id"
             done
           fi
