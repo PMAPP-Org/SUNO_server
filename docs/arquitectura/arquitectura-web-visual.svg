@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1320" viewBox="0 0 1800 1320" role="img" aria-labelledby="title desc">
+  <title id="title">Arquitectura funcional de SUNO Web</title>
+  <desc id="desc">Relación entre entradas, grupos de navegación, ventanas de proyecto, herramientas compartidas, permisos y servicios de datos.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#343434"/></marker>
+    <marker id="arrow-red" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#c42b32"/></marker>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#171717" flood-opacity=".09"/></filter>
+    <style>
+      .title{font:700 34px Arial,sans-serif;fill:#1d1d1d}.subtitle{font:15px Arial,sans-serif;fill:#5f5f5f}.section{font:700 17px Arial,sans-serif;fill:#1d1d1d}.head{font:700 15px Arial,sans-serif;fill:#1d1d1d}.body{font:13px Arial,sans-serif;fill:#343434}.small{font:12px Arial,sans-serif;fill:#5a5a5a}.tiny{font:11px Arial,sans-serif;fill:#6a6a6a}.white{fill:#fff}.line{stroke:#343434;stroke-width:1.5;fill:none;marker-end:url(#arrow)}.redline{stroke:#c42b32;stroke-width:2;fill:none;marker-end:url(#arrow-red)}.dash{stroke:#9a6a16;stroke-width:1.5;stroke-dasharray:7 5;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+
+  <rect width="1800" height="1320" fill="#faf9f2"/>
+  <rect x="0" y="0" width="1800" height="12" fill="#c42b32"/>
+  <text class="title" x="50" y="58">Arquitectura funcional de SUNO Web</text>
+  <text class="subtitle" x="50" y="84">Cómo se relacionan las ventanas, herramientas, grupos de navegación y permisos</text>
+  <g transform="translate(1370,35)">
+    <line x1="0" y1="10" x2="38" y2="10" class="line"/><text class="tiny" x="50" y="14">Navegación / apertura</text>
+    <line x1="0" y1="36" x2="38" y2="36" class="dash"/><text class="tiny" x="50" y="40">Permiso / condición</text>
+  </g>
+
+  <!-- 1. Entradas -->
+  <text class="section" x="50" y="128">1. ENTRADAS</text>
+  <g filter="url(#shadow)">
+    <rect x="50" y="145" width="290" height="82" rx="10" fill="#fff" stroke="#666"/>
+    <text class="head" x="74" y="176">Página pública</text><text class="small" x="74" y="201">/  · presentación y acceso</text>
+    <rect x="380" y="145" width="290" height="82" rx="10" fill="#fff" stroke="#666"/>
+    <text class="head" x="404" y="176">Ingreso de miembros</text><text class="small" x="404" y="201">/plataforma/ingresar/</text>
+    <rect x="710" y="145" width="360" height="82" rx="10" fill="#f8f1df" stroke="#c42b32" stroke-width="2"/>
+    <text class="head" x="734" y="176">Plataforma web autenticada</text><text class="small" x="734" y="201">sesión + organización activa</text>
+    <rect x="1110" y="145" width="285" height="82" rx="10" fill="#fff" stroke="#666"/>
+    <text class="head" x="1134" y="176">Administración</text><text class="small" x="1134" y="201">/admin/ · personal autorizado</text>
+    <rect x="1435" y="145" width="315" height="82" rx="10" fill="#f5ecf7" stroke="#7f4d87"/>
+    <text class="head" x="1459" y="176">Cliente móvil → API</text><text class="small" x="1459" y="201">Android / iOS → /v1/</text>
+  </g>
+  <path d="M340 186 H378" class="line"/><path d="M670 186 H708" class="redline"/>
+
+  <!-- 2. Shell -->
+  <rect x="35" y="270" width="1730" height="590" rx="18" fill="#fffdf8" stroke="#c42b32" stroke-width="2"/>
+  <text class="section" x="60" y="304">2. SHELL GLOBAL DE LA PLATAFORMA</text>
+  <rect x="60" y="325" width="1680" height="58" rx="9" fill="#f8f1df" stroke="#d7c6a5"/>
+  <text class="head" x="82" y="350">Barra superior</text><text class="body" x="220" y="350">Organización activa</text><text class="body" x="420" y="350">Búsqueda global</text><text class="body" x="605" y="350">Usuario y sesión</text>
+  <text class="small" x="1515" y="350">visible en todos los módulos</text>
+
+  <!-- Sidebar -->
+  <rect x="60" y="405" width="400" height="425" rx="12" fill="#f7f7f4" stroke="#777"/>
+  <text class="head" x="82" y="435">BARRA LATERAL</text>
+  <rect x="82" y="454" width="356" height="150" rx="8" fill="#edf5f3" stroke="#39746b"/>
+  <text class="head" x="100" y="481" fill="#295c55">Grupo General</text>
+  <text class="body" x="100" y="510">Inicio · Proyectos · Mapa</text>
+  <text class="body" x="100" y="535">Actividades · Registros</text>
+  <text class="small" x="100" y="565">Reportes — próximamente</text>
+  <rect x="82" y="620" width="356" height="185" rx="8" fill="#eef2f8" stroke="#46658a"/>
+  <text class="head" x="100" y="647" fill="#314f73">Grupo Gestión</text>
+  <text class="body" x="100" y="676">Inventario · Equipos · Materiales</text>
+  <text class="body" x="100" y="701">Cierres · Trabajadores</text>
+  <text class="body" x="100" y="726">Correspondencia · Capas GIS</text>
+  <text class="body" x="100" y="751">Usuarios y accesos · Organización</text>
+  <text class="small" x="100" y="781">Formularios no habilitado · Admin si es staff</text>
+
+  <!-- Dashboard -->
+  <rect x="495" y="405" width="445" height="425" rx="12" fill="#edf5f3" stroke="#39746b"/>
+  <text class="head" x="520" y="437">INICIO / DASHBOARD</text>
+  <text class="small" x="520" y="462">La vista general reúne información de varios módulos</text>
+  <rect x="520" y="485" width="185" height="72" rx="8" fill="#fff" stroke="#8baea8"/><text class="head" x="540" y="515">Indicadores</text><text class="small" x="540" y="538">proyectos · registros · equipo</text>
+  <rect x="725" y="485" width="190" height="72" rx="8" fill="#fff" stroke="#8baea8"/><text class="head" x="745" y="515">Proyectos recientes</text><text class="small" x="745" y="538">abre el espacio de obra</text>
+  <rect x="520" y="579" width="395" height="104" rx="8" fill="#fff" stroke="#8baea8"/><text class="head" x="540" y="609">Mapa OpenStreetMap</text><text class="small" x="540" y="635">teselas · zoom · desplazamiento · marcadores</text><text class="small" x="540" y="658">centro por defecto: Colombia</text>
+  <rect x="520" y="705" width="395" height="93" rx="8" fill="#fff" stroke="#8baea8"/><text class="head" x="540" y="735">Actividad y registros de campo</text><text class="small" x="540" y="760">búsqueda · responsable · fecha · estado de revisión</text>
+
+  <!-- Project workspace -->
+  <rect x="975" y="405" width="765" height="425" rx="12" fill="#f6efe7" stroke="#9b6b3f"/>
+  <text class="head" x="1000" y="437">ESPACIO DE UN PROYECTO</text>
+  <text class="small" x="1000" y="462">Proyectos → seleccionar obra → abrir ventanas especializadas</text>
+  <g class="body">
+    <rect x="1000" y="485" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1020" y="514" class="head">Cronograma</text><text x="1020" y="538" class="small">Gantt · tareas · historial</text>
+    <rect x="1247" y="485" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1267" y="514" class="head">Presupuestos</text><text x="1267" y="538" class="small">versiones · comparación</text>
+    <rect x="1494" y="485" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1514" y="514" class="head">Matriz / control</text><text x="1514" y="538" class="small">cantidades · avance</text>
+    <rect x="1000" y="578" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1020" y="607" class="head">Costos / flujo</text><text x="1020" y="631" class="small">libro · caja · cierres</text>
+    <rect x="1247" y="578" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1267" y="607" class="head">Contratos y actas</text><text x="1267" y="631" class="small">aprobación · PDF</text>
+    <rect x="1494" y="578" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1514" y="607" class="head">Materiales</text><text x="1514" y="631" class="small">compras · salidas · cortes</text>
+    <rect x="1000" y="671" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1020" y="700" class="head">Tareo</text><text x="1020" y="724" class="small">mano de obra · planillas</text>
+    <rect x="1247" y="671" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1267" y="700" class="head">Correspondencia</text><text x="1267" y="724" class="small">registro · plazos · correo</text>
+    <rect x="1494" y="671" width="220" height="72" rx="8" fill="#fff" stroke="#b38a63"/><text x="1514" y="700" class="head">Cierres</text><text x="1514" y="724" class="small">mes · excepciones · serie</text>
+  </g>
+  <rect x="1000" y="766" width="714" height="40" rx="8" fill="#fff7e8" stroke="#d7b170"/><text class="small" x="1020" y="791">Todas las ventanas heredan organización, proyecto, permisos, auditoría y navegación contextual.</text>
+
+  <path d="M460 520 H493" class="line"/><path d="M460 548 C485 548 468 425 973 425" class="line"/>
+
+  <!-- 3 tools -->
+  <rect x="35" y="890" width="1100" height="205" rx="18" fill="#f7f7f4" stroke="#777"/>
+  <text class="section" x="60" y="925">3. HERRAMIENTAS COMPARTIDAS</text>
+  <g>
+    <rect x="60" y="950" width="190" height="55" rx="8" fill="#fff" stroke="#999"/><text class="head" x="80" y="983">Listas y filtros</text>
+    <rect x="270" y="950" width="175" height="55" rx="8" fill="#fff" stroke="#999"/><text class="head" x="290" y="983">Detalle</text>
+    <rect x="465" y="950" width="190" height="55" rx="8" fill="#fff" stroke="#999"/><text class="head" x="485" y="983">Crear / editar</text>
+    <rect x="675" y="950" width="200" height="55" rx="8" fill="#fff" stroke="#999"/><text class="head" x="695" y="975">Ventana “peek”</text><text class="tiny" x="695" y="994">sin perder el contexto</text>
+    <rect x="895" y="950" width="210" height="55" rx="8" fill="#fff" stroke="#999"/><text class="head" x="915" y="975">Flujos de aprobación</text><text class="tiny" x="915" y="994">aprobar · rechazar · reversar</text>
+    <rect x="60" y="1023" width="250" height="48" rx="8" fill="#fff" stroke="#999"/><text class="body" x="80" y="1053">Importar / exportar XLSX, PDF, XML</text>
+    <rect x="330" y="1023" width="220" height="48" rx="8" fill="#fff" stroke="#999"/><text class="body" x="350" y="1053">Adjuntos y soportes</text>
+    <rect x="570" y="1023" width="240" height="48" rx="8" fill="#fff" stroke="#999"/><text class="body" x="590" y="1053">Búsqueda global y local</text>
+    <rect x="830" y="1023" width="275" height="48" rx="8" fill="#f5ecf7" stroke="#7f4d87"/><text class="body" x="850" y="1053">OpenStreetMap y capas GIS</text>
+  </g>
+  <path d="M250 978 H268" class="line"/><path d="M445 978 H463" class="line"/><path d="M655 978 H673" class="line"/>
+
+  <!-- permissions -->
+  <rect x="1165" y="890" width="600" height="205" rx="18" fill="#fff3d6" stroke="#b47b16"/>
+  <text class="section" x="1190" y="925">4. GRUPOS Y PERMISOS</text>
+  <text class="head" x="1190" y="958">Rol general de membresía</text>
+  <text class="small" x="1190" y="980">Propietario · Administrador · Supervisor</text>
+  <text class="small" x="1190" y="999">Agente de campo · Observador</text>
+  <line x1="1190" y1="1016" x2="1740" y2="1016" stroke="#d9b968"/>
+  <text class="head" x="1190" y="1042">Rol por sección + alcance + capacidades</text>
+  <text class="small" x="1190" y="1063">Gestor · Revisor · Colaborador · Consulta · roles especializados</text>
+  <text class="tiny" x="1190" y="1082">Organización o proyectos seleccionados → leer, crear, editar, aprobar, exportar…</text>
+  <path d="M1165 990 C1110 990 1140 720 940 720" class="dash"/>
+  <path d="M1465 890 C1465 850 420 875 420 830" class="dash"/>
+
+  <!-- services/data -->
+  <rect x="35" y="1130" width="1730" height="140" rx="18" fill="#f5ecf7" stroke="#7f4d87"/>
+  <text class="section" x="60" y="1165">5. SERVICIOS Y DATOS</text>
+  <rect x="60" y="1185" width="300" height="58" rx="8" fill="#fff" stroke="#8f6b96"/><text class="head" x="82" y="1210">Vistas + plantillas Django</text><text class="tiny" x="82" y="1229">renderizan las ventanas</text>
+  <rect x="410" y="1185" width="330" height="58" rx="8" fill="#fff" stroke="#8f6b96"/><text class="head" x="432" y="1210">Servicios · políticas · auditoría</text><text class="tiny" x="432" y="1229">reglas funcionales y seguridad</text>
+  <rect x="790" y="1185" width="300" height="58" rx="8" fill="#fff" stroke="#8f6b96"/><text class="head" x="812" y="1210">PostgreSQL</text><text class="tiny" x="812" y="1229">datos aislados por organización</text>
+  <rect x="1140" y="1185" width="270" height="58" rx="8" fill="#fff" stroke="#8f6b96"/><text class="head" x="1162" y="1210">Almacenamiento</text><text class="tiny" x="1162" y="1229">adjuntos y soportes</text>
+  <rect x="1460" y="1185" width="280" height="58" rx="8" fill="#fff" stroke="#8f6b96"/><text class="head" x="1482" y="1210">Teselas OpenStreetMap</text><text class="tiny" x="1482" y="1229">mapa base externo</text>
+  <path d="M360 1214 H408" class="line"/><path d="M740 1214 H788" class="line"/><path d="M740 1226 C930 1270 1080 1270 1140 1228" class="line"/><path d="M1410 1214 H1458" class="line"/>
+
+  <text class="tiny" x="50" y="1300">Fuente: rutas, sidebar, matriz de acceso y vistas del repositorio SUNO_server · actualización 2026-12-17</text>
+</svg>
