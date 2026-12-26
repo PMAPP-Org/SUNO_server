@@ -33,6 +33,7 @@ __all__ = [
     "MONTHLY",
     "NEXT",
     "NO_ADJUST",
+    "OBLIGATION_LABELS",
     "OPEN_STATES",
     "PREVIOUS",
     "STATES",
@@ -64,6 +65,8 @@ STATE_LABELS = {
 STATES = tuple(STATE_LABELS)
 #: Los que todavía esperan una entrega: van en "Mis pendientes" y se pueden cerrar o reprogramar.
 OPEN_STATES = frozenset({PENDING, OVERDUE})
+#: La columna "Sentido" de "Mis pendientes" y del Excel (⚑D22): qué obligación es.
+OBLIGATION_LABELS = {OUTBOUND: "Debemos entregar", INBOUND: "Nos deben entregar"}
 
 WEEKLY = "weekly"
 MONTHLY = "monthly"
