@@ -1,0 +1,45 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ series.title }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="se-detail">
+  <div class="cl-head">
+    <h2 id="se-detail">{{ series.title }}{% if series.cancelled_at %} <span class="co-state co-void">Cancelada</span>{% endif %}</h2>
+    {% if can_change %}<a class="button secondary" href="{% url 'correspondence:series_edit' project.pk series.pk %}">Editar la serie</a>{% endif %}
+  </div>
+  <dl class="co-facts">
+    <dt>Se repite</dt><dd>Cada {{ series.interval }} {{ frequency }}{% if series.frequency == "monthly" %}, {% if series.day_of_month == 0 %}el último día{% else %}el día {{ series.day_of_month }}{% endif %}{% endif %} · desde el {{ series.start_on|date:"d/m/Y" }}{% if series.end_on %} hasta el {{ series.end_on|date:"d/m/Y" }}{% else %} · {{ series.count }} entregas{% endif %} · {{ series.get_business_day_adjust_display|lower }} si cae en un día no hábil</dd>
+    <dt>Quién entrega</dt><dd>{{ series.get_direction_display }}</dd>
+    <dt>Contraparte</dt><dd>{{ series.counterpart_entity.name }}</dd>
+    {% if series.contract_reference %}<dt>Referencia del contrato</dt><dd>{{ series.contract_reference }}</dd>{% endif %}
+    {% if series.cancelled_at %}<dt>Cancelada</dt><dd>{{ series.cancelled_by }} · {{ series.cancelled_at|date:"d/m/Y" }} · {{ series.cancel_reason }}</dd>{% endif %}
+  </dl>
+</section>
+<section class="cl-panel" aria-labelledby="se-rows">
+  <h2 id="se-rows">Entregas</h2>
+  <div class="pj-scroll">
+    <table class="pj-table co-table co-followup">
+      <caption class="sr-only">Entregas de la serie</caption>
+      <thead><tr><th scope="col">Código</th><th scope="col">Fecha de entrega</th><th scope="col">Estado</th><th scope="col">Responsable</th></tr></thead>
+      <tbody>{% for row, label, signal in rows %}<tr>
+        <td><a href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a>{% if row.detached %} <small class="cl-note">cambiado a mano</small>{% endif %}</td>
+        <td data-label="Fecha de entrega">{{ row.due_on|date:"d/m/Y" }}</td>
+        <td data-label="Estado"><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ row.state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ label }}{% endif %}</span></td>
+        <td class="pj-wrap" data-label="Responsable">{{ row.assignee|default:"Sin responsable" }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+{% if can_change %}
+<section class="cl-panel" aria-labelledby="se-cancel">
+  <h2 id="se-cancel">Cancelar la serie</h2>
+  <p class="cl-note">Se anulan las entregas que vencen de hoy en adelante y siguen abiertas. Lo pasado, lo entregado y lo cerrado queda.</p>
+  <form method="post" action="{% url 'correspondence:series_cancel' project.pk series.pk %}" class="co-form">
+    {% include "suno/correspondence/_field.html" with field=cancel_form.reason %}
+    {% csrf_token %}
+    <p class="co-actions"><button class="button secondary" type="submit">Cancelar la serie</button></p>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

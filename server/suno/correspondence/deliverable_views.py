@@ -69,6 +69,7 @@ from .deliverable_forms import (
     DeliverableEditForm,
     DeliverableForm,
     RescheduleForm,
+    SeriesForm,
     SubmitForm,
 )
 from .deliverable_queries import (
@@ -78,13 +79,24 @@ from .deliverable_queries import (
     deliverable_rows,
     filing_suggestions,
     get_deliverable,
+    get_series,
     last_counterpart_id,
     series_of_project,
     submissions_of,
     task_choices,
     task_warnings,
+    with_deliverable_state,
 )
-from .deliverable_rules import OPEN_STATES, STATE_LABELS
+from .deliverable_rules import FREQUENCY_LABELS, MAX_OCCURRENCES, NEXT, OPEN_STATES, STATE_LABELS
+from .deliverable_series import (
+    SeriesChange,
+    cancel_series,
+    create_series,
+    data_of,
+    fingerprint,
+    preview_series,
+    update_series,
+)
 from .deliverables import (
     EDIT_LABELS,
     assign_deliverable,
@@ -221,13 +233,6 @@ def deliverable_calendar(request: HttpRequest, project_id: UUID) -> HttpResponse
         view="calendar",
         month=month_calendar(ctx, project, first, today, load_settings(ctx)),
     )
-
-
-@login_required(login_url="platform_login")
-@require_GET
-def series_new(request: HttpRequest, project_id: UUID) -> HttpResponse:
-    """Provisional: la Task 13 la reemplaza."""
-    return redirect("correspondence:deliverables", project_id)
 
 
 ACTION_LABELS = {
@@ -659,3 +664,218 @@ def deliverable_void(request: HttpRequest, project_id: UUID, deliverable_id: UUI
         lambda: void_deliverable(ctx, project, deliverable_id, reason),
         "Entregable anulado.",
     )
+
+
+CAPPED = (
+    "La serie llega hasta el {last:%d/%m/%Y}: SUNO crea como mucho {limit} entregas y 24 meses "
+    "de una vez. Para las siguientes, crea otra serie más adelante."
+)
+
+
+def _series_initial(series: DeliverableSeries) -> dict[str, Any]:
+    data = data_of(series)
+    return {
+        "title": data.title,
+        "counterpart": str(data.counterpart_entity_id),
+        "direction": data.direction,
+        "interval": data.interval,
+        "frequency": data.frequency,
+        "start_on": data.start_on,
+        "end_on": data.end_on,
+        "count": data.count,
+        "last_day": data.last_day,
+        "adjust": data.adjust,
+        "assignee": str(data.assignee_id or ""),
+        "description": data.description,
+        "contract_reference": data.contract_reference,
+        "expected_type": str(data.expected_type_id or ""),
+        "task": str(data.task_id or ""),
+        "shown_version": series.updated_at.isoformat(),
+    }
+
+
+@login_required(login_url="platform_login")
+@require_http_methods(["GET", "POST"])
+def series_new(request: HttpRequest, project_id: UUID) -> HttpResponse:
+    """Nueva serie (recorrido R5): "Ver fechas" y después "Crear las N entregas" (spec 3.4)."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    if not can_create_deliverable(ctx, project):
+        raise PermissionDenied
+    choices = _choices(ctx, project)
+    today = timezone.localdate()
+    errors: list[str] = []
+    notice = ""
+    preview = None
+    if request.method == "POST":
+        sent = request.POST.copy()
+        action = sent.get("accion", "")
+        form = SeriesForm(sent, **choices)
+        if form.is_valid():
+            data = form.to_data()
+            try:
+                preview = preview_series(data, today)
+                if action == "crear" and form.cleaned_data["previewed"] == fingerprint(data):
+                    series, planned = create_series(
+                        ctx, project, data, nonce=form.cleaned_data["nonce"]
+                    )
+                    messages.success(
+                        request,
+                        f"Serie creada: {len(planned.dates)} entregas, del "
+                        f"{planned.dates[0]:%d/%m/%Y} al {planned.dates[-1]:%d/%m/%Y}.",
+                    )
+                    if planned.capped:
+                        messages.warning(
+                            request, CAPPED.format(last=planned.dates[-1], limit=MAX_OCCURRENCES)
+                        )
+                    return redirect("correspondence:series", project.pk, series.pk)
+                if action == "crear":
+                    notice = "Cambiaste algo después de ver las fechas: revísalas y vuelve a crear."
+                sent["previewed"] = fingerprint(data)
+                form = SeriesForm(sent, **choices)
+                form.is_valid()
+            except CorrespondenceRejected as exc:
+                errors = exc.errors
+                preview = None
+    else:
+        form = SeriesForm(
+            initial={
+                "nonce": secrets.token_urlsafe(24),
+                "direction": OUTBOUND,
+                "interval": 1,
+                "adjust": NEXT,
+                "assignee": _allowed(choices, str(default_assignee_id(ctx, project) or "")),
+                "counterpart": str(last_counterpart_id(ctx, project) or ""),
+            },
+            **choices,
+        )
+    return _page(
+        request,
+        ctx,
+        project,
+        "suno/correspondence/series_form.html",
+        form=form,
+        errors=errors,
+        notice=notice,
+        preview=preview,
+        capped=CAPPED.format(last=preview.dates[-1], limit=MAX_OCCURRENCES)
+        if preview is not None and preview.capped
+        else "",
+        editing=False,
+    )
+
+
+@login_required(login_url="platform_login")
+@require_GET
+def series_detail(request: HttpRequest, project_id: UUID, series_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    series = get_series(ctx, project, series_id)
+    today = timezone.localdate()
+    settings = load_settings(ctx)
+    rows = with_deliverable_state(
+        ctx, scoped_qs(ctx, Deliverable).filter(series=series), today
+    ).order_by("due_on", "code")
+    return _page(
+        request,
+        ctx,
+        project,
+        "suno/correspondence/series_detail.html",
+        series=series,
+        rows=[
+            (
+                row,
+                STATE_LABELS[str(getattr(row, "state", ""))],
+                followup_signal(
+                    str(getattr(row, "state", "")), row.due_on, today, settings, masculine=True
+                ),
+            )
+            for row in rows
+        ],  # fmt: skip
+        frequency=dict(FREQUENCY_LABELS)[series.frequency],
+        can_change=can_manage_deliverables(ctx, project) and series.cancelled_at is None,
+        cancel_form=ReasonForm(prefix="cancelar"),
+    )
+
+
+def _change_text(change: SeriesChange) -> str:
+    text = (
+        f"Serie guardada: {change.moved} entrega(s) con la nueva fecha, {change.added} nueva(s) y "
+        f"{change.voided} anulada(s)."
+    )
+    if change.kept:
+        text += (
+            f" {change.kept} no se tocaron porque se cambiaron a mano, ya tienen entrega o están "
+            "cerradas: revísalas."
+        )
+    return text
+
+
+@login_required(login_url="platform_login")
+@require_http_methods(["GET", "POST"])
+def series_edit(request: HttpRequest, project_id: UUID, series_id: UUID) -> HttpResponse:
+    """Editar la serie (spec 1.3, ⚑D15): el Gestor. Solo cambian las entregas libres."""
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    series = get_series(ctx, project, series_id)
+    if not can_manage_deliverables(ctx, project):
+        raise PermissionDenied
+    if series.cancelled_at is not None:
+        messages.error(request, "La serie está cancelada: no se edita.")
+        return redirect("correspondence:series", project.pk, series.pk)
+    choices = _choices(ctx, project, keep=series, creating=False)
+    errors: list[str] = []
+    if request.method == "POST":
+        sent = request.POST.copy()
+        form = SeriesForm(sent, editing=True, **choices)
+        if form.is_valid():
+            try:
+                change = update_series(
+                    ctx,
+                    project,
+                    series.pk,
+                    form.to_data(),
+                    shown_version=form.cleaned_data["shown_version"],
+                )
+            except EditConflict as exc:
+                errors = exc.errors
+                sent["shown_version"] = get_series(ctx, project, series.pk).updated_at.isoformat()
+                form = SeriesForm(sent, editing=True, **choices)
+                form.is_valid()
+            except CorrespondenceRejected as exc:
+                errors = exc.errors
+            else:
+                messages.success(request, _change_text(change))
+                return redirect("correspondence:series", project.pk, series.pk)
+    else:
+        form = SeriesForm(initial=_series_initial(series), editing=True, **choices)
+    return _page(
+        request,
+        ctx,
+        project,
+        "suno/correspondence/series_form.html",
+        form=form,
+        errors=errors,
+        notice="",
+        preview=None,
+        capped="",
+        editing=True,
+        series=series,
+    )
+
+
+@login_required(login_url="platform_login")
+@require_POST
+def series_cancel(request: HttpRequest, project_id: UUID, series_id: UUID) -> HttpResponse:
+    ctx = _ctx(request)
+    project = get_correspondence_project(ctx, project_id)
+    series = get_series(ctx, project, series_id)
+    reason = request.POST.get("cancelar-reason", "")
+    try:
+        voided = cancel_series(ctx, project, series.pk, reason)
+    except CorrespondenceRejected as exc:
+        for error in exc.errors[:5]:
+            messages.error(request, error)
+    else:
+        messages.success(request, f"Serie cancelada: {voided} entrega(s) futura(s) anulada(s).")
+    return redirect("correspondence:series", project.pk, series.pk)

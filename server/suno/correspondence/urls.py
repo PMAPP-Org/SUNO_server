@@ -55,4 +55,7 @@ urlpatterns = [
     path(D + "responsable/", deliverable_views.deliverable_assign, name="deliverable_assign"),
     path(D + "cerrar/", deliverable_views.deliverable_waive, name="deliverable_waive"),
     path(D + "anular/", deliverable_views.deliverable_void, name="deliverable_void"),
+    path(S, deliverable_views.series_detail, name="series"),
+    path(S + "editar/", deliverable_views.series_edit, name="series_edit"),
+    path(S + "cancelar/", deliverable_views.series_cancel, name="series_cancel"),
 ]
