@@ -59,7 +59,7 @@ from .assignees import (
 from .common import CorrespondenceRejected, clean_reason
 from .deadlines import latest_due
 from .deliverable_rules import OPEN_STATES, derive_state
-from .services import EditConflict, check_assignee_choice, spend_nonce
+from .services import EditConflict, check_assignee_choice, locked_communication, spend_nonce
 from .states import INBOUND, OUTBOUND
 
 __all__ = [
@@ -77,15 +77,18 @@ __all__ = [
     "deliverable_code",
     "edit_of",
     "first_submitted_on",
+    "link_submission",
     "lock_counter",
     "locked_deliverable",
     "next_codes",
     "release_deliverable",
     "request_proposal",
     "reschedule",
+    "submission_errors",
     "take_codes",
     "take_deliverable",
     "text_errors",
+    "unlink_submission",
     "update_deliverable",
     "void_deliverable",
     "waive_deliverable",
@@ -651,4 +654,101 @@ def void_deliverable(
         deliverable.void_reason = text
         deliverable.save(update_fields=["voided_at", "voided_by", "void_reason"])
         _record(ctx, AuditAction.DELIVERABLE_VOIDED, deliverable, reason=text)
+    return deliverable
+
+
+def submission_errors(deliverable: Deliverable, communication: Communication) -> list[str]:
+    """Spec 1.2: la misma obra, sin anular, y en el sentido que lo cumple: una saliente cumple
+    lo que entregamos y una entrante, lo que nos entregan. No a uno cerrado ni anulado (⚑D10)."""
+    if communication.project_id != deliverable.project_id:
+        return ["La entrega debe ser una comunicación de la misma obra."]
+    if communication.voided_at is not None:
+        return ["Una comunicación anulada no cumple ningún entregable."]
+    if deliverable.voided_at is not None or deliverable.waived_at is not None:
+        return ["Un entregable anulado o cerrado sin entrega no recibe entregas."]
+    if communication.direction != deliverable.direction:
+        return [
+            "Lo que entregamos se cumple con una saliente y lo que nos entregan, con una entrante."
+        ]
+    return []
+
+
+def link_submission(
+    ctx: RequestContext, project: Project, deliverable_id: UUID, filing_number: str
+) -> DeliverableSubmission:
+    """Liga, por su radicado, la comunicación que cumple el entregable (spec 1.2, ⚑D7). Un
+    entregable ya entregado puede recibir otra (la completa tras una parcial)."""
+    if not can_create_deliverable(ctx, project):
+        raise PermissionDenied
+    wanted = filing_number.strip().upper()
+    if not wanted:
+        raise CorrespondenceRejected(["Escribe el radicado de la entrega."])
+    with transaction.atomic():
+        lock_project(ctx, project)
+        deliverable = locked_deliverable(ctx, project, deliverable_id)
+        found = (
+            scoped_qs(ctx, Communication)
+            .filter(project=project, filing_number=wanted)
+            .values_list("pk", flat=True)
+            .first()
+        )
+        if found is None:
+            raise CorrespondenceRejected(
+                [f"No hay en la obra una comunicación con radicado {wanted}."]
+            )
+        communication = locked_communication(ctx, project, found)
+        errors = submission_errors(deliverable, communication)
+        if errors:
+            raise CorrespondenceRejected(errors)
+        links = scoped_qs(ctx, DeliverableSubmission)
+        if links.filter(deliverable=deliverable, communication=communication).exists():
+            raise CorrespondenceRejected([f"{wanted} ya está ligada a {deliverable.code}."])
+        link = links.create(
+            org_id=ctx.org_id,
+            deliverable=deliverable,
+            communication=communication,
+            linked_by_id=ctx.user_id,
+        )
+        touched = _touch(deliverable)
+        if touched:
+            deliverable.save(update_fields=touched)
+        _record(
+            ctx,
+            AuditAction.DELIVERABLE_SUBMITTED,
+            deliverable,
+            communication=str(communication.pk),
+            filing_number=communication.filing_number,
+        )
+    return link
+
+
+def unlink_submission(
+    ctx: RequestContext, project: Project, submission_id: UUID, reason: str
+) -> Deliverable:
+    """Quita una entrega equivocada: el Gestor, con motivo (spec 1.2). Si era la única, el
+    entregable vuelve a pendiente o vencido."""
+    if not can_manage_deliverables(ctx, project):
+        raise PermissionDenied
+    text = clean_reason(reason, "para desligar la entrega")
+    with transaction.atomic():
+        lock_project(ctx, project)
+        link = (
+            scoped_qs(ctx, DeliverableSubmission)
+            .select_related("communication")
+            .filter(pk=submission_id, deliverable__project=project)
+            .first()
+        )
+        if link is None:
+            raise Http404
+        deliverable = locked_deliverable(ctx, project, link.deliverable_id)
+        locked_communication(ctx, project, link.communication_id)
+        scoped_qs(ctx, DeliverableSubmission).filter(pk=link.pk).delete()
+        _record(
+            ctx,
+            AuditAction.DELIVERABLE_UNLINKED,
+            deliverable,
+            communication=str(link.communication_id),
+            filing_number=link.communication.filing_number,
+            reason=text,
+        )
     return deliverable
