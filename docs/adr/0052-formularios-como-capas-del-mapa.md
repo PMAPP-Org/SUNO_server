@@ -1,4 +1,4 @@
-# ADR-0051: Formularios como capas del mapa y mapa web con OpenStreetMap
+# ADR-0052: Formularios como capas del mapa y mapa web con OpenStreetMap
 
 - **Estado:** Aceptada (amplía [ADR-0012](0012-formularios-declarativos.md) y [ADR-0021](0021-mapas-base-mbtiles-raster.md))
 - **Fecha:** 2026-12-26

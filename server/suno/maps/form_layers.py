@@ -3,7 +3,7 @@
 Un formulario cuya definición tiene un campo de geometría (`location`, `line` o
 `polygon`) es una **capa que se llena en campo**: cada registro es una entidad.
 No hay tablas nuevas ni protocolo nuevo: el formulario llega al teléfono por el
-pull y lo marcado vuelve como registros (ADR-0051).
+pull y lo marcado vuelve como registros (ADR-0052).
 
 En el editor los campos se nombran entre sí por un `id`: la clave, si ya está
 publicado, o uno provisional si es nuevo. `_build` los cambia por las claves
