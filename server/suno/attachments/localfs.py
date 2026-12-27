@@ -223,6 +223,12 @@ class LocalFsBlobStore:
     def presign_layer_download(self, *, sha256: str, expires_in: int, filename: str) -> str:
         return self._presigned(layer_key_for(sha256), expires_in, filename)
 
+    def read_layer(self, sha256: str) -> bytes:
+        try:
+            return self._contained(layer_key_for(sha256)).read_bytes()
+        except FileNotFoundError as exc:
+            raise ObjectNotFound("La capa no está en el almacenamiento.") from exc
+
     # --- soportes subidos desde la web (costos, pieza 6a) -----------------------
 
     def put_blob(self, *, sha256: str, path: str, size: int, mime: str) -> None:

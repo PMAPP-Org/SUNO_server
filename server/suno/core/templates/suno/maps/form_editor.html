@@ -1,0 +1,42 @@
+{% extends "suno/access/base.html" %}
+{% load static %}
+{% block title %}{% if current %}Editar formulario{% else %}Crear capa{% endif %}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'suno/css/maps.css' %}?v=20261226-v4">
+<link rel="stylesheet" href="{% static 'suno/css/form-editor.css' %}?v=20261226-v5">
+<script src="{% static 'suno/js/form-formula.js' %}?v=20261226-v2" defer></script>
+<script src="{% static 'suno/js/form-editor.js' %}?v=20261227-v8" defer></script>
+<section class="workspace-heading access-heading"><div><p><a href="{% url 'maps:home' %}">← Mapa y capas</a></p><h1>{% if current %}Editar formulario{% else %}Crear capa{% endif %}</h1><p>{% if current %}Al publicar se crea una versión nueva. Lo ya registrado conserva la suya y no se pierde.{% else %}Elige qué se marca en el mapa y qué campos se llenan de cada elemento.{% endif %}</p></div></section>
+{% if error %}<p class="access-message access-message-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="form-editor" data-form-editor>
+  <input type="hidden" name="fields" value="[]">
+  <input type="hidden" name="base_version" value="{{ base_version|default_if_none:'' }}">
+  <input type="hidden" name="confirm_mobile_incompatible" value="">
+  <div class="form-editor-top">
+    <label class="map-field">Nombre de la capa<input name="name" value="{{ name }}" maxlength="256" required></label>
+    <label class="map-field">Qué se marca
+      <select name="geometry"{% if geometry_locked %} disabled{% elif not current %} required{% endif %}>
+        {% if not geometry_locked %}<option value="">{% if current %}Nada{% else %}Elige…{% endif %}</option>{% endif %}
+        {% for value, label in geometries %}<option value="{{ value }}"{% if value == geometry %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      {% if geometry_locked %}<small>No cambia después de publicar.</small>{% endif %}
+    </label>
+  </div>
+  <div class="form-editor-body">
+    <section class="field-tree" aria-labelledby="questions-title">
+      <h2 id="questions-title">Campos del formulario</h2>
+      <ul data-tree></ul>
+      <button class="tree-add" type="button" data-add>+ Agregar campo</button>
+    </section>
+    <section class="field-panel" aria-label="Configuración del campo" data-questions></section>
+    <section class="phone-preview" aria-labelledby="preview-title">
+      <h2 id="preview-title">Así se verá en el celular</h2>
+      <p class="question-note">Llénalo para probarlo; no se guarda nada. Toca un campo para configurarlo.</p>
+      <div class="phone-screen" data-preview></div>
+    </section>
+  </div>
+  <div class="form-editor-actions"><button class="button" type="submit">{% if current %}Publicar cambios{% else %}Crear capa{% endif %}</button><a href="{% url 'maps:home' %}">Cancelar</a><p data-form-problem role="alert"></p></div>
+  {% csrf_token %}
+</form>
+{{ editor|json_script:"form-editor-data" }}
+{% endblock %}

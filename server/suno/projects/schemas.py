@@ -11,6 +11,7 @@ __all__ = [
     "FieldLocation",
     "FieldPlannedItem",
     "FieldProject",
+    "FieldProjectChapter",
     "FieldProjectItem",
     "FieldProjectItems",
     "FieldTask",
@@ -37,10 +38,21 @@ class FieldProjectItem(Schema):
     code: str
     description: str
     unit: str
+    chapter_id: uuid.UUID | None
+    quantity: float | None
+    unit_price: float | None
+
+
+class FieldProjectChapter(Schema):
+    item_id: uuid.UUID
+    code: str
+    description: str
+    parent_id: uuid.UUID | None
 
 
 class FieldProjectItems(Schema):
     project_id: uuid.UUID
+    chapters: list[FieldProjectChapter]
     items: list[FieldProjectItem]
 
 

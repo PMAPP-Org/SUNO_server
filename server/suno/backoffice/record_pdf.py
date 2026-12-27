@@ -18,7 +18,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from suno.core.models import Record
-from suno.forms.definition import TemplateDefinitionError, validate_definition
+from suno.forms.definition import TemplateDefinitionError, lookup_text, validate_definition
 
 
 def answer_lines(
@@ -49,6 +49,8 @@ def answer_lines(
                     if isinstance(value, list)
                     else options.get(value, value)
                 )
+            elif field.type == "lookup" and field.check_answer(value) is None:
+                value = lookup_text(value)
             lines.append((label, value))
     lines.extend((prefix + key, value) for key, value in answers.items() if key not in declared)
     return lines

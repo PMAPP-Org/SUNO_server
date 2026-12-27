@@ -10,6 +10,7 @@ import uuid
 from io import StringIO
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from django.core.management import CommandError, call_command
 from django.test import Client, TestCase, override_settings
@@ -187,6 +188,24 @@ class LayerServiceAndApiTests(TestCase):
         services.retire(self.ctx(self.admin), layer.pk)
         self.assertFalse(services.live_layers(self.ctx(agent)).exists())
         self.assertIsNotNone(ReferenceLayer.objects.get(pk=layer.pk).deleted_at)
+
+    def test_without_audit_nothing_changes(self) -> None:
+        """La capa y su `AuditEvent` van en la misma transacción."""
+        path = write(self._tmp.name, PREDIOS)
+        with (
+            mock.patch.object(services, "record", side_effect=RuntimeError("audit")),
+            self.assertRaises(RuntimeError),
+        ):
+            services.import_layer(self.ctx(self.admin), path=path, name="X")
+        self.assertFalse(ReferenceLayer.objects.exists())
+
+        layer = services.import_layer(self.ctx(self.admin), path=path, name="X")
+        with (
+            mock.patch.object(services, "record", side_effect=RuntimeError("audit")),
+            self.assertRaises(RuntimeError),
+        ):
+            services.retire(self.ctx(self.admin), layer.pk)
+        self.assertIsNone(ReferenceLayer.objects.get(pk=layer.pk).deleted_at)
 
     def test_the_command_imports_on_behalf_of_an_admin(self) -> None:
         path = write(self._tmp.name, PREDIOS)

@@ -110,7 +110,10 @@ def platform_home(request: HttpRequest) -> HttpResponse:
         "projects": list(projects.order_by("name")[:6]),
         "project_count": projects.count(),
     }
-    return render(request, "suno/platform.html", context)
+    response = render(request, "suno/platform.html", context)
+    # El mapa pide teselas a OpenStreetMap: ver `suno/maps/views.py`.
+    response["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
 
 
 @require_POST
