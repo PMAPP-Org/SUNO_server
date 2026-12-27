@@ -1,0 +1,4 @@
+<details class="map-group" data-group open>
+  <summary><span>{{ title }}</span>{% if items %}<button class="map-tool" type="button" data-group-toggle aria-label="Mostrar u ocultar: {{ title }}"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#eye"></use></svg></button>{% endif %}</summary>
+  {% if items %}<ul>{% for layer in items %}{% include "suno/maps/_layer.html" %}{% endfor %}</ul>{% else %}<p class="map-hint">{{ empty }}</p>{% endif %}
+</details>

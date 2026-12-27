@@ -10,12 +10,13 @@ from django.test import TestCase
 from suno.authn.tests.factories import login
 from suno.budgets.tests.factories import apply_rows, make_budget
 from suno.budgets.tests.samples import V1_ROWS, V2_ROWS
-from suno.core.models import AppUser, TaskResponsible
+from suno.core.models import AppUser, FormTemplate, TaskResponsible
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
+from suno.forms.services import publish_version
 from suno.projects.importer import apply_import, stage_import
 
 from .factories import make_field_world
@@ -157,3 +158,26 @@ class FieldTasksApiTests(TestCase):
 
     def test_without_tasks_there_is_no_catalog(self) -> None:
         self.assertEqual(self.get()["project_items"], [])
+
+    def test_forms_with_project_lists_bring_every_visible_budget(self) -> None:
+        w = self.world
+        apply_rows(w.ctx(), make_budget(w.project, w.admin), V1_ROWS)
+        self.as_user(w.admin)
+        self.assertEqual(self.get()["project_items"], [])
+        template = FormTemplate.objects.create(org=w.org, name="Obra")
+        source = {"key": "p", "type": "lookup", "label": {"es": "P"}, "source": "project"}
+        publish_version(
+            w.ctx(),
+            template_id=template.pk,
+            definition={"dsl": "suno/form@2", "fields": [source]},
+            name="Obra",
+        )
+        catalog = self.get()["project_items"][0]
+        self.assertEqual([c["code"] for c in catalog["chapters"]], ["1", "2"])
+        self.assertEqual(catalog["items"][0]["chapter_id"], catalog["chapters"][0]["item_id"])
+        self.assertEqual(catalog["items"][0]["unit_price"], 1500)
+
+        # Quien no ve presupuestos elige el ítem, pero no recibe su precio.
+        w.responsible(1)
+        self.as_user(w.agent)
+        self.assertEqual({i["unit_price"] for i in self.get()["project_items"][0]["items"]}, {None})

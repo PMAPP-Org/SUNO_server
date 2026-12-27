@@ -30,6 +30,9 @@ siquiera sabe si existe una versión más nueva, y no tiene por dónde enterarse
    qué; ese modo de fallo es el que `sync/payloads.py` documenta como veneno y
    pesa más que la pulcritud de no guardar una respuesta huérfana. Lo que no se
    admite en ningún caso es un valor **mal tipado**: eso sí es dato corrupto.
+   Lo mismo con lo **copiado o calculado** (`reference`, `calculated`): si el
+   campo se ve, tiene que coincidir con lo que sale de las demás respuestas; si
+   falta, se admite (nadie puede escribirlo a mano).
 4. **Se acumulan varias violaciones**, hasta `MAX_VIOLATIONS`: un formulario con
    tres errores se corrige de una vez y no en tres viajes. El tope acota el
    tamaño del cuerpo de error.
@@ -44,7 +47,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from suno.forms.definition import FormDefinition, FormFieldUnion, RepeatField
+from suno.forms.definition import (
+    CalculatedField,
+    FormDefinition,
+    FormFieldUnion,
+    ReferenceField,
+    RepeatField,
+)
+from suno.forms.formula import calculate, read_value, same_result
 from suno.forms.visibility import evaluate, is_blank
 
 __all__ = ["MAX_VIOLATIONS", "AnswerViolation", "validate_answers", "violation_details"]
@@ -105,6 +115,8 @@ def _validate_fields(
                 violations.append(AnswerViolation.of(path, "too_few_rows"))
         else:
             reason = field.check_answer(value)
+            if reason is None and visible:
+                reason = _check_derived(field, value, answers)
             if reason is not None:
                 violations.append(AnswerViolation.of(path, reason))
             elif isinstance(field, RepeatField) and isinstance(value, list):
@@ -118,6 +130,18 @@ def _validate_fields(
             break
 
     return violations[:MAX_VIOLATIONS]
+
+
+def _check_derived(field: Any, value: Any, answers: dict[str, Any]) -> str | None:
+    """Lo copiado o calculado en el teléfono tiene que salir de las demás respuestas."""
+    if isinstance(field, ReferenceField):
+        source = read_value(answers, field.field, field.property)
+        return None if value == source else "not_the_source_value"
+    if isinstance(field, CalculatedField):
+        expected = calculate(field.formula, answers, field.decimals)
+        if expected is None or not same_result(value, expected, field.decimals):
+            return "wrong_result"
+    return None
 
 
 def violation_details(violations: list[AnswerViolation]) -> dict[str, Any]:

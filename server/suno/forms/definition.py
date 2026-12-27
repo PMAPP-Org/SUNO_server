@@ -58,6 +58,14 @@ from pydantic import (
 
 from suno.core.api_errors import redacted_validation_details
 from suno.core.models import LAT_MAX, LAT_MIN, LON_MAX, LON_MIN
+from suno.forms.formula import (
+    MAX_FORMULA_DEPTH,
+    MAX_RESULT,
+    Formula,
+    LookupProperty,
+    formula_depth,
+    formula_fields,
+)
 from suno.forms.visibility import (
     MAX_EXPR_DEPTH,
     AndOr,
@@ -73,7 +81,10 @@ from suno.forms.visibility import (
 
 __all__ = [
     "DSL_VERSION",
+    "DSL_VERSION_2",
     "FIELD_TYPES",
+    "LOOKUP_PARENTS",
+    "LOOKUP_PROPERTIES",
     "MAX_FIELDS",
     "MAX_JSON_DEPTH",
     "META_SCHEMA",
@@ -83,6 +94,7 @@ __all__ = [
     "TemplateDefinitionError",
     "check_json_depth",
     "has_declared_schema",
+    "lookup_text",
     "validate_definition",
 ]
 
@@ -92,8 +104,13 @@ __all__ = [
 #: rechazará la plantilla en vez de interpretarla a medias.
 DSL_VERSION = "suno/form@1"
 
+#: `@1` más los campos de `V2_TYPES` (ADR-0049). Solo lo declara la plantilla que los
+#: usa: una app anterior sigue abriendo las demás y, ante esta, pide actualizarse.
+DSL_VERSION_2 = "suno/form@2"
+V2_TYPES: frozenset[str] = frozenset({"lookup", "reference", "calculated"})
+
 #: Dialectos que **este** servidor sabe validar e interpretar.
-SUPPORTED_DSL_VERSIONS: frozenset[str] = frozenset({DSL_VERSION})
+SUPPORTED_DSL_VERSIONS: frozenset[str] = frozenset({DSL_VERSION, DSL_VERSION_2})
 
 #: Campos máximos por plantilla. Un formulario de campo con más de esto no es
 #: un formulario, es un problema de diseño; y acotarlo mantiene acotado el
@@ -491,6 +508,99 @@ class QrField(TextField):
     type: Literal["qr"]  # type: ignore[assignment]
 
 
+LookupSource = Literal["project", "budget_chapter", "budget_item", "task"]
+
+#: Datos que trae cada elemento elegible.
+LOOKUP_PROPERTIES: dict[str, tuple[str, ...]] = {
+    "project": ("code", "name"),
+    "budget_chapter": ("code", "name"),
+    "budget_item": ("code", "name", "unit", "quantity", "unit_price"),
+    "task": ("code", "name"),
+}
+#: De qué lista tiene que depender cada una (vacío: de ninguna).
+LOOKUP_PARENTS: dict[str, tuple[str, ...]] = {
+    "project": (),
+    "budget_chapter": ("project",),
+    "budget_item": ("budget_chapter", "project"),
+    "task": ("project",),
+}
+NUMERIC_PROPERTIES = frozenset({"quantity", "unit_price"})
+
+
+class LookupField(_FieldBase):
+    """Una lista que sale de los datos del proyecto y no de la plantilla.
+
+    La respuesta es una **copia** de lo elegido, `{"id", "code", "name", …}`: el
+    registro sigue diciendo qué ítem y a qué precio se tomó aunque después cambie el
+    presupuesto. Como con los adjuntos, aquí solo se comprueba la forma: que el
+    elemento exista sería I/O dentro del bucle de push, y nada usa ese `id` para
+    dar acceso.
+    """
+
+    type: Literal["lookup"]
+    source: LookupSource
+    parent: FieldKey | None = None
+
+    def check_answer(self, value: Any) -> str | None:
+        if not isinstance(value, dict):
+            return "not_an_object"
+        if not {"id", "code", "name"} <= set(value) <= {"id", *LOOKUP_PROPERTIES[self.source]}:
+            return "not_a_lookup"
+        if not isinstance(value["id"], str):
+            return "not_a_uuid"
+        try:
+            uuid.UUID(value["id"])
+        except ValueError:
+            return "not_a_uuid"
+        for key in ("code", "name", "unit"):
+            text = value.get(key, "")
+            if not isinstance(text, str):
+                return "not_a_string"
+            if len(text) > MAX_TEXT_LENGTH:
+                return "too_long"
+        for key in ("quantity", "unit_price"):
+            number = value.get(key, 0)
+            if isinstance(number, bool) or not isinstance(number, int | float):
+                return "not_a_number"
+            if not -MAX_RESULT <= number <= MAX_RESULT:
+                return "out_of_range"
+        return None
+
+
+def lookup_text(value: dict[str, Any]) -> str:
+    """Cómo se lee lo elegido en una lista del proyecto: `1.2 Excavación`."""
+    return f"{value.get('code', '')} {value.get('name', '')}".strip()
+
+
+class ReferenceField(_FieldBase):
+    """Copia, solo de lectura, el valor de un campo anterior o de lo elegido en una lista."""
+
+    type: Literal["reference"]
+    field: FieldKey
+    property: LookupProperty | None = None
+
+    def check_answer(self, value: Any) -> str | None:
+        if isinstance(value, str):
+            return "too_long" if len(value) > MAX_TEXT_LENGTH else None
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return "not_a_value"
+        return None if math.isfinite(value) else "not_finite"
+
+
+class CalculatedField(_FieldBase):
+    """El resultado de una fórmula sobre campos anteriores (`formula.py`)."""
+
+    type: Literal["calculated"]
+    formula: Formula
+    decimals: int = Field(default=2, ge=0, le=6)
+    format: Literal["number", "money"] = "number"
+
+    def check_answer(self, value: Any) -> str | None:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return "not_a_number"
+        return None if math.isfinite(value) else "not_finite"
+
+
 class RepeatField(_FieldBase):
     type: Literal["repeat"]
     fields: list[FormFieldUnion] = Field(min_length=1, max_length=MAX_FIELDS)
@@ -531,6 +641,9 @@ FormFieldUnion = Annotated[
     | LineField
     | PolygonField
     | QrField
+    | LookupField
+    | ReferenceField
+    | CalculatedField
     | RepeatField,
     Field(discriminator="type"),
 ]
@@ -545,12 +658,28 @@ FIELD_TYPES: frozenset[str] = frozenset(
 
 #: Tipos sobre los que tiene sentido comparar por igualdad/pertenencia.
 _EQUALITY_TYPES: frozenset[str] = frozenset(
-    {"text", "qr", "number", "integer", "boolean", "date", "datetime", "single_choice"}
+    {
+        "text",
+        "qr",
+        "number",
+        "integer",
+        "boolean",
+        "date",
+        "datetime",
+        "single_choice",
+        "calculated",
+    }
 )
 
 #: Tipos sobre los que tiene sentido ordenar (`gt`/`gte`/`lt`/`lte`).
 #: `date`/`datetime` entran porque su formato ISO 8601 ordena léxicamente.
-_ORDER_TYPES: frozenset[str] = frozenset({"number", "integer", "date", "datetime"})
+_ORDER_TYPES: frozenset[str] = frozenset({"number", "integer", "date", "datetime", "calculated"})
+
+#: Tipos que se pueden copiar en un `reference` y usar en una fórmula.
+_COPY_TYPES: frozenset[str] = frozenset(
+    {"text", "qr", "number", "integer", "date", "datetime", "calculated"}
+)
+_NUMERIC_TYPES: frozenset[str] = frozenset({"number", "integer", "calculated"})
 
 
 def _literal_fits(field: Any, literal: Any) -> bool:
@@ -565,7 +694,7 @@ def _literal_fits(field: Any, literal: Any) -> bool:
         return True
     if field.type == "boolean":
         return isinstance(literal, bool)
-    if field.type in {"number", "integer"}:
+    if field.type in _NUMERIC_TYPES:
         return not isinstance(literal, bool) and isinstance(literal, int | float)
     if field.type == "single_choice":
         return isinstance(literal, str) and literal in field.option_values
@@ -609,10 +738,51 @@ class FormDefinition(_Sealed):
                     raise ValueError(f"duplicate field key {field.key!r}")
                 if field.visible_if is not None:
                     self._check_visibility(field, declared)
+                if field.type in V2_TYPES:
+                    if self.dsl != DSL_VERSION_2:
+                        raise ValueError(
+                            f"{field.type!r} fields need the {DSL_VERSION_2!r} dialect"
+                        )
+                    self._check_derived(field, declared)
                 declared[field.key] = field
                 if isinstance(field, RepeatField):
                     stack.append((field.fields, depth + 1, multiplier * field.max_rows))
         return self
+
+    @staticmethod
+    def _check_derived(field: Any, declared: dict[str, Any]) -> None:
+        """Listas del proyecto, copias y cálculos: solo leen campos **anteriores** del
+        mismo nivel, así que no puede haber ciclos."""
+        if field.default is not None:
+            raise ValueError(f"{field.key!r}: this type does not support a default")
+        if isinstance(field, LookupField):
+            allowed = LOOKUP_PARENTS[field.source]
+            parent = declared.get(field.parent) if field.parent else None
+            source = parent.source if isinstance(parent, LookupField) else None
+            if (field.parent is not None or allowed) and source not in allowed:
+                raise ValueError(f"{field.key!r} must depend on an earlier list of {allowed}")
+            return
+        if field.required:
+            raise ValueError(f"{field.key!r}: a derived field cannot be required")
+        numeric = isinstance(field, CalculatedField)
+        if numeric and formula_depth(field.formula) > MAX_FORMULA_DEPTH:
+            raise ValueError(f"formula of {field.key!r} nests too deep")
+        for node in formula_fields(field.formula) if numeric else [field]:
+            target = declared.get(node.field)
+            if target is None:
+                raise ValueError(
+                    f"{field.key!r} uses {node.field!r}, which is not a field declared before it"
+                )
+            if isinstance(target, LookupField):
+                known = LOOKUP_PROPERTIES[target.source]
+                fits = node.property in known and (
+                    not numeric or node.property in NUMERIC_PROPERTIES
+                )
+            else:
+                types = _NUMERIC_TYPES if numeric else _COPY_TYPES
+                fits = node.property is None and target.type in types
+            if not fits:
+                raise ValueError(f"{field.key!r} cannot use {node.field!r} that way")
 
     @staticmethod
     def _check_visibility(field: Any, declared: dict[str, Any]) -> None:

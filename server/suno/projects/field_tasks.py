@@ -18,16 +18,19 @@ from uuid import UUID
 
 from django.db.models import Q
 
+from suno.core.access import Section
 from suno.core.context import RequestContext
 from suno.core.models import (
     BudgetItemVersion,
     BudgetRowKind,
     BudgetVersion,
     BudgetVersionStatus,
+    FormTemplateVersion,
     Task,
 )
-from suno.core.policies import check_read_field_tasks
+from suno.core.policies import can_view_budgets, check_read_field_tasks
 from suno.core.scoping import scoped_qs
+from suno.forms.definition import DSL_VERSION_2
 from suno.matrix.diff import code_key
 from suno.matrix.locations import Tree, load_trees
 from suno.matrix.progress import task_progress
@@ -118,10 +121,26 @@ def field_tasks(ctx: RequestContext) -> list[dict[str, Any]]:
     ]
 
 
+def catalog_projects(
+    ctx: RequestContext, items: Sequence[dict[str, Any]], projects: Sequence[dict[str, Any]]
+) -> list[UUID]:
+    """De qué proyectos viaja el presupuesto: los de las tareas y, si la organización tiene
+    un formulario con listas del proyecto (`suno/form@2`), todos los visibles."""
+    ids = [UUID(i["project_id"]) for i in items]
+    if (
+        scoped_qs(ctx, FormTemplateVersion)
+        .filter(definition__dsl=DSL_VERSION_2, published_at__isnull=False, deleted_at__isnull=True)
+        .exists()
+    ):
+        ids += [UUID(p["id"]) for p in projects]
+    return list(dict.fromkeys(ids))
+
+
 def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict[str, Any]]:
     """Contrato `FieldProjectItems` (pieza 4b): por proyecto, en el orden recibido, los ítems
-    medibles (no capítulos) de la versión vigente de cada uno de sus presupuestos, sin
-    precios ni montos. Lo usa la app para "Agregar ítem no planeado".
+    medibles de la versión vigente de cada uno de sus presupuestos y, aparte, sus
+    capítulos. Lo usan "Agregar ítem no planeado" y las listas de los formularios.
+    `unit_price` es `null` para quien no ve presupuestos (`budgets.access`).
 
     Un proyecto sin versión vigente va con `items` vacía. Dos queries; ninguna sin
     proyectos."""
@@ -136,22 +155,48 @@ def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict
         .values_list("pk", flat=True)
     )
     by_project: dict[UUID, list[dict[str, Any]]] = {project_id: [] for project_id in ids}
+    chapters: dict[UUID, list[dict[str, Any]]] = {project_id: [] for project_id in ids}
+    prices = ctx.has_section_access(Section.BUDGETS) and can_view_budgets(ctx, ctx.org_id)
     if current:
         rows = (
             scoped_qs(ctx, BudgetItemVersion)
-            .filter(version_id__in=current, kind=BudgetRowKind.ITEM)
+            .filter(version_id__in=current)
             .values_list(
-                "version__budget__project_id", "item_id", "item__code", "description", "unit"
+                "version__budget__project_id",
+                "kind",
+                "item_id",
+                "parent_id",
+                "item__code",
+                "description",
+                "unit",
+                "quantity",
+                "unit_price",
             )
         )
-        for project_id, item_id, code, description, unit in rows:
+        for project_id, kind, item_id, parent_id, code, description, unit, quantity, price in rows:
+            row = {"item_id": str(item_id), "code": code, "description": description}
+            parent = None if parent_id is None else str(parent_id)
+            if kind == BudgetRowKind.CHAPTER:
+                chapters[project_id].append({**row, "parent_id": parent})
+                continue
             by_project[project_id].append(
-                {"item_id": str(item_id), "code": code, "description": description, "unit": unit}
+                {
+                    **row,
+                    "unit": unit,
+                    "chapter_id": parent,
+                    "quantity": float(quantity),
+                    "unit_price": float(price) if prices else None,
+                }
             )
+
+    def ordered(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(entries, key=lambda i: (code_key(i["code"]), i["item_id"]))
+
     return [
         {
             "project_id": str(project_id),
-            "items": sorted(items, key=lambda i: (code_key(i["code"]), i["item_id"])),
+            "chapters": ordered(chapters[project_id]),
+            "items": ordered(items),
         }
         for project_id, items in by_project.items()
     ]

@@ -34,6 +34,7 @@ from django.db.models import OuterRef, QuerySet, Subquery
 from suno.core.context import RequestContext
 from suno.core.models import Record, RecordReview
 from suno.core.scoping import scoped_qs
+from suno.forms.definition import lookup_text
 
 __all__ = [
     "MAX_EXPORT_ROWS",
@@ -142,12 +143,19 @@ def record_table(
                 record.lon,
                 record.accuracy_m,
                 record.review_status,
-                *((record.answers or {}).get(key) for key in answer_keys),
+                *(_answer_cell((record.answers or {}).get(key)) for key in answer_keys),
             )
         ]
         for record in records
     ]
     return header, rows
+
+
+def _answer_cell(value: Any) -> Any:
+    """Lo elegido en una lista del proyecto se exporta como se lee, `1.2 Excavación`."""
+    if isinstance(value, dict) and {"id", "code", "name"} <= set(value):
+        return lookup_text(value)
+    return value
 
 
 def to_csv(header: Sequence[str], rows: Iterable[Sequence[Any]]) -> bytes:

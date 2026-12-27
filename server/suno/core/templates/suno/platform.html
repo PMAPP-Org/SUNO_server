@@ -10,7 +10,9 @@
   <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
   <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261108-topo-v1">
   <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261112-names-v1">
-  <script src="{% static 'suno/js/web.js' %}" defer></script>
+  <link rel="stylesheet" href="{% static 'suno/css/maps.css' %}?v=20261226-v4">
+  <script src="{% static 'suno/js/gis-map.js' %}?v=20261226-v3" defer></script>
+  <script src="{% static 'suno/js/web.js' %}?v=20261226-osm-v1" defer></script>
 </head>
 <body class="workspace-page">
   <a class="skip-link" href="#workspace-content">Saltar al contenido</a>
@@ -51,7 +53,7 @@
               {% endfor %}
             </div>
             <div class="quick-links" aria-label="Accesos rápidos">
-              {% if navigation.GIS %}<a href="#mapa">Abrir mapa <span aria-hidden="true">→</span></a>{% endif %}
+              {% if navigation.GIS %}<a href="{% url 'maps:home' %}">Abrir mapa y capas <span aria-hidden="true">→</span></a>{% endif %}
               {% if navigation.FIELD_RECORDS %}<a href="#actividad">Ver registros <span aria-hidden="true">→</span></a>{% endif %}
               {% if request.user.is_staff %}<a href="{% url 'admin:index' %}">Administrar información <span aria-hidden="true">→</span></a>{% endif %}
             </div>
@@ -62,8 +64,7 @@
           <section class="map-module" id="mapa" aria-labelledby="map-title">
             <div class="map-module-head"><div><p class="editorial-index">Territorio</p><h2 id="map-title">Mapa de registros</h2></div><span>{{ map_points|length }} punto{{ map_points|length|pluralize:"s" }}</span></div>
             <div class="map-viewer" data-map-viewer>
-              <div class="map-stage" data-map-stage><img src="{% static 'suno/brand/topography.png' %}" alt="" width="1224" height="1285"><div class="map-marker-layer" data-map-markers></div></div>
-              <div class="map-tools" aria-label="Herramientas del mapa"><button type="button" data-map-zoom="in" aria-label="Acercar"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#plus"></use></svg></button><button type="button" data-map-zoom="out" aria-label="Alejar"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#minus"></use></svg></button><button type="button" data-map-layer aria-pressed="true" aria-label="Mostrar u ocultar curvas de nivel"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#layers"></use></svg></button></div>
+              <div class="gis-map" data-platform-map></div>
               {% if not map_points %}<div class="map-empty"><strong>Sin registros georreferenciados</strong><span>Cuando existan registros con ubicación aparecerán aquí.</span></div>{% endif %}
               <aside class="record-panel" data-record-panel hidden><button type="button" data-record-close aria-label="Cerrar detalle">×</button><p class="editorial-label">Registro localizado</p><h3 data-record-title></h3><dl><div><dt>Responsable</dt><dd data-record-author></dd></div><div><dt>Capturado</dt><dd data-record-date></dd></div><div><dt>Coordenadas</dt><dd data-record-coordinates></dd></div></dl></aside>
             </div>

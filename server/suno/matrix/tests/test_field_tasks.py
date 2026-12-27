@@ -141,7 +141,7 @@ class ProjectItemsTests(TestCase):
     def catalog(self) -> list[dict[str, object]]:
         return project_items(self.world.ctx(self.world.agent), [self.world.project.pk])
 
-    def test_current_items_without_chapters_nor_prices(self) -> None:
+    def test_current_items_and_chapters_without_prices_for_an_agent(self) -> None:
         catalog = self.catalog()
         self.assertEqual(len(catalog), 1)
         self.assertEqual(catalog[0]["project_id"], str(self.world.project.pk))
@@ -157,9 +157,12 @@ class ProjectItemsTests(TestCase):
                 "code": "2.1",
                 "description": "Concreto zapatas",
                 "unit": "m3",
+                "chapter_id": str(item(self.budget, "2").pk),
+                "quantity": 10.0,
+                "unit_price": None,
             },
         )
-        self.assertNotIn("price", str(catalog))
+        self.assertEqual({i["unit_price"] for i in items}, {None})  # type: ignore[attr-defined]
         self.assertNotIn("total", str(catalog))
 
     def test_follows_the_current_version(self) -> None:
@@ -177,7 +180,9 @@ class ProjectItemsTests(TestCase):
     def test_project_without_current_budget(self) -> None:
         world = make_field_world("Sin presupuesto")
         catalog = project_items(world.ctx(world.agent), [world.project.pk])
-        self.assertEqual(catalog, [{"project_id": str(world.project.pk), "items": []}])
+        self.assertEqual(
+            catalog, [{"project_id": str(world.project.pk), "chapters": [], "items": []}]
+        )
 
     def test_no_projects_no_queries(self) -> None:
         ctx = self.world.ctx(self.world.agent)
@@ -206,4 +211,6 @@ class ProjectItemsTests(TestCase):
     def test_another_organization_s_catalog_never_appears(self) -> None:
         other, _ = budget_world("Otra")
         catalog = project_items(self.world.ctx(self.world.agent), [other.project.pk])
-        self.assertEqual(catalog, [{"project_id": str(other.project.pk), "items": []}])
+        self.assertEqual(
+            catalog, [{"project_id": str(other.project.pk), "chapters": [], "items": []}]
+        )
