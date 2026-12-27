@@ -14,7 +14,7 @@
 | 🏢 | Organizacional: aplica, pero se cumple fuera del repositorio (procesos, personas, contratos) y lo debe documentar la organización |
 | ➖ | No aplica (con justificación) |
 
-**Resumen:** de 93 controles, 29 implementados, 31 parciales, 1 pendiente, 29 organizacionales y 3 que no aplican. El código y el CI cubren bien la familia 8 (tecnológicos). Lo que más falta para certificar está en las familias 5 a 7, que son procesos y personas.
+**Resumen:** de 93 controles, 30 implementados, 30 parciales, 1 pendiente, 29 organizacionales y 3 que no aplican. El código y el CI cubren bien la familia 8 (tecnológicos). Lo que más falta para certificar está en las familias 5 a 7, que son procesos y personas.
 
 ## 5. Controles organizacionales
 
@@ -117,7 +117,7 @@ El software corre en un VPS de un proveedor de nube: la seguridad física del ce
 | 8.19 Instalación de software en sistemas operativos | Sí | ✅ | Servidor: paquetes mínimos y Docker del repositorio oficial con la llave verificada por huella (`provision.sh`), actualizaciones de seguridad automáticas. Aplicación: solo imágenes fijadas por digest con procedencia verificada antes de desplegar (`deploy.yml`) |
 | 8.20 Seguridad de las redes | Sí | ✅ | Solo Caddy publica 80 y 443; PostgreSQL sin puertos expuestos; paneles en `127.0.0.1`. Firewall del host (ufw: entrada denegada salvo 22, 80, 443), SSH solo con llave y sin root, fail2ban (`provision.sh`, verificado en CI) |
 | 8.21 Seguridad de los servicios de red | Sí | ✅ | TLS automático con HSTS y preload, cabeceras de seguridad verificadas por DAST, redirección HTTPS |
-| 8.22 Segregación de redes | Sí | 🟡 | Red interna de Compose sin exposición; pendiente separar en redes frontend y backend |
+| 8.22 Segregación de redes | Sí | ✅ | Redes de Compose separadas ([ADR-0050](../adr/0050-redes-segregadas-en-compose.md)): `frontend` (Caddy, API), `backend` interna sin salida a Internet (BD, API, worker, backup), `egress` (worker, backup) y, en el monitoreo, `monitoring` interna. Caddy no alcanza la BD y la BD no sale a Internet; lo verifica `check_network_segregation.sh` en `dast.yml` y `monitoring.yml` |
 | 8.23 Filtrado web | Sí | 🏢 | Para los equipos del personal |
 | 8.24 Uso de criptografía | Sí | ✅ | Argon2id, EdDSA, SHA-256, SQLCipher, TLS 1.2+, age; gestión de llaves en [`politicas.md`](politicas.md) §5 |
 | 8.25 Ciclo de vida de desarrollo seguro | Sí | ✅ | CONTRIBUTING, plantilla de PR, gates de CI, [`owasp-top10-2025.md`](owasp-top10-2025.md) |

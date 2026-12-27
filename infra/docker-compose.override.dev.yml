@@ -20,11 +20,20 @@
 #     como parte de `override.dev.yml`; no hay activación pendiente, ya queda
 #     funcional en este paso (Django todavía no envía correo real: eso llega
 #     con el código del Paso 4 en adelante, pero el servicio SMTP ya está listo).
+#   - Red `dev` (ADR-0050): `db` vive en `backend`, que es interna, y Docker no
+#     publica puertos de un contenedor que solo está en redes internas. `dev`
+#     (con salida) permite publicar 5432 y une a api/worker/backup con MinIO y
+#     Mailpit. Solo en desarrollo: producción no carga este archivo.
+
+networks:
+  dev:
 
 services:
   db:
     ports:
       - "5432:5432"
+    networks:
+      - dev
 
   caddy:
     # CADDY_DOMAIN por defecto (.env.example) es `localhost`: Caddy emite un
@@ -64,6 +73,16 @@ services:
         condition: service_healthy
       createbuckets:
         condition: service_completed_successfully
+    networks:
+      - dev
+
+  worker:
+    networks:
+      - dev
+
+  backup:
+    networks:
+      - dev
 
   s3:
     # SeaweedFS en modo "todo en uno" (master + volume + filer + pasarela S3)
@@ -96,6 +115,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 24
+    networks:
+      - dev
 
   createbuckets:
     # Contenedor de un solo uso: crea el bucket de desarrollo si no existe y
@@ -109,6 +130,8 @@ services:
         condition: service_healthy
     restart: "no"
     entrypoint: ["sh", "-c"]
+    networks:
+      - dev
     command:
       - >
         if echo "s3.bucket.list" | weed shell -master=s3:9333 2>/dev/null |
@@ -126,6 +149,8 @@ services:
     ports:
       - "1025:1025" # SMTP
       - "8025:8025" # UI web
+    networks:
+      - dev
 
 volumes:
   s3_data:

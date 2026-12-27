@@ -50,6 +50,41 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.override.dev.yml
 En Windows nativo (no Git Bash/WSL) el separador de `COMPOSE_FILE` es `;` en
 vez de `:`; con Git Bash usa `:` como en Linux/macOS.
 
+## Redes (ADR-0050, ISO 27001 A.8.22)
+
+Ningún servicio usa la red `default` de Compose. Diagrama y tabla completa en
+[`docs/arquitectura/contenedores.md`](../docs/arquitectura/contenedores.md#puertos-y-redes).
+
+| Red | `internal` | Miembros | Dónde |
+|---|---|---|---|
+| `frontend` | no | `caddy`, `api` (+ `blackbox`) | base |
+| `backend` | **sí** | `db`, `api`, `worker`, `backup` (+ `postgres-exporter`) | base |
+| `egress` | no | `worker`, `backup` | base |
+| `monitoring` | **sí** | Prometheus, Alertmanager, Grafana, exporters, `api` | `docker-compose.monitoring.yml` |
+| `monitoring-ui` | no | Prometheus, Alertmanager, Grafana | `docker-compose.monitoring.yml` |
+| `dev` | no | `db`, `api`, `worker`, `backup`, SeaweedFS (`s3`), `createbuckets`, Mailpit | `docker-compose.override.dev.yml` |
+
+Reglas al tocar los compose:
+
+- **Un servicio nuevo declara sus `networks:`.** Si no, Compose lo pone en
+  `default` y no ve a nadie.
+- Una red `internal: true` no tiene salida a Internet ni DNS externo, y
+  **Docker no publica los puertos** de un contenedor que solo está en redes
+  internas: quien publica un puerto necesita también una red no interna (por
+  eso existen `monitoring-ui` y `dev`).
+- `db` no entra en `frontend`, `egress` ni `monitoring` en producción.
+- Comprobación con el stack levantado (la hace la CI en `dast.yml` y
+  `monitoring.yml`):
+
+  ```bash
+  COMPOSE="docker compose --project-directory infra --env-file infra/.env -f infra/docker-compose.yml" \
+    bash infra/scripts/check_network_segregation.sh            # --monitoring con el monitoreo
+  ```
+
+Cambiar las redes recrea los contenedores afectados en el siguiente
+`docker compose up -d`. Nota del primer despliegue con redes segregadas en
+[`docs/operacion/despliegue.md`](../docs/operacion/despliegue.md#release-de-las-redes-segregadas-adr-0050-iso-27001-a822).
+
 ## `api` y `worker`: placeholders hasta que exista código
 
 `server/` todavía no tiene código Django (se crea en el **Paso 4**; la cola

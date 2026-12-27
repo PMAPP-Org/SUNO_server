@@ -79,6 +79,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    # Solo en `backend`, red interna sin salida a Internet (ADR-0050): ni
+    # Caddy ni nada expuesto la alcanza, y la BD no puede iniciar conexiones
+    # hacia fuera.
+    networks:
+      - backend
     # Sin `ports:` aquí a propósito: en producción Postgres no se expone al
     # host/Internet (docs/08 ADR-010, "sin acceso público a Postgres"). El
     # override de desarrollo publica 5432 para poder conectar herramientas
@@ -95,6 +100,10 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Solo `frontend`: Caddy alcanza a `api` y a nada más (ni a `db`). Es una
+    # red con salida porque Caddy necesita ACME (Let's Encrypt).
+    networks:
+      - frontend
     environment:
       # Ver infra/Caddyfile y infra/README.md para el significado de cada uno.
       CADDY_DOMAIN: ${CADDY_DOMAIN}
@@ -114,6 +123,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
+    # `frontend` (Caddy → api, y salida a Internet: Microsoft Graph, correo
+    # saliente) + `backend` (api → db). ADR-0050.
+    networks:
+      - frontend
+      - backend
     depends_on:
       db:
         condition: service_healthy
@@ -128,6 +142,11 @@ services:
     # así nunca hay dos `migrate` en carrera.
     entrypoint: ["python", "manage.py"]
     command: ["run_worker"]
+    # `backend` (db) + `egress` (IMAP 993, Microsoft Graph, R2). Fuera de
+    # `frontend`: Caddy no lo alcanza y él no alcanza a Caddy. ADR-0050.
+    networks:
+      - backend
+      - egress
     depends_on:
       db:
         condition: service_healthy
@@ -181,9 +200,27 @@ services:
     volumes:
       - blobstore:/blobs:ro # origen de adjuntos con STORAGE_BACKEND=localfs
       - backup_metrics:/metrics # textfile collector del monitoreo
+    # `backend` (db) + `egress` (bucket S3/R2 de backups). ADR-0050.
+    networks:
+      - backend
+      - egress
     depends_on:
       db:
         condition: service_healthy
+
+# Segregación de redes (ISO 27001 A.8.22, ADR-0050). Ningún servicio usa la
+# red `default` de Compose:
+#   frontend  caddy, api                 (con salida: ACME, Graph, correo)
+#   backend   db, api, worker, backup    (internal: sin salida a Internet)
+#   egress    worker, backup             (salida: IMAP, Graph, R2)
+# `internal: true` también impide publicar puertos de quien SOLO está en
+# `backend`: por eso el override de desarrollo añade `db` a otra red para
+# publicar 5432.
+networks:
+  frontend:
+  backend:
+    internal: true
+  egress:
 
 volumes:
   pgdata:

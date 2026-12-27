@@ -15,15 +15,34 @@ x-hardening: &hardening
   cap_drop:
     - ALL
 
+# Redes (ADR-0050, ISO 27001 A.8.22). Cada contenedor solo en lo que usa:
+#   monitoring     (internal) prometheus ↔ exporters, alertmanager, grafana
+#                  y `api` (Prometheus raspa api:8000/metrics). Sin salida.
+#   monitoring-ui  (con salida) prometheus, alertmanager y grafana: publicar
+#                  sus puertos en 127.0.0.1 exige una red no interna, y
+#                  Alertmanager envía correo (SMTP).
+#   frontend       blackbox: sondea la API por el dominio, a través de Caddy.
+#   backend        postgres-exporter: lee métricas de `db`.
+# node-exporter y postgres-exporter quedan sin salida a Internet.
+networks:
+  monitoring:
+    internal: true
+  monitoring-ui:
+
 services:
   # La API se sondea por su dominio a través de Caddy (TLS + proxy + API).
-  # Dentro de la red de compose ese nombre resuelve a Caddy, así la sonda no
+  # Dentro de la red `frontend` ese nombre resuelve a Caddy, así la sonda no
   # depende del DNS público; la vista "desde fuera" la da uptime.yml.
   caddy:
     networks:
-      default:
+      frontend:
         aliases:
           - ${CADDY_DOMAIN}
+
+  # Prometheus raspa api:8000/metrics directo, sin Caddy (ADR-0041).
+  api:
+    networks:
+      - monitoring
 
   prometheus:
     <<: *hardening
@@ -35,6 +54,9 @@ services:
     volumes:
       - ./monitoring/prometheus:/etc/prometheus:ro
       - prometheus_data:/prometheus
+    networks:
+      - monitoring
+      - monitoring-ui
     ports:
       - "127.0.0.1:9090:9090"
     depends_on:
@@ -58,6 +80,9 @@ services:
     volumes:
       - ./monitoring/alertmanager:/etc/alertmanager:ro
       - alertmanager_data:/alertmanager
+    networks:
+      - monitoring
+      - monitoring-ui
     ports:
       - "127.0.0.1:9093:9093"
 
@@ -67,6 +92,9 @@ services:
     command: ["--config.file=/etc/blackbox/blackbox.yml"]
     volumes:
       - ./monitoring/blackbox:/etc/blackbox:ro
+    networks:
+      - monitoring
+      - frontend
     depends_on:
       - caddy
 
@@ -86,6 +114,8 @@ services:
       - /:/rootfs:ro,rslave
       # Métrica del último backup correcto (infra/backup/backup.sh).
       - backup_metrics:/textfile:ro
+    networks:
+      - monitoring
 
   postgres-exporter:
     <<: *hardening
@@ -94,6 +124,9 @@ services:
       DATA_SOURCE_URI: db:${POSTGRES_PORT}/${POSTGRES_DB}?sslmode=disable
       DATA_SOURCE_USER: ${POSTGRES_USER}
       DATA_SOURCE_PASS: ${POSTGRES_PASSWORD}
+    networks:
+      - monitoring
+      - backend
     depends_on:
       db:
         condition: service_healthy
@@ -114,6 +147,9 @@ services:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
+    networks:
+      - monitoring
+      - monitoring-ui
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
