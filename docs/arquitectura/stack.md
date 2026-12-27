@@ -50,6 +50,7 @@ La app móvil tiene su propio `stack.md` en `docs/arquitectura/` de SUNO_client.
 | GitHub Actions | Acciones fijadas por SHA | CI, release, despliegue ([ADR-0019](../adr/0019-dependencias-fijadas-por-hash-y-digest.md)). |
 | release-please | action v5.0.0 | Versiones, tags y CHANGELOG ([ADR-0015](../adr/0015-release-please-y-squash-merge.md)). |
 | ruff / mypy / pytest | 0.17.3 / 2.4.1 / 9.2.0 | Lint, tipos y pruebas (cobertura ≥ 90 %, contra PostgreSQL real). |
+| pytest-xdist | 3.9.0 | Suite en paralelo: un worker por CPU, cada uno con su BD de test (`server/conftest.py`). |
 | bandit / pip-audit / Semgrep | 1.9.4 / 2.10.1 / 1.183.0 | SAST y CVE en lockfiles. |
 | CodeQL | action v4.39.1 | Análisis estático (Python y workflows). |
 | Schemathesis / OWASP ZAP | 4.33.1 / imagen por digest | DAST contra el stack de producción (`dast.yml`). |

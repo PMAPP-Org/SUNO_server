@@ -123,6 +123,30 @@ desarrollo es el volumen `pgdata` (Postgres) y, en el override de dev,
 docker compose down -v   # limpia también los volúmenes (¡destruye datos locales!)
 ```
 
+## Pruebas del servidor en Docker (`test_docker.sh`)
+
+`infra/scripts/test_docker.sh` corre pytest sin Python local: un Postgres
+desechable y `python:3.12-slim` con `requirements-dev.lock`. La suite corre en
+paralelo ([ADR-0050](../docs/adr/0050-suite-de-pruebas-en-paralelo.md)):
+
+```bash
+infra/scripts/test_docker.sh                         # suite completa, en paralelo
+infra/scripts/test_docker.sh suno/cashflow suno/sync # solo esas rutas
+SUNO_TEST_WORKERS=4 infra/scripts/test_docker.sh     # 4 workers en vez de uno por CPU
+SUNO_TEST_WORKERS=0 infra/scripts/test_docker.sh     # en serie, una sola pasada
+infra/scripts/test_docker.sh --cmd "ruff check ."    # otro comando dentro de server/
+infra/scripts/test_docker.sh --down                  # borra el Postgres y la red
+```
+
+Son dos pasadas con los mismos argumentos: primero, en paralelo, todo lo que
+no está marcado `serial`; después, en serie, las pruebas de rendimiento
+(`-m serial`), que miden tiempo de pared y fallan si otros workers les quitan
+la CPU. Cada worker tiene su BD de test y todas se copian de una plantilla
+migrada una sola vez. En una máquina de 16 CPU la suite tarda ~11 min en vez
+de 35 min 29 s en serie. En CI la reparten tres jobs `pytest` (ver
+`backend.yml`). Una prueba nueva que compare tiempo de pared con un límite
+lleva `pytestmark = pytest.mark.serial`.
+
 ## S3 local (SeaweedFS) y su prueba de punta a punta
 
 `s3` es SeaweedFS 4.59 fijado por digest; con `AWS_ACCESS_KEY_ID` y
@@ -136,7 +160,7 @@ probar SeaweedFS, Garage y RustFS contra lo que necesita
 S3 real: presign → `PUT` con `x-amz-checksum-sha256` → `HEAD` con
 `ChecksumSHA256` → commit, y el `PUT` con bytes que no coinciden con el
 checksum firmado, rechazado. Sin `SUNO_S3_E2E_ENDPOINT` se salta (así corre en
-`infra/scripts/test_docker.sh` y en el job `lint-and-test`); el job `s3-e2e`
+`infra/scripts/test_docker.sh` y en los jobs `pytest`); el job `s3-e2e`
 de `backend.yml` la ejecuta con `SUNO_REQUIRE_S3=1`. En local, con un
 SeaweedFS en la red de `test_docker.sh`:
 
