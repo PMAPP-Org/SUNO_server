@@ -41,7 +41,7 @@ La app móvil tiene su propio `stack.md` en `docs/arquitectura/` de SUNO_client.
 | age + rclone | Paquetes de Debian sobre `postgres:16` | Backups cifrados con llave pública y subida a S3. | `infra/backup/README.md` |
 | Prometheus / Alertmanager / Grafana | v3.15.1 / v0.34.2 / 13.3.0 | Monitoreo opcional. | [ADR-0014](../adr/0014-monitoreo-prometheus-grafana.md) |
 | node-, postgres-, blackbox-exporter | v1.12.1 / v0.20.1 / v0.29.1 | Métricas del host, de la BD y sondas HTTPS. | [ADR-0014](../adr/0014-monitoreo-prometheus-grafana.md) |
-| MinIO, Mailpit | `latest` sin digest / v1.31.6 | Solo desarrollo: S3 y correo locales. | Issue #21 (MinIO dejó de publicar imágenes) |
+| SeaweedFS, Mailpit | 4.59 / v1.31.6, por digest | Solo desarrollo (y el job `s3-e2e`): S3 y correo locales. | Issue #21: sustituye a MinIO, que dejó de publicar imágenes; cumple los checksums SHA-256 que exige el adaptador S3 |
 
 ## CI, calidad y seguridad
 

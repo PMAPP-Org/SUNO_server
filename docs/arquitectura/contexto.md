@@ -52,7 +52,7 @@ flowchart TB
 
 | Sistema | Relación | Notas |
 |---|---|---|
-| Almacenamiento S3-compatible | Blobs de adjuntos (por `sha256`), soportes de costos, mapas base, capas y backups. | Producción: Cloudflare R2 (ADR-0007, ADR-0010). Desarrollo: MinIO o `localfs` (issue #21). |
+| Almacenamiento S3-compatible | Blobs de adjuntos (por `sha256`), soportes de costos, mapas base, capas y backups. | Producción: Cloudflare R2 (ADR-0007, ADR-0010). Desarrollo: SeaweedFS (override de desarrollo, issue #21) o `localfs`. |
 | Let's Encrypt | Certificados TLS automáticos de Caddy. | |
 | GitHub | CI, imágenes en GHCR con procedencia, despliegue por SSH, `uptime.yml` que abre y cierra issues `incidente`. | |
 | SMTP | Alertmanager envía las alertas por correo. | La app Django no envía correo hoy. |
