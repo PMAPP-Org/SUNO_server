@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.29.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.28.0...v0.29.0) (2026-12-27)
+
+
+### Agregado
+
+* **infra:** redes de Compose segregadas, con la BD en una red interna ([#243](https://github.com/PMAPP-Org/SUNO_server/issues/243)) ([76802ac](https://github.com/PMAPP-Org/SUNO_server/commit/76802ac5146cb69f60967667709b79a03fa29903))
+
+
+### Corregido
+
+* **infra:** sustituye MinIO por SeaweedFS en desarrollo y prueba S3 de punta a punta ([#242](https://github.com/PMAPP-Org/SUNO_server/issues/242)) ([08ac201](https://github.com/PMAPP-Org/SUNO_server/commit/08ac201a07ea189c7963a15cec645430dca3ec9c))
+
 ## [0.28.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.27.0...v0.28.0) (2026-12-27)
 
 
