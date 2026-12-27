@@ -145,7 +145,7 @@ class ProjectItemsTests(TestCase):
         """Cantidades y precios, solo para quien ve presupuestos; los capítulos no llevan
         montos para nadie."""
         admin = project_items(self.world.ctx(), [self.world.project.pk])[0]
-        concrete = next(i for i in admin["items"] if i["code"] == "2.1")  # type: ignore[attr-defined]
+        concrete = next(i for i in admin["items"] if i["code"] == "2.1")
         self.assertEqual((concrete["quantity"], concrete["unit_price"]), (10.0, 450000.0))
         agent = self.catalog()[0]
         self.assertEqual(
