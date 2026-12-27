@@ -2,7 +2,7 @@
 {% load access_tags %}
 {% block content %}
 <section class="workspace-heading access-heading">
-  <div><p class="editorial-label">Control de acceso</p><h1>Usuarios y <span>secciones</span></h1><p>Accesos de cada persona en toda la plataforma. Las capacidades salen del rol y no se editan una a una.</p></div>
+  <div><h1>Usuarios y <span>secciones</span></h1><p>Accesos de cada persona en toda la plataforma. Las capacidades salen del rol y no se editan una a una.</p></div>
   <p class="workspace-scope">{{ organization.name }}<br><span>{{ memberships|length }} usuario{{ memberships|length|pluralize:"s" }}</span></p>
 </section>
 
@@ -10,7 +10,7 @@
 {% include "suno/access/_pending.html" %}
 
 <section class="access-panel" aria-labelledby="matrix-title">
-  <div class="access-panel-head"><div><p class="editorial-index">Matriz 01</p><h2 id="matrix-title">Secciones disponibles por usuario</h2></div><span>Rol activo</span></div>
+  <div class="access-panel-head"><div><h2 id="matrix-title">Secciones disponibles por usuario</h2></div><span>Rol activo</span></div>
   <div class="access-table-wrap">
     <table class="access-matrix">
       <thead><tr><th>Usuario</th>{% for section in sections %}<th>{{ section.label }}</th>{% endfor %}</tr></thead>
@@ -28,7 +28,7 @@
 
 {% if selected_membership %}
 <section class="access-panel" aria-labelledby="edit-title">
-  <div class="access-panel-head"><div><p class="editorial-index">Matriz 02</p><h2 id="edit-title">Roles de {{ selected_membership.user.display_name|default:selected_membership.user.username }}</h2></div><span>Edición controlada</span></div>
+  <div class="access-panel-head"><div><h2 id="edit-title">Roles de {{ selected_membership.user.display_name|default:selected_membership.user.username }}</h2></div><span>Edición controlada</span></div>
   {% if read_only %}<p class="access-notice">Esta es tu propia cuenta. Por seguridad nadie cambia sus propios accesos: debe hacerlo otro administrador de accesos.</p>{% else %}<div class="access-editor-grid">
   {% for section in sections %}
     {% with grant=selected_grants|get_item:section.value %}
@@ -46,7 +46,7 @@
 </section>
 
 <section class="access-panel" aria-labelledby="cap-title">
-  <div class="access-panel-head"><div><p class="editorial-index">Matriz 03</p><h2 id="cap-title">Capacidades efectivas</h2></div><span>Solo lectura</span></div>
+  <div class="access-panel-head"><div><h2 id="cap-title">Capacidades efectivas</h2></div><span>Solo lectura</span></div>
   <div class="access-table-wrap"><table class="capability-matrix"><thead><tr><th>Sección</th>{% for capability, label in capability_values %}<th>{{ label|capfirst }}</th>{% endfor %}</tr></thead><tbody>{% for row in capability_rows %}<tr><th>{{ row.section }}{% if row.grant %}<small>{{ row.grant.get_role_display }}</small>{% endif %}</th>{% for capability, label in capability_values %}<td>{% if capability in row.capabilities %}<span class="cap-yes" aria-label="Permitido">✓</span>{% else %}<span class="cap-no" aria-label="No permitido">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
 </section>
 {% endif %}

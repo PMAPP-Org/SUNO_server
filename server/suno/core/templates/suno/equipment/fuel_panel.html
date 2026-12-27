@@ -14,7 +14,7 @@
 </section>
 
 {% if can_manage %}
-<div class="eq-section-head"><div><p class="editorial-label">Catálogo</p><h2>Proveedores, estaciones y tanques</h2></div></div>
+<div class="eq-section-head"><div><h2>Proveedores, estaciones y tanques</h2></div></div>
 <div class="eq-heading-actions">
   <a data-peek class="eq-button" href="{% url 'equipment:fuel_supplier_create' %}">Proveedor</a>
   <a data-peek class="eq-button" href="{% url 'equipment:fuel_station_create' %}">Estación</a>
@@ -31,7 +31,7 @@
 {% endif %}
 
 {% if liquidations %}
-<div class="eq-section-head"><div><p class="editorial-label">Terceros</p><h2>Liquidaciones</h2></div></div>
+<div class="eq-section-head"><div><h2>Liquidaciones</h2></div></div>
 <div class="eq-records">
   {% for liquidation in liquidations %}
   <article>
@@ -42,7 +42,7 @@
 </div>
 {% endif %}
 
-<div class="eq-section-head"><div><p class="editorial-label">Registro</p><h2>Tanqueos</h2></div></div>
+<div class="eq-section-head"><div><h2>Tanqueos</h2></div></div>
 <form method="get" class="eq-form eq-filters">
   <label><span>Origen</span>
     <select name="source">

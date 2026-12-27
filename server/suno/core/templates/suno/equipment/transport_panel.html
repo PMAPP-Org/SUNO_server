@@ -30,7 +30,7 @@
 {% endif %}
 
 {% if settlements %}
-<div class="eq-section-head"><div><p class="editorial-label">Fletes de terceros</p><h2>Liquidaciones</h2></div></div>
+<div class="eq-section-head"><div><h2>Liquidaciones</h2></div></div>
 <div class="eq-records">
   {% for settlement in settlements %}
   <article>
@@ -41,7 +41,7 @@
 </div>
 {% endif %}
 
-<div class="eq-section-head"><div><p class="editorial-label">Registro</p><h2>Viajes</h2></div></div>
+<div class="eq-section-head"><div><h2>Viajes</h2></div></div>
 <form method="get" class="eq-form eq-filters">
   <label><span>Desde</span><input type="date" name="from" value="{{ filters.from }}"></label>
   <label><span>Hasta</span><input type="date" name="to" value="{{ filters.to }}"></label>

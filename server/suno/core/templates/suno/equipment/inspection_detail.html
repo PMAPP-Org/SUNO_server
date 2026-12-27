@@ -13,7 +13,7 @@
 
 <div class="eq-detail-grid">
   <section class="eq-detail-main">
-    <div class="eq-section-head"><div><p class="editorial-label">Evidencia</p><h2>Lista de chequeo</h2></div></div>
+    <div class="eq-section-head"><div><h2>Lista de chequeo</h2></div></div>
     <div class="eq-records">
       {% for row in inspection.items %}
       <article>
@@ -26,7 +26,7 @@
     {% if inspection.notes %}<div class="eq-notes"><h3>Observaciones</h3><p>{{ inspection.notes|linebreaksbr }}</p></div>{% endif %}
 
     {% if faults %}
-    <div class="eq-section-head"><div><p class="editorial-label">Seguimiento</p><h2>Novedades</h2></div></div>
+    <div class="eq-section-head"><div><h2>Novedades</h2></div></div>
     <div class="eq-records">
       {% for fault in faults %}
       <article>
@@ -55,11 +55,11 @@
 
   <aside class="eq-detail-rail">
     {% if inspection.reviewed_by %}
-    <section><p class="editorial-label">Revisión</p><h3>{{ inspection.get_status_display }}</h3><strong>{{ inspection.reviewed_by.display_name|default:inspection.reviewed_by.username }}</strong><span>{{ inspection.reviewed_at|date:"d/m/Y H:i" }}</span>{% if inspection.review_comment %}<p>{{ inspection.review_comment }}</p>{% endif %}</section>
+    <section><h3>{{ inspection.get_status_display }}</h3><strong>{{ inspection.reviewed_by.display_name|default:inspection.reviewed_by.username }}</strong><span>{{ inspection.reviewed_at|date:"d/m/Y H:i" }}</span>{% if inspection.review_comment %}<p>{{ inspection.review_comment }}</p>{% endif %}</section>
     {% endif %}
     {% if can_review %}
     <section>
-      <p class="editorial-label">Revisión</p><h3>Tu decisión</h3>
+      <h3>Tu decisión</h3>
       <form method="post" action="{% url 'equipment:inspection_review' inspection.pk %}" class="eq-form">
         {% csrf_token %}
         <label class="eq-field-wide"><span>Comentario</span><textarea name="comment" rows="3" placeholder="Obligatorio para rechazar o pedir corrección"></textarea></label>

@@ -4,114 +4,140 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9f2">
-  <meta name="description" content="SUNO centraliza proyectos, actividades de campo y evidencia georreferenciada en una sola plataforma.">
-  <title>SUNO · El territorio, en contexto</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Seguimiento de proyectos, diseño de infraestructura vial y férrea, geotecnia, pavimentos y consultoría en tránsito.">
+  <title>SUNO · Ingeniería civil para vías y ferrocarriles</title>
   <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
-  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261108-topo-v1">
-  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261219-corresp-c4a">
+  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261227-dub">
+  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261227-dub">
+  <link rel="stylesheet" href="{% static 'suno/css/landing.css' %}?v=20261227-dub4">
 </head>
-<body>
+<body class="landing">
   <a class="skip-link" href="#contenido">Saltar al contenido</a>
-  <header class="site-header public-header">
-    <div class="public-wrap header-inner">
+  <header class="lp-header">
+    <div class="lp-header-inner">
       <a class="suno-wordmark" href="{% url 'home' %}" aria-label="SUNO · Inicio">
-        <img src="{% static 'suno/brand/Logo_Principal.png' %}" width="40" height="40" alt="">
+        <img src="{% static 'suno/brand/Logo_Principal.png' %}" width="32" height="32" alt="">
         <span>SUNO</span>
       </a>
-      <nav class="public-nav" aria-label="Navegación principal">
-        <a href="#plataforma">Plataforma</a>
-        <a href="#soluciones">Soluciones</a>
-        <a href="#recursos">Recursos</a>
-        <a href="#sobre-suno">Sobre SUNO</a>
-        <a class="nav-access" href="{% url 'platform_login' %}">Ingresar <span aria-hidden="true">→</span></a>
+      <nav aria-label="Navegación principal">
+        <a href="#seguimiento">Seguimiento</a>
+        <a href="#infraestructura">Vías y ferrocarriles</a>
+        <a href="#transito">Tránsito</a>
       </nav>
+      <div class="lp-header-actions">
+        <a class="lp-button lp-button-sm" href="{% url 'platform_login' %}">Ingresar</a>
+        <a class="lp-button lp-button-sm lp-button-primary" href="#contacto">Contacto</a>
+      </div>
     </div>
   </header>
 
   <main id="contenido">
-    <section class="public-hero public-wrap" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="editorial-label">Gestión y seguimiento de campo</p>
-        <h1 id="hero-title">El territorio,<br>en contexto<span class="brand-dot">.</span></h1>
-        <p class="hero-description">Centraliza la información de tus proyectos, registra actividades en campo y consulta evidencias georreferenciadas desde una única plataforma.</p>
-        <div class="hero-actions">
-          <a class="button" href="#plataforma">Conocer SUNO <span aria-hidden="true">→</span></a>
-          <a class="text-link" href="{% url 'platform_login' %}">Ingresar a la plataforma <span aria-hidden="true">→</span></a>
+    <section class="lp-hero" aria-labelledby="hero-title">
+      <div class="lp-hero-copy lp-column">
+        <h1 id="hero-title">Ingeniería civil para vías y ferrocarriles</h1>
+        <p>Seguimiento de proyectos, diseño de infraestructura y consultoría en tránsito.</p>
+        <div class="lp-actions">
+          <a class="lp-button lp-button-primary" href="#contacto">Contacto</a>
+          <a class="lp-button" href="#seguimiento">Ver servicios</a>
         </div>
       </div>
-
-      <figure class="topography-figure" aria-label="Composición cartográfica basada en curvas de nivel">
-        <img src="{% static 'suno/brand/topography/suno_banner_hero_derecha.svg' %}" alt="" width="1600" height="560">
-        <span class="map-orbit" aria-hidden="true"></span>
-        <span class="map-pin map-pin-primary" aria-hidden="true"></span>
-        <span class="map-pin map-pin-secondary" aria-hidden="true"></span>
-        <span class="coordinate coordinate-primary">6.2471° N<br>−75.563° W</span>
-        <span class="coordinate coordinate-secondary">PK 12+340<br>CONTROL 01</span>
-      </figure>
-
-      <div class="concept-strip" aria-label="Principios de SUNO">
-        <article><span>01</span><h2>Información centralizada</h2><p>Proyectos, registros y documentación en una misma plataforma.</p></article>
-        <article><span>02</span><h2>Trabajo conectado</h2><p>Captura de información y evidencia directamente desde el territorio.</p></article>
-        <article><span>03</span><h2>Decisiones fundamentadas</h2><p>Consulta, seguimiento y análisis de información georreferenciada.</p></article>
+      <div class="lp-preview">
+        <div class="lp-column">
+          <div class="lp-frame">
+            <div class="lp-screen">
+              <img src="{% static 'suno/landing/portada-planta-perfil.webp' %}" width="2012" height="1062" alt="Planta y perfil de un trazado férreo con dos puentes, taludes de corte y relleno, abscisas, cotas y pendientes.">
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section class="product-section" id="plataforma" aria-labelledby="product-title">
-      <div class="public-wrap product-heading">
-        <p class="editorial-index">01 / Plataforma</p>
-        <div><h2 id="product-title">Del trabajo en campo<br>a una lectura compartida.</h2><p>SUNO conserva la relación entre cada registro, su ubicación y la evidencia recopilada. La información puede capturarse sin conexión y sincronizarse cuando vuelve la cobertura.</p></div>
-      </div>
-
-      <div class="public-wrap product-stage" aria-label="Vista de producto SUNO">
-        <div class="product-rail" aria-hidden="true">
-          <span class="mini-brand"><img src="{% static 'suno/brand/Logo_Principal.png' %}" alt=""> SUNO</span>
-          <span class="active">Resumen</span><span>Mapa</span><span>Actividades</span><span>Registros</span>
+    <section class="lp-section" id="seguimiento" aria-labelledby="tracking-title">
+      <div class="lp-column">
+        <div class="lp-heading">
+          <h2 id="tracking-title">Seguimiento de proyectos</h2>
+          <p>La información de cada obra, en una sola plataforma.</p>
+          <a class="lp-button lp-button-primary lp-button-lg" href="{% url 'platform_login' %}">Ingresar a SUNO</a>
         </div>
-        <div class="product-map">
-          <img src="{% static 'suno/brand/topography/topografia_05_laderas_diagonales.svg' %}" alt="" width="805" height="697" loading="lazy" decoding="async">
-          <span class="route-line"></span>
-          <span class="record-point point-a"></span><span class="record-point point-b"></span><span class="record-point point-c"></span>
-          <div class="map-controls" aria-hidden="true"><span>+</span><span>−</span><span>⌖</span></div>
+        <div class="lp-showcase">
+          <figure class="lp-card">
+            <figcaption>Curva S de avance <span>Corte: 31/12/2025</span></figcaption>
+            <dl class="lp-metrics">
+              <div class="is-early"><dt>Temprano</dt><dd>69,05 %</dd></div>
+              <div class="is-actual"><dt>Real</dt><dd>67,04 %</dd></div>
+              <div class="is-late"><dt>Tardío</dt><dd>58,70 %</dd></div>
+              <div><dt>SPI</dt><dd>0,97</dd></div>
+            </dl>
+            <picture>
+              <source media="(max-width: 600px)" srcset="{% static 'suno/landing/curva-s-movil.svg' %}" width="340" height="300">
+              <img src="{% static 'suno/landing/curva-s.svg' %}" width="960" height="400" loading="lazy" decoding="async" alt="Curva S de 2020 a 2028: en la fecha de corte, el avance real va entre la programación temprana y la tardía, cerca de la temprana.">
+            </picture>
+          </figure>
+          <ul class="lp-features">
+            <li><svg aria-hidden="true"><use href="{% static 'suno/brand/icons.svg' %}#activity"></use></svg>Cronograma</li>
+            <li><svg aria-hidden="true"><use href="{% static 'suno/brand/icons.svg' %}#report"></use></svg>Presupuesto</li>
+            <li><svg aria-hidden="true"><use href="{% static 'suno/brand/icons.svg' %}#mail"></use></svg>Correspondencia</li>
+            <li><svg aria-hidden="true"><use href="{% static 'suno/brand/icons.svg' %}#location"></use></svg>Registros de campo</li>
+          </ul>
         </div>
-        <aside class="inspection-panel">
-          <p class="editorial-label">Registro de inspección</p>
-          <h3>Control de obra lineal</h3>
-          <dl>
-            <div><dt>Ubicación</dt><dd>PK 12+340</dd></div>
-            <div><dt>Evidencia</dt><dd>Fotografías y firma</dd></div>
-            <div><dt>Estado</dt><dd><span class="status-dot"></span> Sincronizado</dd></div>
-          </dl>
-          <p>La captura móvil, la ubicación y los formularios forman un mismo registro trazable.</p>
-        </aside>
       </div>
     </section>
 
-    <section class="workflow-section public-wrap" id="soluciones" aria-labelledby="workflow-title">
-      <div class="workflow-intro">
-        <p class="editorial-index">02 / Flujo de trabajo</p>
-        <h2 id="workflow-title">Tres momentos.<br>Una sola fuente de información.</h2>
+    <section class="lp-section" id="infraestructura" aria-labelledby="infra-title">
+      <div class="lp-column">
+        <div class="lp-heading">
+          <h2 id="infra-title">Infraestructura vial y férrea</h2>
+        </div>
+        <ul class="lp-disciplines">
+          <li>
+            <img src="{% static 'suno/landing/movimiento-tierras.webp' %}" width="1384" height="654" loading="lazy" decoding="async" alt="Modelo 3D de una explanación: plataforma, excavación y zonas de corte y relleno sobre el terreno natural.">
+            <h3>Geotecnia</h3>
+            <p>Caracterización de materiales, diseño de cimentaciones y estructuras de contención, análisis y modelado de movimientos de tierras y explanaciones.</p>
+          </li>
+          <li>
+            <img class="lp-crop-plan" src="{% static 'suno/landing/trazado-planta.webp' %}" width="2000" height="968" loading="lazy" decoding="async" alt="Planta de un trazado férreo en ladera, con sus curvas, taludes de corte y relleno y curvas de nivel.">
+            <h3>Diseño geométrico</h3>
+            <p>Diseño y modelado BIM de carreteras, vías urbanas y férreas.</p>
+          </li>
+          <li>
+            <img src="{% static 'suno/landing/faarfield-pavimento.png' %}" width="520" height="520" loading="lazy" decoding="async" alt="Capas de un pavimento bajo la carga de una rueda, en el programa FAARFIELD.">
+            <h3>Pavimentos</h3>
+            <p>Estructuras flexibles y rígidas para vías nuevas, y rehabilitación de las existentes.</p>
+            <small>Imagen de referencia: FAARFIELD, FAA</small>
+          </li>
+        </ul>
       </div>
-      <ol class="workflow-list" id="recursos">
-        <li><span>01</span><div><h3>Registrar en campo</h3><p>Completa formularios, captura ubicación, fotografías y firma desde la app móvil, incluso sin cobertura.</p></div></li>
-        <li><span>02</span><div><h3>Centralizar la información</h3><p>Sincroniza los registros con controles de integridad, aislamiento por organización y trazabilidad.</p></div></li>
-        <li><span>03</span><div><h3>Consultar y dar seguimiento</h3><p>Revisa actividad, evidencia y ubicación desde el espacio web de tu organización.</p></div></li>
-      </ol>
     </section>
 
-    <section class="about-section" id="sobre-suno">
-      <div class="public-wrap about-grid">
-        <p class="editorial-index">03 / SUNO</p>
-        <h2>Información técnica<br>con contexto territorial.</h2>
-        <div><p>Una plataforma creada para equipos que necesitan documentar el territorio con precisión y continuar trabajando cuando la conectividad es limitada.</p><a class="text-link" href="{% url 'platform_login' %}">Ingresar a SUNO <span aria-hidden="true">→</span></a></div>
+    <section class="lp-section lp-traffic" id="transito" aria-labelledby="traffic-title">
+      <div class="lp-column">
+        <div>
+          <h2 id="traffic-title">Consultoría en tránsito</h2>
+          <ul>
+            <li>Aforos y estudios de tránsito</li>
+            <li>Capacidad y nivel de servicio</li>
+            <li>Diseño de intersecciones</li>
+            <li>Señalización y planes de manejo</li>
+          </ul>
+        </div>
+        <img src="{% static 'suno/landing/interseccion.svg' %}" width="1600" height="520" loading="lazy" decoding="async" alt="Intersección de ejemplo: el grosor de cada flecha representa el volumen de cada movimiento.">
+      </div>
+    </section>
+
+    <section class="lp-closing" id="contacto" aria-labelledby="contact-title">
+      <div class="lp-closing-copy">
+        <a class="suno-wordmark" href="{% url 'home' %}" aria-label="SUNO · Inicio">
+          <img src="{% static 'suno/brand/Logo_Principal_ParaFondoOscuro.png' %}" width="56" height="56" loading="lazy" alt="">
+          <span>SUNO</span>
+        </a>
+        <h2 id="contact-title">Contacto</h2>
+        <div class="lp-actions">
+          <a class="lp-button" href="tel:+573202865259">+57 320 286 5259</a>
+          <a class="lp-button" href="tel:+573221464106">+57 322 146 4106</a>
+        </div>
       </div>
     </section>
   </main>
-
-  <footer class="site-footer public-wrap">
-    <a class="suno-wordmark" href="{% url 'home' %}"><img src="{% static 'suno/brand/Logo_CabezaSinCirculo.png' %}" alt="" width="30" height="30"><span>SUNO</span></a>
-    <p>Gestión de campo · Información con contexto</p>
-    <span class="footer-links"><a href="{% url 'admin:index' %}">Administración</a><a href="#contenido">Volver arriba ↑</a></span>
-  </footer>
 </body>
 </html>

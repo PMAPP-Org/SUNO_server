@@ -11,7 +11,7 @@
 </section>
 
 {% if preview %}
-<div class="eq-section-head"><div><p class="editorial-label">Vista previa</p><h2>Estaciones con consumo</h2></div></div>
+<div class="eq-section-head"><div><h2>Estaciones con consumo</h2></div></div>
 {% for block in preview.stations %}
 <div class="eq-section-head"><div><h3>{{ block.station.name }}</h3></div><strong>{{ block.gallons|floatformat:"-2g" }} gal · ${{ block.amount|floatformat:"2g" }}</strong></div>
 <div class="eq-records">
@@ -35,7 +35,7 @@
   <div><dt>Saldo a pagar</dt><dd>${{ liquidation.net_payable|floatformat:"2g" }}</dd></div>
   <div><dt>Confirmada</dt><dd>{{ liquidation.confirmed_at|date:"d/m/Y H:i" }}</dd></div>
 </dl>
-<div class="eq-section-head"><div><p class="editorial-label">Detalle</p><h2>Tanqueos liquidados</h2></div></div>
+<div class="eq-section-head"><div><h2>Tanqueos liquidados</h2></div></div>
 <div class="eq-records">
   {% for fill in fills %}<article><div><strong>{{ fill.equipment.code }} · vale {{ fill.voucher_number }}</strong><span>{{ fill.station.name }} · {{ fill.filled_at|date:"d/m/Y H:i" }}</span></div><div><strong>{{ fill.gallons|floatformat:"-2g" }} gal</strong><span>${{ fill.cost|floatformat:"2g" }}</span></div></article>{% endfor %}
 </div>

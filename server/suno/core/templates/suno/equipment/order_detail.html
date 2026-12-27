@@ -16,13 +16,13 @@
     <div class="eq-notes"><h3>Trabajo a realizar</h3><p>{{ order.description|linebreaksbr }}</p></div>
 
     {% if faults %}
-    <div class="eq-section-head"><div><p class="editorial-label">Origen</p><h2>Novedades que atiende</h2></div></div>
+    <div class="eq-section-head"><div><h2>Novedades que atiende</h2></div></div>
     <div class="eq-records">
       {% for fault in faults %}<article><div><strong>{{ fault.item_label }}{% if fault.critical %} · crítico{% endif %}</strong><span>{{ fault.description }}</span></div><div><small>{{ fault.get_status_display }}</small></div></article>{% endfor %}
     </div>
     {% endif %}
 
-    <div class="eq-section-head"><div><p class="editorial-label">Recursos</p><h2>Insumos, servicios y mano de obra</h2></div></div>
+    <div class="eq-section-head"><div><h2>Insumos, servicios y mano de obra</h2></div></div>
     <div class="eq-records">
       {% for line in lines %}
       <article>
@@ -44,7 +44,7 @@
     {% endif %}
 
     {% if order.status == 'closed_technical' %}
-    <div class="eq-section-head"><div><p class="editorial-label">Cierre técnico</p><h2>Resultado</h2></div></div>
+    <div class="eq-section-head"><div><h2>Resultado</h2></div></div>
     <dl class="eq-specs">
       <div><dt>Duración (indisponibilidad)</dt><dd>{{ order.downtime_hours|floatformat:"-2" }} h</dd></div>
       <div><dt>Cerrada</dt><dd>{{ order.closed_at|date:"d/m/Y H:i" }} · {{ order.closed_by.display_name|default:order.closed_by.username }}</dd></div>
