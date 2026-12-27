@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock as mock
 from datetime import date
 from decimal import Decimal
 from io import StringIO
-from unittest import mock
 
 from django.core.management import call_command
 from django.core.management.base import CommandError

@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import io
 import unittest
+import unittest.mock as mock
 from datetime import date
-from unittest import mock
 
 from django.test import TestCase
 from openpyxl import load_workbook

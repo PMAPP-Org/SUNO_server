@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import io
 import unittest
+import unittest.mock as mock
 import zipfile
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from unittest import mock
 
 from django.test import TestCase
 

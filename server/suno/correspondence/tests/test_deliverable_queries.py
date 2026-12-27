@@ -4,9 +4,9 @@ semana y un festivo, y los abiertos son los pendientes y vencidos."""
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from datetime import date, timedelta
 from typing import Any
-from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone

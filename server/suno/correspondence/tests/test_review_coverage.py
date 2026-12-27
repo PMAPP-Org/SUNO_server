@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock as mock
 from datetime import date
 from typing import Any
-from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404

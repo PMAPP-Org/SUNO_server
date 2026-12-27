@@ -142,7 +142,7 @@ class ContextEntityCacheTests(SimpleTestCase):
         user_id, org_id = uuid.uuid4(), uuid.uuid4()
         a = RequestContext(user_id=user_id, org_id=org_id, roles=frozenset({Role.ADMIN}))
         b = RequestContext(user_id=user_id, org_id=org_id, roles=frozenset({Role.ADMIN}))
-        a.resolve_entity("assignment", lambda: object())
+        a.resolve_entity("assignment", object)
         self.assertEqual(a, b)
 
 

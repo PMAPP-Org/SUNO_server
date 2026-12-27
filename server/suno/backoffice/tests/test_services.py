@@ -10,9 +10,9 @@ from __future__ import annotations
 import csv
 import io
 import unittest
+import unittest.mock as mock
 import uuid
 import zipfile
-from unittest import mock
 from xml.etree import ElementTree
 
 from django.core.exceptions import PermissionDenied

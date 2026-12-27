@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase

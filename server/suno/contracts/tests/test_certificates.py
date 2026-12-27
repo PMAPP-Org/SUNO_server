@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock as mock
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from unittest import mock
 
 from django.core.exceptions import PermissionDenied
 from django.core.files.uploadedfile import SimpleUploadedFile

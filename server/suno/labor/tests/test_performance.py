@@ -7,9 +7,9 @@ from __future__ import annotations
 import os
 import time
 import unittest
+import unittest.mock as mock
 from datetime import date, timedelta
 from decimal import Decimal
-from unittest import mock
 
 from django.db import connection
 from django.test import TestCase

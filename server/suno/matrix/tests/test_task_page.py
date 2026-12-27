@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from decimal import Decimal
-from unittest import mock
 
 from django.contrib.auth.models import Permission
 from django.db import connection

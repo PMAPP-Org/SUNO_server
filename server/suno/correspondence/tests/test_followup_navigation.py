@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import unittest
+import unittest.mock as mock
 from datetime import date
-from unittest import mock
 
 from django.db import connection
 from django.test import TestCase
