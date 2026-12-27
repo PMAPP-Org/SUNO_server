@@ -39,7 +39,7 @@ class FieldProjectItem(Schema):
     description: str
     unit: str
     chapter_id: uuid.UUID | None
-    quantity: float
+    quantity: float | None
     unit_price: float | None
 
 

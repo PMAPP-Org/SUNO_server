@@ -16,7 +16,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 
 from suno.core.access import Section
 from suno.core.context import RequestContext
@@ -121,17 +121,42 @@ def field_tasks(ctx: RequestContext) -> list[dict[str, Any]]:
     ]
 
 
+def sees_budgets(ctx: RequestContext) -> bool:
+    """¿Recibe quien llama las cifras del presupuesto (cantidades y precios)? La misma
+    regla que la sección Presupuestos: tenerla en su rol y `can_view_budgets`."""
+    return ctx.has_section_access(Section.BUDGETS) and can_view_budgets(ctx, ctx.org_id)
+
+
+def _has_current_v2_form(ctx: RequestContext) -> bool:
+    """¿Alguna plantilla tiene como versión **vigente** (la publicada más reciente) una
+    con listas del proyecto (`suno/form@2`)? Una `@2` ya reemplazada no cuenta."""
+    newest = (
+        scoped_qs(ctx, FormTemplateVersion)
+        .filter(
+            template_id=OuterRef("template_id"),
+            published_at__isnull=False,
+            deleted_at__isnull=True,
+        )
+        .order_by("-version_number")
+        .values("version_number")[:1]
+    )
+    return (
+        scoped_qs(ctx, FormTemplateVersion)
+        .filter(published_at__isnull=False, deleted_at__isnull=True)
+        .filter(version_number=Subquery(newest), definition__dsl=DSL_VERSION_2)
+        .exists()
+    )
+
+
 def catalog_projects(
     ctx: RequestContext, items: Sequence[dict[str, Any]], projects: Sequence[dict[str, Any]]
 ) -> list[UUID]:
-    """De qué proyectos viaja el presupuesto: los de las tareas y, si la organización tiene
-    un formulario con listas del proyecto (`suno/form@2`), todos los visibles."""
+    """De qué proyectos viaja el presupuesto: los de las tareas a cargo (pieza 4b) y, solo
+    para quien ve presupuestos (`sees_budgets`) y si alguna plantilla vigente tiene listas
+    del proyecto (`suno/form@2`), todos los visibles. Quien no ve presupuestos no recibe
+    el de proyectos en los que no tiene tareas (ADR-0053)."""
     ids = [UUID(i["project_id"]) for i in items]
-    if (
-        scoped_qs(ctx, FormTemplateVersion)
-        .filter(definition__dsl=DSL_VERSION_2, published_at__isnull=False, deleted_at__isnull=True)
-        .exists()
-    ):
+    if sees_budgets(ctx) and _has_current_v2_form(ctx):
         ids += [UUID(p["id"]) for p in projects]
     return list(dict.fromkeys(ids))
 
@@ -140,7 +165,9 @@ def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict
     """Contrato `FieldProjectItems` (pieza 4b): por proyecto, en el orden recibido, los ítems
     medibles de la versión vigente de cada uno de sus presupuestos y, aparte, sus
     capítulos. Lo usan "Agregar ítem no planeado" y las listas de los formularios.
-    `unit_price` es `null` para quien no ve presupuestos (`budgets.access`).
+    Las cifras (`quantity`, `unit_price`) son `null` para quien no ve presupuestos
+    (`sees_budgets`); los capítulos no llevan montos para nadie: solo código, nombre y
+    a qué capítulo pertenecen, lo que hace falta para elegir en las listas.
 
     Un proyecto sin versión vigente va con `items` vacía. Dos queries; ninguna sin
     proyectos."""
@@ -156,7 +183,7 @@ def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict
     )
     by_project: dict[UUID, list[dict[str, Any]]] = {project_id: [] for project_id in ids}
     chapters: dict[UUID, list[dict[str, Any]]] = {project_id: [] for project_id in ids}
-    prices = ctx.has_section_access(Section.BUDGETS) and can_view_budgets(ctx, ctx.org_id)
+    figures = sees_budgets(ctx)
     if current:
         rows = (
             scoped_qs(ctx, BudgetItemVersion)
@@ -184,8 +211,8 @@ def project_items(ctx: RequestContext, project_ids: Iterable[UUID]) -> list[dict
                     **row,
                     "unit": unit,
                     "chapter_id": parent,
-                    "quantity": float(quantity),
-                    "unit_price": float(price) if prices else None,
+                    "quantity": float(quantity) if figures else None,
+                    "unit_price": float(price) if figures else None,
                 }
             )
 

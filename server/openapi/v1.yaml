@@ -3511,10 +3511,12 @@ components:
           type: array
           description: |
             Pieza 4b: por cada proyecto con tareas en la lista, los ítems medibles y los
-            capítulos de la versión vigente de cada uno de sus presupuestos. Si la organización
-            tiene un formulario con listas del proyecto (`suno/form@2`), van todos los proyectos
-            visibles. La app busca aquí al agregar un ítem no planeado y al llenar esas listas.
-            Entra en `version`.
+            capítulos de la versión vigente de cada uno de sus presupuestos. Las cifras
+            (`quantity`, `unit_price`) solo van a quien puede ver presupuestos; los capítulos
+            no llevan montos. Para quien ve presupuestos, si la versión vigente de alguna
+            plantilla usa listas del proyecto (`suno/form@2`), van además todos los proyectos
+            visibles; para los demás, solo los de sus tareas. La app busca aquí al agregar un
+            ítem no planeado y al llenar esas listas. Entra en `version`.
           items:
             $ref: '#/components/schemas/FieldProjectItems'
         projects:
@@ -3626,8 +3628,9 @@ components:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         quantity:
-          type: number
-          description: Cantidad del presupuesto vigente.
+          type: [number, 'null']
+          description: Cantidad del presupuesto vigente; `null` si quien llama no puede ver
+            presupuestos.
         unit_price:
           type: [number, 'null']
           description: '`null` si quien llama no puede ver presupuestos.'

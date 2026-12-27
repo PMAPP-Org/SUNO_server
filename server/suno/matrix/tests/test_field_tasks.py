@@ -141,7 +141,24 @@ class ProjectItemsTests(TestCase):
     def catalog(self) -> list[dict[str, object]]:
         return project_items(self.world.ctx(self.world.agent), [self.world.project.pk])
 
-    def test_current_items_and_chapters_without_prices_for_an_agent(self) -> None:
+    def test_figures_only_for_who_sees_budgets(self) -> None:
+        """Cantidades y precios, solo para quien ve presupuestos; los capítulos no llevan
+        montos para nadie."""
+        admin = project_items(self.world.ctx(), [self.world.project.pk])[0]
+        concrete = next(i for i in admin["items"] if i["code"] == "2.1")  # type: ignore[attr-defined]
+        self.assertEqual((concrete["quantity"], concrete["unit_price"]), (10.0, 450000.0))
+        agent = self.catalog()[0]
+        self.assertEqual(
+            {(i["quantity"], i["unit_price"]) for i in agent["items"]},  # type: ignore[attr-defined]
+            {(None, None)},
+        )
+        self.assertEqual(agent["chapters"], admin["chapters"])
+        self.assertEqual(
+            {frozenset(c) for c in agent["chapters"]},  # type: ignore[attr-defined]
+            {frozenset({"item_id", "code", "description", "parent_id"})},
+        )
+
+    def test_current_items_and_chapters_without_figures_for_an_agent(self) -> None:
         catalog = self.catalog()
         self.assertEqual(len(catalog), 1)
         self.assertEqual(catalog[0]["project_id"], str(self.world.project.pk))
@@ -158,7 +175,7 @@ class ProjectItemsTests(TestCase):
                 "description": "Concreto zapatas",
                 "unit": "m3",
                 "chapter_id": str(item(self.budget, "2").pk),
-                "quantity": 10.0,
+                "quantity": None,
                 "unit_price": None,
             },
         )
