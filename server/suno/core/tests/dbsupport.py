@@ -2,10 +2,9 @@
 
 El proyecto no usa `pytest-django` (ver `server/conftest.py`), así que cada
 módulo de test que toque PostgreSQL tiene que crear y destruir la BD de test a
-mano. `test_models.py` (Paso 5) lo hace en línea y documenta el patrón entero;
-este módulo lo extrae para que los archivos del Paso 6 en adelante no lo
-repitan. `test_models.py` se deja intacto a propósito: reescribirlo sin poder
-ejecutar su mitad de integración en local sería un riesgo gratuito.
+mano. `test_models.py` (Paso 5) lo hacía en línea y documenta el patrón entero;
+este módulo lo extrae para que los demás archivos no lo repitan, y desde la
+suite en paralelo también `test_models.py` lo usa (migraba por su cuenta).
 
 Contrato de uso, en un módulo de test::
 
@@ -28,6 +27,17 @@ módulo crea y migra `test_<NAME>` y lo copia a una plantilla
 (`test_<NAME>_plantilla`); los siguientes recrean `test_<NAME>` con
 `CREATE DATABASE … TEMPLATE`, que copia los archivos en ~1 s. Cada módulo
 sigue empezando con una BD recién migrada y vacía, como antes.
+
+**Plantilla compartida (`SUNO_TEST_TEMPLATE`, suite en paralelo).** Con
+pytest-xdist cada worker es un proceso con su propia BD (`test_suno_gw0`…,
+`server/conftest.py`); si cada uno migrara la suya, N migraciones a la vez
+se pisarían la CPU (con 16 workers la primera tardaba ~290 s en vez de ~95).
+Con `SUNO_TEST_TEMPLATE=<nombre>` (que el proceso coordinador de xdist fija
+solo) hay una única plantilla para todos los procesos: el primero que la
+necesita la crea bajo un `pg_advisory_lock` y los demás esperan y copian. El
+coordinador la borra al terminar; si la variable la fija quien llama (CI la
+reutiliza entre la pasada en paralelo y la de pruebas de rendimiento en
+serie), nadie la borra: solo vale para un mismo árbol de migraciones.
 """
 
 from __future__ import annotations
@@ -58,8 +68,8 @@ SKIP_REASON: str | None = _probe_database()
 if SKIP_REASON is not None and os.environ.get(REQUIRE_DB_ENV) == "1":
     raise RuntimeError(
         f"{REQUIRE_DB_ENV}=1 exige PostgreSQL alcanzable y no lo está: {SKIP_REASON}. "
-        "Revisa el servicio `postgres:16` y las variables POSTGRES_* del job "
-        "lint-and-test en .github/workflows/backend.yml (o, en local, deja "
+        "Revisa el servicio `postgres:16` y las variables POSTGRES_* de los jobs "
+        "`pytest` en .github/workflows/backend.yml (o, en local, deja "
         f"{REQUIRE_DB_ENV} sin fijar para volver al modo con skip)."
     )
 
@@ -86,9 +96,47 @@ def setup_test_database() -> None:
     _STATE["old_name"] = connection.settings_dict["NAME"]
     if "template" in _SESSION:
         _create_from_template()
+    elif os.environ.get(SHARED_TEMPLATE_ENV):
+        _use_shared_template(os.environ[SHARED_TEMPLATE_ENV])
     else:
         connection.creation.create_test_db(verbosity=0, autoclobber=True)
         _save_template()
+
+
+#: Nombre de la plantilla común a varios procesos de pytest (ver arriba).
+SHARED_TEMPLATE_ENV = "SUNO_TEST_TEMPLATE"
+
+#: Clave del `pg_advisory_lock` que serializa la creación de esa plantilla.
+#: Los bloqueos consultivos son por base de datos: todos los procesos lo toman
+#: desde la misma, la de mantenimiento (`_nodb_cursor`, `postgres`).
+_SHARED_TEMPLATE_LOCK = 0x53554E4F  # "SUNO"
+
+
+def _use_shared_template(template: str) -> None:
+    """Copia la plantilla común; si aún no existe, la crea este proceso.
+
+    El bloqueo se sostiene mientras se migra: los demás procesos esperan en
+    `pg_advisory_lock` (~1,5 min, lo que dura migrar una vez) en vez de migrar
+    cada uno la suya a la vez. Se suelta solo al cerrar su conexión, también
+    si migrar falla: el siguiente proceso lo vuelve a intentar.
+    """
+    quote = connection.ops.quote_name
+    with connection.creation._nodb_cursor() as lock:
+        lock.execute("SELECT pg_advisory_lock(%s)", [_SHARED_TEMPLATE_LOCK])
+        try:
+            lock.execute("SELECT 1 FROM pg_database WHERE datname = %s", [template])
+            exists = lock.fetchone() is not None
+            if not exists:
+                connection.creation.create_test_db(verbosity=0, autoclobber=True)
+                test_name = connection.settings_dict["NAME"]
+                _execute_without_db(
+                    f"CREATE DATABASE {quote(template)} TEMPLATE {quote(test_name)}"
+                )
+        finally:
+            lock.execute("SELECT pg_advisory_unlock(%s)", [_SHARED_TEMPLATE_LOCK])
+    _SESSION["template"] = template
+    if exists:
+        _create_from_template()
 
 
 #: Nombre de la plantilla migrada de esta sesión (un proceso de pytest).

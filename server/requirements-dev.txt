@@ -15,6 +15,8 @@ cyclonedx-bom==9.0.2
 
 # Gate de calidad: cobertura de ramas con suelo en pyproject.toml.
 pytest-cov==7.1.0
+# Suite en paralelo: un proceso y una BD de test por worker (server/conftest.py).
+pytest-xdist==3.9.0
 # Independent parsing of generated PDF reports in tests.
 pypdf==7.3.1
 # SAST de los workflows de GitHub Actions (OWASP A03/A08: inyección en
