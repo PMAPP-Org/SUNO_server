@@ -5,7 +5,7 @@ Todo el servidor corre en **un VPS con Docker Compose** (ADR-0010). Los archivos
 | Archivo | Uso |
 |---|---|
 | `docker-compose.yml` | Base: `db`, `caddy`, `api`, `worker`, `backup`. |
-| `docker-compose.override.dev.yml` | Desarrollo: puertos al host, MinIO (+ `createbuckets`) y Mailpit. |
+| `docker-compose.override.dev.yml` | Desarrollo: puertos al host, SeaweedFS como S3 local (+ `createbuckets`) y Mailpit. |
 | `docker-compose.prod.yml` | Producción: `api` y `worker` usan la imagen de GHCR fijada por digest (`SUNO_API_IMAGE`). |
 | `docker-compose.monitoring.yml` | Monitoreo opcional (ADR-0014). |
 
@@ -60,7 +60,7 @@ flowchart LR
 | `db` | PostgreSQL 16 (sin PostGIS, ADR-0005) | Datos de negocio, cola `job`, `sync_op_log`, `audit_event`, buckets de rate limit. | Volumen `pgdata`. Sin puerto público. |
 | `backup` | `postgres:16` + `age` + `rclone` | `pg_dump` periódico cifrado con llave pública, retención, copia de blobs, métrica para Prometheus. | `infra/backup/`; simulacro de restauración en CI (`backup.yml`). |
 | Monitoreo | Prometheus, Alertmanager, Grafana, node-, postgres- y blackbox-exporter | Alertas probadas (`promtool test rules`); interfaces solo en `127.0.0.1` (túnel SSH). Raspa además `api:8000/metrics` (latencia de `/v1/sync/push`, ADR-0041) por la red interna. | ADR-0014, ADR-0041, `infra/monitoring/`. |
-| Desarrollo | MinIO, Mailpit | S3 local y correo simulado. | MinIO usa `latest` sin digest porque dejó de publicar imágenes (issue #21). |
+| Desarrollo | SeaweedFS (`s3`), Mailpit | S3 local y correo simulado. | Fijados por digest. SeaweedFS sustituye a MinIO, que dejó de publicar imágenes (issue #21). |
 
 ## Fuera del VPS
 

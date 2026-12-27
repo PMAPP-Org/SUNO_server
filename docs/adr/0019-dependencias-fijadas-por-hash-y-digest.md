@@ -17,7 +17,7 @@ Una dependencia que cambia sin aviso rompe la reproducibilidad y abre la puerta 
 ## Consecuencias
 
 - Un bump de Dependabot necesita regenerar el lock (pasó en PR #15 → corregido en #18).
-- Excepción conocida: las imágenes de MinIO de desarrollo no tienen digest (issue #21).
+- Las imágenes de MinIO de desarrollo eran la única excepción (sin digest); desde el issue #21 se usa SeaweedFS fijado por digest y no queda ninguna.
 
 ## Referencias
 

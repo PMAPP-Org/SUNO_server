@@ -93,4 +93,4 @@ el servidor las dos filas, con `client_id` y `location_mode`, y la revisión apr
 
 ## Fuera de alcance
 
-Fotos y adjuntos (Paso 18; necesitan un S3 local, issue #21), iOS y CI.
+Fotos y adjuntos (Paso 18; el S3 local ya existe desde el issue #21, pero esta prueba aún no los cubre), iOS y CI.

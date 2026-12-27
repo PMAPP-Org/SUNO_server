@@ -1,5 +1,6 @@
 # SUNO — override de DESARROLLO (docs/08 ADR-010: "override.dev.yml
-# (hot reload, MinIO local, MailHog)").
+# (hot reload, MinIO local, MailHog)"; MinIO y MailHog ya se sustituyeron,
+# ver abajo).
 #
 # Se activa vía la variable de entorno COMPOSE_FILE (ver infra/README.md):
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.override.dev.yml
@@ -9,10 +10,11 @@
 #   - Placeholder de hot-reload para `api` (montaje de código fuente; el
 #     comando real de recarga automática se activa en el Paso 4 junto con el
 #     código Django — hasta entonces sigue siendo el placeholder de la base).
-#   - MinIO como emulador local de almacenamiento S3-compatible, para probar
-#     el flujo de adjuntos (ADR-007 / Paso 17) sin depender de red ni de
-#     credenciales reales de Cloudflare R2. Incluye un contenedor `createbuckets`
-#     de un solo uso que crea el bucket automáticamente al arrancar.
+#   - SeaweedFS (servicio `s3`) como emulador local de almacenamiento
+#     S3-compatible, para probar el flujo de adjuntos (ADR-007 / Paso 17) sin
+#     depender de red ni de credenciales reales de Cloudflare R2. Sustituye a
+#     MinIO, que dejó de publicar imágenes (SUNO_server#21). Incluye un
+#     contenedor `createbuckets` de un solo uso que crea el bucket al arrancar.
 #   - MailHog para capturar correo saliente (reseteo de contraseña, alertas)
 #     sin enviarlo de verdad. Se incluye explícitamente porque ADR-010 lo lista
 #     como parte de `override.dev.yml`; no hay activación pendiente, ya queda
@@ -48,7 +50,7 @@ services:
       - "8000:8000"
     environment:
       DJANGO_DEBUG: "true"
-      STORAGE_S3_ENDPOINT_URL: http://minio:9000
+      STORAGE_S3_ENDPOINT_URL: http://s3:8333
       STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID}
       STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY}
       STORAGE_S3_BUCKET_NAME: ${STORAGE_S3_BUCKET_NAME}
@@ -58,42 +60,62 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      minio:
-        condition: service_started
+      s3:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully
 
-  minio:
-    # ATENCIÓN: MinIO ya no publica imágenes públicas (Docker Hub las retiró y
-    # quay.io pide autenticación): este servicio no arranca en un equipo
-    # nuevo. Sustituto pendiente de decidir: SUNO_server#21. Mientras tanto, desarrollo
-    # local con STORAGE_BACKEND=localfs, como la CI.
-    image: minio/minio:latest
+  s3:
+    # SeaweedFS en modo "todo en uno" (master + volume + filer + pasarela S3)
+    # como S3 local. Sustituye a MinIO, que dejó de publicar imágenes. Se
+    # probó junto a Garage y RustFS (SUNO_server#21): los tres cumplen lo que
+    # exige `suno/attachments/s3.py` —URL prefirmada de PUT con
+    # `x-amz-checksum-sha256`, rechazo del PUT cuyos bytes no coinciden con
+    # el checksum firmado y `HEAD` con `ChecksumMode=ENABLED` que devuelve
+    # `ChecksumSHA256`— y se eligió el primero de la lista: licencia
+    # Apache-2.0, proyecto maduro y arranque con un solo comando, sin pasos
+    # de configuración como los de Garage. `suno/attachments/tests/
+    # test_s3_e2e.py` lo comprueba en CI (backend.yml, job `s3-e2e`) contra
+    # esta misma imagen, que el job lee de esta línea: fijada por versión y
+    # digest, y Dependabot (ecosistema docker-compose) la sube.
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
     restart: unless-stopped
-    command: ["server", "/data", "--console-address", ":9001"]
+    command: ["server", "-dir=/data", "-s3"]
     environment:
-      MINIO_ROOT_USER: ${STORAGE_S3_ACCESS_KEY_ID}
-      MINIO_ROOT_PASSWORD: ${STORAGE_S3_SECRET_ACCESS_KEY}
+      # Con estas dos variables SeaweedFS crea una identidad administradora
+      # con esas credenciales y exige firma SigV4 en cada petición. Son los
+      # valores de desarrollo de infra/.env, nunca los de R2.
+      AWS_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY}
     ports:
-      - "9000:9000" # API S3-compatible
-      - "9001:9001" # Consola web
+      - "8333:8333" # API S3-compatible
     volumes:
-      - minio_data:/data
+      - s3_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
   createbuckets:
     # Contenedor de un solo uso: crea el bucket de desarrollo si no existe y
-    # termina. Patrón tomado de QFieldCloud (docs/05 §1, `createbuckets`).
-    image: minio/mc:latest
+    # termina. Patrón tomado de QFieldCloud (docs/05 §1, `createbuckets`). Usa
+    # la misma imagen que `s3` (su `weed shell`), así que no hace falta ningún
+    # cliente aparte. Se lista antes de crear porque `s3.bucket.create` sale
+    # con 1 si el bucket ya existe, y el segundo `up` fallaría.
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
     depends_on:
-      minio:
-        condition: service_started
+      s3:
+        condition: service_healthy
     restart: "no"
     entrypoint: ["sh", "-c"]
     command:
       - >
-        mc alias set local http://minio:9000 "$$STORAGE_S3_ACCESS_KEY_ID" "$$STORAGE_S3_SECRET_ACCESS_KEY" &&
-        mc mb --ignore-existing "local/$$STORAGE_S3_BUCKET_NAME"
+        if echo "s3.bucket.list" | weed shell -master=s3:9333 2>/dev/null |
+        awk '{print $$1}' | grep -qxF "$$STORAGE_S3_BUCKET_NAME"; then
+        echo "El bucket $$STORAGE_S3_BUCKET_NAME ya existe.";
+        else echo "s3.bucket.create -name $$STORAGE_S3_BUCKET_NAME" | weed shell -master=s3:9333; fi
     environment:
-      STORAGE_S3_ACCESS_KEY_ID: ${STORAGE_S3_ACCESS_KEY_ID}
-      STORAGE_S3_SECRET_ACCESS_KEY: ${STORAGE_S3_SECRET_ACCESS_KEY}
       STORAGE_S3_BUCKET_NAME: ${STORAGE_S3_BUCKET_NAME}
 
   mailpit:
@@ -106,4 +128,4 @@ services:
       - "8025:8025" # UI web
 
 volumes:
-  minio_data:
+  s3_data:
