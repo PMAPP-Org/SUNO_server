@@ -74,6 +74,12 @@ jobs:
           $COMPOSE logs api caddy
           exit 1
 
+      # ISO 27001 A.8.22 (ADR-0050): Caddy no alcanza la BD y la BD no sale
+      # a Internet. Barato (segundos) y en cada PR.
+      - name: Segregación de redes
+        timeout-minutes: 3
+        run: bash infra/scripts/check_network_segregation.sh
+
       - name: Sembrar usuario de prueba y obtener un access token
         run: |
           $COMPOSE exec -T api python manage.py bootstrap_demo --password "$DEMO_PASSWORD" > /dev/null
