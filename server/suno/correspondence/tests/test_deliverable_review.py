@@ -7,10 +7,10 @@ from __future__ import annotations
 import io
 import re
 import unittest
+import unittest.mock as mock
 import zipfile
 from datetime import date
 from typing import Any
-from unittest import mock
 
 from django.http import Http404
 from django.test import TestCase

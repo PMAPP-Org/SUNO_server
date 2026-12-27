@@ -4,8 +4,8 @@ responsable, y la configuración de la obra y de la organización."""
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from typing import Any
-from unittest import mock
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404

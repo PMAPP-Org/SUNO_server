@@ -32,7 +32,7 @@ class AccessCatalogTests(SimpleTestCase):
             for role, capabilities in roles.items():
                 with self.subTest(section=section, role=role):
                     self.assertTrue(capabilities)
-                    self.assertTrue(capabilities <= frozenset(Capability))
+                    self.assertLessEqual(capabilities, frozenset(Capability))
 
     def test_unknown_values_are_denied(self) -> None:
         self.assertEqual(capabilities_for("unknown", SectionRole.MANAGER), frozenset())

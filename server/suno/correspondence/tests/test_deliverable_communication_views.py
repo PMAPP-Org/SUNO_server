@@ -4,8 +4,8 @@ marca el que cumple (recorridos R2 y R3)."""
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from datetime import date
-from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone

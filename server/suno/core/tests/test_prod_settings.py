@@ -12,8 +12,8 @@ import importlib
 import os
 import sys
 import unittest
+import unittest.mock as mock
 from types import ModuleType
-from unittest import mock
 
 from django.core.exceptions import ImproperlyConfigured
 

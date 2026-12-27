@@ -60,7 +60,7 @@ class PullIsolationTests(TestCase):
         response = pull(self.a, CURSOR_ZERO)
         self.assertEqual(response.status_code, 200, response.content)
         ids = _ids(response.json())
-        self.assertTrue(self.own <= ids)
+        self.assertLessEqual(self.own, ids)
         self.assertFalse(ids & self.foreign, "filas de otra organización en el pull")
 
     def test_bootstrap_returns_only_the_own_organization(self) -> None:

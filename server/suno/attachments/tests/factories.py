@@ -32,8 +32,6 @@ __all__ = [
     "presign_body",
 ]
 
-PRESIGN_URL = "/v1/attachments/presign"
-
 # Los MIME como **literales de cadena** y no como `MimeType.X`: mypy lee los
 # miembros de un `models.TextChoices` de Django como la tupla del cuerpo de la
 # clase, no como el `str` que son en ejecución (ver `validation.MimeValue`), y

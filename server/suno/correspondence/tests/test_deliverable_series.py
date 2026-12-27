@@ -8,10 +8,10 @@ corridas fuera del rango o ya pasadas no se crean (M1); una entrega anulada no c
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from collections import Counter
 from datetime import date, timedelta
 from typing import Any
-from unittest import mock
 
 from django.core.exceptions import PermissionDenied
 from django.db.models import F

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from decimal import Decimal
 from typing import Any
-from unittest import mock
 
 from django.db import OperationalError, connection, connections
 from django.http import Http404
@@ -306,6 +306,7 @@ class CorruptFileTests(ImporterTestCase):
                 try:
                     create_upload(self.ctx, self.budget, file_name="x.xlsx", data=data)
                 except ImportRejected:
+                    # Rechazo esperado: lo que importa es que no sea otra excepción.
                     pass
             raw = self._raw_version(data)
             with self.subTest(case=name, call="prepare"), self.assertRaises(ImportRejected):

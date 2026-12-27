@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import threading
 import unittest
+import unittest.mock as mock
 from collections.abc import Callable
 from datetime import date
 from typing import Any
-from unittest import mock
 
 from django.db import IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase

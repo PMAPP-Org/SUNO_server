@@ -67,9 +67,9 @@ class TypeTests(TestCase):
         kind.refresh_from_db()
         self.assertEqual((kind.requires_response, kind.is_active), (False, False))
         actions = set(AuditEvent.objects.values_list("action", flat=True))
-        self.assertTrue(
-            {AuditAction.COMMUNICATION_TYPE_CREATED, AuditAction.COMMUNICATION_TYPE_UPDATED}
-            <= actions
+        self.assertLessEqual(
+            {AuditAction.COMMUNICATION_TYPE_CREATED, AuditAction.COMMUNICATION_TYPE_UPDATED},
+            actions,
         )
 
     def test_rules(self) -> None:
