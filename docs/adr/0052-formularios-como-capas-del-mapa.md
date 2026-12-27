@@ -20,8 +20,8 @@
 
 ## Consecuencias
 
-- OpenStreetMap ve la IP y la zona que consulta quien abre el mapa web. El servicio es comunitario y sin garantías: con mucho uso habrá que pasar a teselas propias o contratadas.
-- El mapa muestra los 5.000 registros más recientes de cada formulario.
+- OpenStreetMap ve la IP y la zona que consulta quien abre el mapa web o el inicio de la plataforma, que también lo dibuja (tratamiento T-11 en [`tratamiento-datos-personales.md`](../seguridad/tratamiento-datos-personales.md)). El servicio es comunitario y sin garantías: con mucho uso habrá que pasar a teselas propias o contratadas.
+- El mapa muestra los 5.000 registros más recientes de cada formulario, sin los que supervisión rechazó (la revisión vigente es la más reciente).
 - Una capa con formulario todavía no se puede retirar desde la web.
 
 ## Referencias
