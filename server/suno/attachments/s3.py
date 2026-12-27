@@ -231,6 +231,18 @@ class S3BlobStore:
     def presign_layer_download(self, *, sha256: str, expires_in: int, filename: str) -> str:
         return self._presign_get(layer_key_for(sha256), LAYER_MIME, expires_in, filename)
 
+    def read_layer(self, sha256: str) -> bytes:
+        key = layer_key_for(sha256)
+        try:
+            response = self._client.get_object(Bucket=self._config.bucket, Key=key)
+            body = response["Body"]
+            try:
+                return bytes(body.read())
+            finally:
+                body.close()  # RD-05, como en `read_prefix`.
+        except Exception as exc:  # noqa: BLE001 — se reclasifica justo debajo
+            raise _translate(exc, key) from exc
+
     # --- soportes subidos desde la web (costos, pieza 6a) -----------------------
 
     def put_blob(self, *, sha256: str, path: str, size: int, mime: str) -> None:

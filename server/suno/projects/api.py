@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from uuid import UUID
-
 from ninja import Query, Router
 
 from suno.core.context import get_request_context
@@ -27,8 +25,8 @@ def list_field_tasks(request, version: str | None = Query(None, max_length=64)):
     los proyectos visibles, o "sin cambios" si `version` coincide."""
     ctx = get_request_context(request)
     items = field_tasks.field_tasks(ctx)
-    catalog = field_tasks.project_items(ctx, [UUID(i["project_id"]) for i in items])
     projects = field_tasks.field_projects(ctx)
+    catalog = field_tasks.project_items(ctx, field_tasks.catalog_projects(ctx, items, projects))
     current = field_tasks.list_version(items, catalog, projects)
     if version == current:
         return {

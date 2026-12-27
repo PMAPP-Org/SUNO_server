@@ -305,6 +305,10 @@ class BlobStore(Protocol):
         """URL de `GET` de corta duración de la capa."""
         ...
 
+    def read_layer(self, sha256: str) -> bytes:
+        """La capa entera, para dibujarla en el mapa web. Está acotada por `LAYER_MAX_BYTES`."""
+        ...
+
     # --- soportes subidos desde la web (costos, pieza 6a) -----------------------
 
     def put_blob(self, *, sha256: str, path: str, size: int, mime: str) -> None:

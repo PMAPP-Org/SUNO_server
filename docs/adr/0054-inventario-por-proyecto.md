@@ -51,7 +51,7 @@ Cualquiera de las dos cambia el asiento del despacho. Por eso los despachos grab
 
 - La descripción del PR y la interfaz prometen solicitudes y despachos, no control de existencias. Un tablero de saldos antes del punto 2.4 sería engañoso.
 - Si los despachos se acumulan sin entradas, el primer cálculo de saldos dará negativos. La carga de apertura (punto 2.1) tiene que llegar antes que los saldos.
-- Los proveedores guardan datos personales de contacto (nombre, correo y teléfono). Están en el registro de tratamientos como T-11, con la retención pendiente.
+- Los proveedores guardan datos personales de contacto (nombre, correo y teléfono). Están en el registro de tratamientos como T-13, con la retención pendiente.
 - `GET /v1/auth/access` puede devolver ahora la sección `INVENTORY`, y el contrato de SUNO_client (`contract/`) tiene que admitirla.
 
 ## Alternativas descartadas

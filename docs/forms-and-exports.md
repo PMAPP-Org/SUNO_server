@@ -2,7 +2,7 @@
 
 ## Formularios
 
-El catálogo `suno/form@1` incorpora `qr`, `repeat` y la propiedad `default`.
+El catálogo `suno/form@1` incorpora `qr`, `repeat` y la propiedad `default`. `suno/form@2` agrega `lookup`, `reference` y `calculated` ([ADR-0053](adr/0053-listas-del-proyecto-y-calculos-en-formularios.md)).
 Hay que actualizar primero servidor y app antes de publicar plantillas que los
 usen: los clientes antiguos rechazan explícitamente tipos desconocidos.
 

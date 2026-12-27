@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest import mock
 
 from django.test import TestCase
 
 from suno.authn.tests.factories import login
 from suno.budgets.tests.factories import apply_rows, make_budget
 from suno.budgets.tests.samples import V1_ROWS, V2_ROWS
-from suno.core.models import AppUser, TaskResponsible
+from suno.core.models import AppUser, FormTemplate, TaskResponsible
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
+from suno.forms.services import publish_version
+from suno.projects import field_tasks
 from suno.projects.importer import apply_import, stage_import
 
 from .factories import make_field_world
@@ -157,3 +160,58 @@ class FieldTasksApiTests(TestCase):
 
     def test_without_tasks_there_is_no_catalog(self) -> None:
         self.assertEqual(self.get()["project_items"], [])
+
+    def publish(self, template: FormTemplate, dsl: str) -> None:
+        if dsl == "suno/form@2":
+            fields = [{"key": "p", "type": "lookup", "label": {"es": "P"}, "source": "project"}]
+        else:
+            fields = [{"key": "p", "type": "text", "label": {"es": "P"}}]
+        publish_version(
+            self.world.ctx(),
+            template_id=template.pk,
+            definition={"dsl": dsl, "fields": fields},
+            name=template.name,
+        )
+
+    def test_forms_with_project_lists_bring_every_visible_budget(self) -> None:
+        w = self.world
+        apply_rows(w.ctx(), make_budget(w.project, w.admin), V1_ROWS)
+        self.as_user(w.admin)
+        self.assertEqual(self.get()["project_items"], [])
+        template = FormTemplate.objects.create(org=w.org, name="Obra")
+        self.publish(template, "suno/form@2")
+        catalog = self.get()["project_items"][0]
+        self.assertEqual([c["code"] for c in catalog["chapters"]], ["1", "2"])
+        self.assertEqual(catalog["items"][0]["chapter_id"], catalog["chapters"][0]["item_id"])
+        self.assertEqual(catalog["items"][0]["unit_price"], 1500)
+        self.assertIsNotNone(catalog["items"][0]["quantity"])
+
+        # Una `@2` reemplazada por una `@1` ya no amplía el catálogo.
+        self.publish(template, "suno/form@1")
+        self.assertEqual(self.get()["project_items"], [])
+
+    def test_who_does_not_see_budgets_gets_no_figures_nor_other_projects(self) -> None:
+        w = self.world
+        apply_rows(w.ctx(), make_budget(w.project, w.admin), V1_ROWS)
+        self.publish(FormTemplate.objects.create(org=w.org, name="Obra"), "suno/form@2")
+        # Quien ve el proyecto pero no los presupuestos no recibe el de proyectos sin
+        # tareas a cargo (aquí, un supervisor al que se le quitan los presupuestos).
+        self.as_user(w.supervisor)
+        self.assertEqual(len(self.get()["project_items"]), 1)
+        with mock.patch.object(field_tasks, "sees_budgets", return_value=False):
+            body = self.get()
+        self.assertEqual(body["project_items"], [])
+        self.assertIn(str(w.project.pk), [p["id"] for p in body["projects"]])
+
+        # El agente de campo no ve presupuestos: sin tareas, nada.
+        self.as_user(w.agent)
+        self.assertEqual(self.get()["project_items"], [])
+
+        # Con tareas, el de su proyecto, para elegir el ítem, pero sin cifras.
+        w.responsible(1)
+        catalog = self.get()["project_items"][0]
+        self.assertEqual([c["code"] for c in catalog["chapters"]], ["1", "2"])
+        self.assertTrue(catalog["items"])
+        self.assertEqual(
+            {(i["quantity"], i["unit_price"]) for i in catalog["items"]}, {(None, None)}
+        )

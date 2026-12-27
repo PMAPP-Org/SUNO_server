@@ -1,0 +1,67 @@
+{% extends "suno/access/base.html" %}
+{% load static %}
+{% block title %}Mapa y capas{% endblock %}
+{% block content %}
+{% static 'suno/brand/map-icons.svg' as icons %}
+<link rel="stylesheet" href="{% static 'suno/css/maps.css' %}?v=20261226-v4">
+<script src="{% static 'suno/js/gis-map.js' %}?v=20261226-v3" defer></script>
+<script src="{% static 'suno/js/maps.js' %}?v=20261226-v4" defer></script>
+<div class="map-page" data-map-page data-icons="{{ icons }}">
+  <div class="gis-map" data-gis-map></div>
+
+  <div class="map-bar map-bar-view" role="toolbar" aria-label="Ver el mapa" aria-orientation="vertical">
+    <div><button type="button" data-open="layers" aria-pressed="true" title="Capas" aria-label="Capas"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#layers"></use></svg></button></div>
+    <div><button type="button" data-map-zoom="1" title="Acercar" aria-label="Acercar">+</button><button type="button" data-map-zoom="-1" title="Alejar" aria-label="Alejar">−</button></div>
+    <div>
+      <button type="button" data-map-fit title="Ver todo lo visible" aria-label="Ver todo lo visible"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#fit"></use></svg></button>
+      <button type="button" data-map-dim aria-pressed="false" title="Atenuar el fondo" aria-label="Atenuar el fondo"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#contrast"></use></svg></button>
+      <button type="button" data-map-full title="Pantalla completa" aria-label="Pantalla completa"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#expand"></use></svg></button>
+    </div>
+  </div>
+
+  {% if can_edit_forms or can_manage_layers %}
+  <div class="map-bar map-bar-create" role="toolbar" aria-label="Agregar capas" aria-orientation="vertical">
+    {% if can_edit_forms and navigation.FIELD_RECORDS %}<div>
+      <a href="{% url 'maps:new_form' %}?geometry=location" title="Crear capa de puntos" aria-label="Crear capa de puntos"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#point"></use></svg></a>
+      <a href="{% url 'maps:new_form' %}?geometry=line" title="Crear capa de líneas" aria-label="Crear capa de líneas"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#line"></use></svg></a>
+      <a href="{% url 'maps:new_form' %}?geometry=polygon" title="Crear capa de polígonos" aria-label="Crear capa de polígonos"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#polygon"></use></svg></a>
+    </div>{% endif %}
+    {% if can_manage_layers %}<div><button type="button" data-open="import" aria-pressed="false" title="Cargar un archivo GeoJSON" aria-label="Cargar un archivo GeoJSON"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#upload"></use></svg></button></div>{% endif %}
+  </div>
+  {% endif %}
+
+  <section class="map-panel map-panel-left" data-panel="layers" aria-labelledby="layers-title">
+    <div class="map-panel-head"><h1 id="layers-title">Mapa y capas</h1>
+      {% if map_layers %}<button class="map-tool" type="button" data-all-toggle aria-label="Mostrar u ocultar todas las capas"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#eye"></use></svg></button>{% endif %}
+      <button class="map-tool" type="button" data-close aria-label="Cerrar capas" title="Cerrar">×</button></div>
+    {% if map_layers %}<div class="map-search"><input type="search" data-layer-search placeholder="Buscar en las capas" aria-label="Buscar en las capas"></div>{% endif %}
+    <div class="map-layers">
+      {% if navigation.FIELD_RECORDS %}{% if can_edit_forms %}{% include "suno/maps/_group.html" with title="Para llenar en campo" items=drawn start="on" empty="Todavía no hay ninguna. Créala con los botones de la derecha: puntos, líneas o polígonos." %}{% else %}{% include "suno/maps/_group.html" with title="Para llenar en campo" items=drawn start="on" empty="Todavía no hay ninguna." %}{% endif %}{% endif %}
+      {% if can_manage_layers %}{% include "suno/maps/_group.html" with title="De consulta" items=references start="on" empty="Todavía no hay ninguna. Suelta un archivo GeoJSON sobre el mapa para cargarla." %}{% else %}{% include "suno/maps/_group.html" with title="De consulta" items=references start="on" empty="Todavía no hay ninguna." %}{% endif %}
+      {% if others %}{% include "suno/maps/_group.html" with title="Otros registros" items=others start="off" %}{% endif %}
+      <p class="map-hint" data-search-empty hidden style="padding: 14px 16px">Nada coincide con la búsqueda.</p>
+    </div>
+  </section>
+
+  {% if can_manage_layers %}
+  <section class="map-panel map-panel-right" data-panel="import" aria-labelledby="import-title"{% if not upload_form.errors %} hidden{% endif %}>
+    <div class="map-panel-head"><h2 id="import-title">Cargar una capa</h2><button class="map-tool" type="button" data-close aria-label="Cerrar" title="Cerrar">×</button></div>
+    <div class="map-panel-body"><form class="map-upload" method="post" action="{% url 'maps:upload_layer' %}" enctype="multipart/form-data">
+      <label class="map-field">{{ upload_form.file.label }}{{ upload_form.file }}<small>Hasta {{ max_megabytes }} MB, en EPSG:4326 (WGS 84). Desde QGIS: Exportar → Guardar objetos como… → GeoJSON.</small></label>
+      {% for error in upload_form.file.errors %}<p class="map-error" role="alert">{{ error }}</p>{% endfor %}
+      <label class="map-field">{{ upload_form.name.label }}{{ upload_form.name }}<small>{{ upload_form.name.help_text }}</small></label>
+      {% for error in upload_form.name.errors %}<p class="map-error" role="alert">{{ error }}</p>{% endfor %}
+      <button class="button" type="submit">Cargar capa</button>
+      {% csrf_token %}
+    </form></div>
+  </section>
+  {% endif %}
+
+  <aside class="map-panel map-panel-right detail-panel" data-panel="detail" aria-live="polite" hidden>
+    <div class="map-panel-head"><h2 data-feature-title></h2><button class="map-tool" type="button" data-close aria-label="Cerrar detalle" title="Cerrar">×</button></div>
+    <div class="map-panel-body"><p class="detail-layer" data-feature-layer></p><dl data-feature-values></dl><p class="map-hint" data-feature-empty hidden>Sin datos.</p></div>
+  </aside>
+  <div class="map-scale" data-map-scale aria-hidden="true"></div>
+</div>
+{{ map_layers|json_script:"map-layers" }}
+{% endblock %}

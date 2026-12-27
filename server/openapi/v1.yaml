@@ -3521,9 +3521,13 @@ components:
         project_items:
           type: array
           description: |
-            Pieza 4b: por cada proyecto con tareas en la lista, los ítems medibles (no capítulos)
-            de la versión vigente de cada uno de sus presupuestos, sin precios ni montos. La app
-            busca aquí al agregar un ítem no planeado. Entra en `version`.
+            Pieza 4b: por cada proyecto con tareas en la lista, los ítems medibles y los
+            capítulos de la versión vigente de cada uno de sus presupuestos. Las cifras
+            (`quantity`, `unit_price`) solo van a quien puede ver presupuestos; los capítulos
+            no llevan montos. Para quien ve presupuestos, si la versión vigente de alguna
+            plantilla usa listas del proyecto (`suno/form@2`), van además todos los proyectos
+            visibles; para los demás, solo los de sus tareas. La app busca aquí al agregar un
+            ítem no planeado y al llenar esas listas. Entra en `version`.
           items:
             $ref: '#/components/schemas/FieldProjectItems'
         projects:
@@ -3583,19 +3587,41 @@ components:
 
     FieldProjectItems:
       type: object
-      required: [project_id, items]
+      required: [project_id, chapters, items]
       properties:
         project_id:
           $ref: '#/components/schemas/Uuid'
+        chapters:
+          type: array
+          description: Vacía si el proyecto no tiene presupuesto vigente.
+          items:
+            $ref: '#/components/schemas/FieldProjectChapter'
         items:
           type: array
           description: Vacía si el proyecto no tiene presupuesto vigente.
           items:
             $ref: '#/components/schemas/FieldProjectItem'
 
+    FieldProjectChapter:
+      type: object
+      required: [item_id, code, description, parent_id]
+      properties:
+        item_id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          maxLength: 50
+        description:
+          type: string
+        parent_id:
+          description: El capítulo que lo contiene; `null` si es de primer nivel.
+          anyOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+
     FieldProjectItem:
       type: object
-      required: [item_id, code, description, unit]
+      required: [item_id, code, description, unit, chapter_id, quantity, unit_price]
       properties:
         item_id:
           $ref: '#/components/schemas/Uuid'
@@ -3607,6 +3633,18 @@ components:
         unit:
           type: string
           maxLength: 30
+        chapter_id:
+          description: El capítulo que lo contiene; `null` si no tiene.
+          anyOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        quantity:
+          type: [number, 'null']
+          description: Cantidad del presupuesto vigente; `null` si quien llama no puede ver
+            presupuestos.
+        unit_price:
+          type: [number, 'null']
+          description: '`null` si quien llama no puede ver presupuestos.'
 
     HealthStatus:
       type: object
