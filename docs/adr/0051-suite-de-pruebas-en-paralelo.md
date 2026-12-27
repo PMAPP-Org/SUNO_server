@@ -1,4 +1,4 @@
-# ADR-0050: Suite del servidor en paralelo: tres partes por runner y pytest-xdist en cada una
+# ADR-0051: Suite del servidor en paralelo: tres partes por runner y pytest-xdist en cada una
 
 - **Estado:** Aceptada
 - **Fecha:** 2026-12-27

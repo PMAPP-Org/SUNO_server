@@ -127,7 +127,7 @@ docker compose down -v   # limpia también los volúmenes (¡destruye datos loca
 
 `infra/scripts/test_docker.sh` corre pytest sin Python local: un Postgres
 desechable y `python:3.12-slim` con `requirements-dev.lock`. La suite corre en
-paralelo ([ADR-0050](../docs/adr/0050-suite-de-pruebas-en-paralelo.md)):
+paralelo ([ADR-0051](../docs/adr/0051-suite-de-pruebas-en-paralelo.md)):
 
 ```bash
 infra/scripts/test_docker.sh                         # suite completa, en paralelo
