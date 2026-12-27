@@ -54,4 +54,5 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0047](0047-rol-por-proyecto-en-los-accesos.md) | Rol propio por proyecto en los accesos | Aceptada |
 | [0048](0048-seguimiento-de-correspondencia-dentro-de-suno.md) | Seguimiento de la correspondencia dentro de SUNO, con responsable y sin correos | Aceptada |
 | [0049](0049-entregables-de-correspondencia.md) | Entregables de la obra, cumplidos siempre con un radicado | Aceptada |
+| [0050](0050-redes-segregadas-en-compose.md) | Redes de Compose segregadas, con la base de datos en una red interna | Aceptada |
 | [0051](0051-suite-de-pruebas-en-paralelo.md) | Suite del servidor en paralelo: tres partes por runner y pytest-xdist en cada una | Aceptada |

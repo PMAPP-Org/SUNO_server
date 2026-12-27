@@ -176,3 +176,23 @@ Para volver a una versión anterior a la 0037, **antes** de levantar la imagen a
    La versión anterior no lee las cuentas en pausa. Al volver a la nueva, se reanudan con «Reanudar». Las cuentas «Sin conectar» no tienen token y la versión anterior tampoco las lee.
 
 Si `deploy.sh` ya volvió solo a la versión anterior (código de salida `2`) con cuentas de Microsoft activas, aplica la opción 1 o pausa las cuentas en cuanto puedas: hasta entonces, cada corrida las marca con error.
+
+### Release de las redes segregadas (ADR-0050, ISO 27001 A.8.22)
+
+No trae migraciones. Cambia las redes de Compose, así que **el primer despliegue recrea todos los contenedores**, también `db` y `caddy`. `deploy.sh` lo hace sin pasos manuales:
+
+1. El backup previo (`docker compose run --rm backup backup.sh`) ya recrea `db` en la red nueva `backend` y toma el backup.
+2. `up -d --remove-orphans --wait` recrea el resto en las redes nuevas.
+
+Entre los dos pasos `api` y `worker` siguen en la red vieja y no ven `db`: `/v1/readyz` falla durante el backup y unos segundos más (en local, 14 s de `up`). Conviene desplegarla fuera del horario de campo; los teléfonos reintentan solos. Postgres se detiene limpio y los volúmenes no cambian.
+
+El rollback (automático o a mano) recrea los contenedores en la red `default` y funciona igual. Tras desplegar:
+
+- [ ] `docker network ls` muestra `infra_frontend`, `infra_backend`, `infra_egress` (y `infra_monitoring`, `infra_monitoring-ui` con el monitoreo). El prefijo es el nombre del proyecto: `infra`, porque Compose corre desde `infra/`, salvo que `COMPOSE_PROJECT_NAME` diga otra cosa.
+- [ ] La frontera se cumple en el servidor:
+
+  ```bash
+  cd /opt/suno/infra && COMPOSE="docker compose" bash scripts/check_network_segregation.sh --monitoring
+  ```
+
+- [ ] Cuando ya no haga falta volver a una versión anterior, borra la red vieja, que queda vacía: `docker network rm infra_default` (mismo prefijo).
