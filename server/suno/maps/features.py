@@ -5,8 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
+from django.db.models import OuterRef, Q, Subquery
+
 from suno.core.context import RequestContext
-from suno.core.models import Record
+from suno.core.models import Record, RecordReview, RecordReviewStatus
 from suno.core.scoping import scoped_qs
 from suno.forms.definition import (
     FormDefinition,
@@ -24,9 +26,20 @@ _NOT_SHOWN = {*GEOMETRY_LABELS, "repeat"}
 
 
 def record_features(ctx: RequestContext, template_id: uuid.UUID) -> dict[str, Any]:
+    """Los registros vivos del formulario, sin los que supervisión rechazó: la decisión
+    vigente es la revisión más reciente (`RecordReview`), y validar después de rechazar
+    lo vuelve a mostrar."""
+    review = (
+        scoped_qs(ctx, RecordReview)
+        .filter(record=OuterRef("pk"))
+        .order_by("-created_at")
+        .values("status")[:1]
+    )
     records = list(
         scoped_qs(ctx, Record)
         .filter(template_version__template_id=template_id, deleted_at__isnull=True)
+        .annotate(review_status=Subquery(review))
+        .filter(Q(review_status__isnull=True) | ~Q(review_status=RecordReviewStatus.REJECTED))
         .select_related("template_version", "created_by")
         .order_by("-captured_at")[: MAX_RECORDS + 1]
     )

@@ -23,6 +23,7 @@ from suno.core.models import (
     FormTemplateVersion,
     Project,
     Record,
+    RecordReview,
     ReferenceLayer,
     Role,
 )
@@ -287,6 +288,26 @@ class MapPageTests(TestCase):
             features[1]["properties"]["values"], [["Estado", "Muy malo"], ["Código", "SV-1"]]
         )
         self.assertEqual([f["properties"]["title"] for f in features], ["", "SV-1"])
+
+    def test_rejected_records_are_not_drawn(self) -> None:
+        self.save(fields=[{"label": "Código", "type": "text"}])
+        version = self.latest()
+        kept = self.add_record(version, answers={"codigo": "A"}, lat=4.6, lon=-74.1)
+        rejected = self.add_record(version, answers={"codigo": "B"}, lat=4.6, lon=-74.1)
+        revalidated = self.add_record(version, answers={"codigo": "C"}, lat=4.6, lon=-74.1)
+        for record, statuses in (
+            (kept, ["approved"]),
+            (rejected, ["approved", "rejected"]),
+            (revalidated, ["rejected", "approved"]),
+        ):
+            for status in statuses:
+                RecordReview.objects.create(
+                    org=self.org, record=record, status=status, reviewer=self.admin
+                )
+        self.add_record(version, answers={"codigo": "D"}, lat=4.6, lon=-74.1)
+        url = f"{HOME}formularios/{version.template_id}/datos/"
+        titles = sorted(f["properties"]["title"] for f in self.client.get(url).json()["features"])
+        self.assertEqual(titles, ["A", "C", "D"])
 
     def cost_fields(self) -> list[dict[str, Any]]:
         """Lo que arma el botón "Costo de un ítem", con los `id` provisionales del editor."""
