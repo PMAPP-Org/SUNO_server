@@ -125,6 +125,12 @@ jobs:
           for _ in $(seq 1 40); do check && exit 0; sleep 5; done
           exit 1
 
+      # ISO 27001 A.8.22 (ADR-0050), con los exporters: cada contenedor solo
+      # en la red que necesita.
+      - name: Segregación de redes (stack + monitoreo)
+        timeout-minutes: 3
+        run: bash infra/scripts/check_network_segregation.sh --monitoring
+
       - name: Certificado verificado y reglas cargadas
         run: |
           python3 - <<'PY'
