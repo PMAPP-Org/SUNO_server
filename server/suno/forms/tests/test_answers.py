@@ -122,6 +122,36 @@ class FieldTypeTests(SimpleTestCase):
         self.assertEqual(self._check(field, float("nan")), ["not_finite"])
         self.assertEqual(self._check(field, True), ["not_a_number"])
 
+    def test_a_giant_integer_is_a_violation_not_a_crash(self) -> None:
+        """`math.isfinite(10**400)` lanza `OverflowError`: un push manipulado daba 500."""
+        giant = 10**400
+        number = {"key": "n", "type": "number", "label": label("n")}
+        self.assertEqual(self._check(number, giant), ["not_finite"])
+        place = {"key": "sitio", "type": "location", "label": label("s")}
+        self.assertEqual(self._check(place, {"lat": giant, "lon": 0}), ["out_of_range"])
+        template = validate_definition(
+            {
+                "dsl": "suno/form@2",
+                "fields": [
+                    number,
+                    {"key": "copia", "type": "reference", "label": label("c"), "field": "n"},
+                    {
+                        "key": "doble",
+                        "type": "calculated",
+                        "label": label("d"),
+                        "formula": {
+                            "op": "mul",
+                            "args": [{"op": "field", "field": "n"}, {"op": "value", "value": 2}],
+                        },
+                    },
+                ],
+            }
+        )
+        self.assertEqual(
+            reasons(template, {"n": 1, "copia": giant, "doble": giant}),
+            ["not_finite", "not_finite"],
+        )
+
     def test_integer(self) -> None:
         field = {"key": "n", "type": "integer", "label": label("n"), "min": 1}
         self.assertEqual(self._check(field, 2), [])

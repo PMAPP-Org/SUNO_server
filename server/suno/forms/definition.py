@@ -243,6 +243,15 @@ class TextField(_FieldBase):
         return None
 
 
+def _is_finite(value: int | float) -> bool:
+    """`math.isfinite` sin excepción: un entero de JSON mayor que cualquier `float`
+    (`10**400`) lanza `OverflowError` al convertirse, y aquí es una respuesta inválida."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 class NumberField(_FieldBase):
     type: Literal["number"]
     min: float | None = Field(default=None, allow_inf_nan=False)
@@ -258,7 +267,7 @@ class NumberField(_FieldBase):
         # `bool` es subclase de `int`: `true` no es un número (ver `visibility`).
         if isinstance(value, bool) or not isinstance(value, int | float):
             return "not_a_number"
-        if not math.isfinite(value):
+        if not _is_finite(value):
             return "not_finite"
         if self.min is not None and value < self.min:
             return "out_of_range"
@@ -423,7 +432,7 @@ class LocationField(_FieldBase):
             coordinate = value[key]
             if isinstance(coordinate, bool) or not isinstance(coordinate, int | float):
                 return "not_a_number"
-            if not math.isfinite(coordinate) or not low <= coordinate <= high:
+            if not _is_finite(coordinate) or not low <= coordinate <= high:
                 return "out_of_range"
         return None
 
@@ -450,7 +459,7 @@ def _check_positions(positions: Any, *, minimum: int) -> str | None:
         ):
             if isinstance(coordinate, bool) or not isinstance(coordinate, int | float):
                 return "not_a_number"
-            if not math.isfinite(coordinate) or not low <= coordinate <= high:
+            if not _is_finite(coordinate) or not low <= coordinate <= high:
                 return "out_of_range"
     return None
 
@@ -584,7 +593,7 @@ class ReferenceField(_FieldBase):
             return "too_long" if len(value) > MAX_TEXT_LENGTH else None
         if isinstance(value, bool) or not isinstance(value, int | float):
             return "not_a_value"
-        return None if math.isfinite(value) else "not_finite"
+        return None if _is_finite(value) else "not_finite"
 
 
 class CalculatedField(_FieldBase):
@@ -598,7 +607,7 @@ class CalculatedField(_FieldBase):
     def check_answer(self, value: Any) -> str | None:
         if isinstance(value, bool) or not isinstance(value, int | float):
             return "not_a_number"
-        return None if math.isfinite(value) else "not_finite"
+        return None if _is_finite(value) else "not_finite"
 
 
 class RepeatField(_FieldBase):
