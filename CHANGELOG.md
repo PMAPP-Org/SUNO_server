@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.30.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.2...v0.30.0) (2026-12-27)
+
+
+### Agregado
+
+* **inventario:** catálogos, solicitudes y movimientos de material por proyecto ([#246](https://github.com/PMAPP-Org/SUNO_server/issues/246)) ([80c5610](https://github.com/PMAPP-Org/SUNO_server/commit/80c56105fbd145eb4334bec13a759baefe7b180d))
+* **mapa:** formularios como capas del mapa y cálculos en formularios ([#247](https://github.com/PMAPP-Org/SUNO_server/issues/247)) ([c20b80a](https://github.com/PMAPP-Org/SUNO_server/commit/c20b80af93c1990d9bf2ec6b8dfc311a6f774ff5))
+
 ## [0.29.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.1...v0.29.2) (2026-12-27)
 
 
