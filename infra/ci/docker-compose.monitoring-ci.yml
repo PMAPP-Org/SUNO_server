@@ -6,3 +6,9 @@ services:
   blackbox:
     volumes:
       - ../.ci-ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro
+  # En CI la base nace vacía y la API aplica todas las migraciones antes de
+  # responder: entre 80 y 140 s según el runner, al filo de los ~135 s que da el
+  # healthcheck de producción. Aquí se espera más; si arranca antes, sigue antes.
+  api:
+    healthcheck:
+      start_period: 240s

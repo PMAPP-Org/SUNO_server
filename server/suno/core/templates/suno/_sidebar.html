@@ -11,6 +11,7 @@
         <a href="{% url 'platform_home' %}#actividad"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#record"></use></svg> Registros</a>{% endif %}
         {% if navigation.REPORTS %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#report"></use></svg> Reportes <small>Próximamente</small></span>{% endif %}
         <p>Gestión</p>
+        {% if navigation.INVENTORY %}<a {% if active == "inventory" %}class="active" {% endif %}href="{% url 'inventory:dashboard' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#inventory"></use></svg> Inventario</a>{% endif %}
         {% if navigation.EQUIPMENT %}<a {% if active == "equipment" %}class="active" {% endif %}href="{% url 'equipment:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#equipment"></use></svg> Equipos</a>{% endif %}
         {% if navigation.COSTS %}<a {% if active == "materials" %}class="active" {% endif %}href="{% url 'materials_catalog:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#layers"></use></svg> Materiales</a>{% endif %}
         {% if navigation.COSTS %}<a {% if active == "closing" %}class="active" {% endif %}href="{% url 'closing_org:matrix' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#report"></use></svg> Cierres</a>{% endif %}
