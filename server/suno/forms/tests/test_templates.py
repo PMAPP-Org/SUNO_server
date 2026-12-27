@@ -185,7 +185,7 @@ class MetaSchemaTests(SimpleTestCase):
                 "polygon",
                 "qr",
                 "repeat",
-                # suno/form@2 (ADR-0049)
+                # suno/form@2 (ADR-0052)
                 "lookup",
                 "reference",
                 "calculated",

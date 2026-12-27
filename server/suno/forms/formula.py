@@ -1,4 +1,4 @@
-"""Fórmulas de los campos calculados (dialecto `suno/form@2`, ADR-0049).
+"""Fórmulas de los campos calculados (dialecto `suno/form@2`, ADR-0052).
 
 Una fórmula es un **árbol de datos**, no texto que se ejecute: números, valores de
 otros campos y las cuatro operaciones. Se evalúa igual en el teléfono, en la web y

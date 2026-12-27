@@ -53,7 +53,7 @@ Además del mapa base, una organización puede publicar **capas** que el agente 
 
 **Límites:** hasta 20 MB (`LAYER_MAX_BYTES`), 50 000 entidades y 2 millones de vértices. Si la capa es más grande, simplifícala en QGIS (*Vectorial → Herramientas de geometría → Simplificar*).
 
-**Importar desde la web:** en **Mapa y capas**, *Cargar un archivo GeoJSON* ([ADR-0048](../adr/0048-formularios-como-capas-del-mapa.md)). O por comando:
+**Importar desde la web:** en **Mapa y capas**, *Cargar un archivo GeoJSON* ([ADR-0051](../adr/0051-formularios-como-capas-del-mapa.md)). O por comando:
 
 ```bash
 docker compose cp predios.geojson api:/tmp/predios.geojson

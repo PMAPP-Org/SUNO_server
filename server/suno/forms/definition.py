@@ -104,7 +104,7 @@ __all__ = [
 #: rechazará la plantilla en vez de interpretarla a medias.
 DSL_VERSION = "suno/form@1"
 
-#: `@1` más los campos de `V2_TYPES` (ADR-0049). Solo lo declara la plantilla que los
+#: `@1` más los campos de `V2_TYPES` (ADR-0052). Solo lo declara la plantilla que los
 #: usa: una app anterior sigue abriendo las demás y, ante esta, pide actualizarse.
 DSL_VERSION_2 = "suno/form@2"
 V2_TYPES: frozenset[str] = frozenset({"lookup", "reference", "calculated"})

@@ -1,6 +1,6 @@
-# ADR-0049: Listas del proyecto, datos copiados y cálculos en los formularios
+# ADR-0052: Listas del proyecto, datos copiados y cálculos en los formularios
 
-- **Estado:** Aceptada (amplía [ADR-0012](0012-formularios-declarativos.md) y [ADR-0048](0048-formularios-como-capas-del-mapa.md))
+- **Estado:** Aceptada (amplía [ADR-0012](0012-formularios-declarativos.md) y [ADR-0051](0051-formularios-como-capas-del-mapa.md))
 - **Fecha:** 2026-12-26
 
 ## Contexto
