@@ -16,7 +16,7 @@ de desarrollo (SeaweedFS, `infra/docker-compose.override.dev.yml`) en el job
 `s3-e2e` de `.github/workflows/backend.yml`, y sirven igual contra R2.
 
 **Se saltan si no hay servidor**: sin `SUNO_S3_E2E_ENDPOINT` (lo normal en
-`infra/scripts/test_docker.sh` y en el job `lint-and-test`) no hacen nada.
+`infra/scripts/test_docker.sh` y en los jobs `pytest`) no hacen nada.
 Con `SUNO_REQUIRE_S3=1` (lo que fija el job `s3-e2e`), un servidor ausente o
 inalcanzable es un fallo, no un skip: igual que `SUNO_REQUIRE_DB`.
 

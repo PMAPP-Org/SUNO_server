@@ -41,7 +41,7 @@ disponible", ambos indistinguibles desde el resultado de la suite. Con esta
 variable en `1`, si al importar este módulo la BD no está alcanzable, el
 archivo entero **falla en la colección** (`RuntimeError`, no `unittest.skip`)
 en vez de reportar verde. `.github/workflows/backend.yml` levanta ahora un
-servicio `postgres:16` para el job de lint-and-test y fija esta variable a
+servicio `postgres:16` para los jobs `pytest` y fija esta variable a
 `1` en el paso `pytest server/` — así, un futuro skip de la mitad 2 en CI es
 un fallo duro, no un verde falso. Sin la variable (o con `0`, el valor por
 defecto), el desarrollo local sin PostgreSQL sigue funcionando exactamente
@@ -61,7 +61,6 @@ from django.db import IntegrityError, connection, models, transaction
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.operations.special import RunPython, RunSQL
 from django.test import SimpleTestCase, TestCase
-from django.test.utils import setup_test_environment, teardown_test_environment
 from django.utils import timezone
 
 from suno.core.models import (
@@ -83,6 +82,7 @@ from suno.core.models import (
     RecordAttachment,
     Role,
 )
+from suno.core.tests.dbsupport import setup_test_database, teardown_test_database
 
 # --- Detección de PostgreSQL ------------------------------------------------
 # `OPTIONS.connect_timeout = 5` (settings/base.py) acota esta sonda: sin
@@ -122,30 +122,16 @@ if _SKIP_REASON is not None and _require_db():
     raise RuntimeError(
         f"{_REQUIRE_DB_ENV}=1 exige PostgreSQL alcanzable y no lo está: "
         f"{_SKIP_REASON}. Revisa el servicio `postgres:16` y las variables "
-        "POSTGRES_* del job lint-and-test en .github/workflows/backend.yml "
+        "POSTGRES_* de los jobs `pytest` en .github/workflows/backend.yml "
         "(o, en local, exporta SUNO_REQUIRE_DB=0/sin fijar para "
         "volver al modo con skip)."
     )
 
-_DB_STATE: dict[str, object] = {}
-
-
-def setUpModule() -> None:  # noqa: N802 — nombre fijado por unittest/pytest
-    """Crea y migra la BD de test una sola vez, si hay PostgreSQL."""
-    if _SKIP_REASON is not None:
-        return
-    setup_test_environment()
-    _DB_STATE["old_name"] = connection.creation.create_test_db(
-        verbosity=0,
-        autoclobber=True,
-    )
-
-
-def tearDownModule() -> None:  # noqa: N802 — nombre fijado por unittest/pytest
-    if _SKIP_REASON is not None:
-        return
-    connection.creation.destroy_test_db(_DB_STATE["old_name"], verbosity=0)
-    teardown_test_environment()
+# La BD de test la crea `dbsupport`, como en el resto de módulos: copia desde la
+# plantilla migrada de la sesión en vez de migrar desde cero aquí (~95 s más por
+# ejecución de la suite, y un worker parado ese tiempo en paralelo).
+setUpModule = setup_test_database
+tearDownModule = teardown_test_database
 
 
 # --- 1. Introspección: criterios de aceptación estructurales ----------------

@@ -16,7 +16,12 @@ de CI no pasa.** En concreto:
 - Si un paso toca código en `server/`, debe dejar en verde
   [`.github/workflows/backend.yml`](.github/workflows/backend.yml):
   `ruff check`, `mypy`, `pytest`, `python manage.py check --deploy`,
-  `python manage.py makemigrations --check --dry-run`.
+  `python manage.py makemigrations --check --dry-run`. pytest corre en tres
+  jobs `pytest K/3` en paralelo, y el check requerido «ruff + mypy + pytest +
+  manage.py checks» es el job que los reúne
+  ([ADR-0051](docs/adr/0051-suite-de-pruebas-en-paralelo.md)). En local, la
+  suite se corre con `infra/scripts/test_docker.sh` (ver
+  [infra/README.md](infra/README.md#pruebas-del-servidor-en-docker-test_dockersh)).
 - Si un paso toca `infra/.env.example` o cualquier variable de entorno
   nueva, `infra/scripts/check_envvars.sh` debe seguir pasando.
 - "0 archivos que lintar/testear" es un **PASS**, no un fallo — así están
