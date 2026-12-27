@@ -187,7 +187,9 @@ def upload_layer(request: HttpRequest, ctx: RequestContext) -> HttpResponse:
                 for chunk in upload.chunks():
                     target.write(chunk)
             try:
-                layer = layers.import_layer(ctx, path=path, name=name)
+                layer = layers.import_layer(
+                    ctx, path=path, name=name, ip=request.META.get("REMOTE_ADDR")
+                )
             except layers.InvalidLayer as exc:
                 form.add_error("file", f"No se pudo cargar la capa: {exc}")
             except BlobStoreError:
@@ -205,7 +207,7 @@ def upload_layer(request: HttpRequest, ctx: RequestContext) -> HttpResponse:
 @require_POST
 @_map_view
 def retire_layer(request: HttpRequest, ctx: RequestContext, layer_id: uuid.UUID) -> HttpResponse:
-    layers.retire(ctx, layer_id)
+    layers.retire(ctx, layer_id, ip=request.META.get("REMOTE_ADDR"))
     messages.success(request, "Capa retirada. Los teléfonos dejan de mostrarla al sincronizar.")
     return redirect("maps:home")
 
