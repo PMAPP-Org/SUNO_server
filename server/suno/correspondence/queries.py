@@ -97,6 +97,10 @@ ACTION_LABELS = {
     AuditAction.COMMUNICATION_VOIDED: "Anulada",
     AuditAction.COMMUNICATION_ASSIGNED: "Responsable",
     AuditAction.COMMUNICATION_EXTENDED: "Prorrogada",
+    # C4b: lo que se hizo con un entregable desde esta comunicación (metadata `communication`).
+    AuditAction.DELIVERABLE_CREATED: "Entregable creado",
+    AuditAction.DELIVERABLE_SUBMITTED: "Entrega de un entregable",
+    AuditAction.DELIVERABLE_UNLINKED: "Entrega desligada",
 }
 
 

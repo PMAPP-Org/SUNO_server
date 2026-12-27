@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import io
 import unittest
+import unittest.mock as mock
 import zipfile
 from datetime import date
 from typing import Any
-from unittest import mock
 
 from django.test import TestCase
 
@@ -113,7 +113,7 @@ class ListPageTests(OrgPagesCase):
             comm(w, date(2026, 4, 8), subject=f"n{number}")
         mine = comm(w, TODAY, subject="la mía", assignee=w.admin, project=w.other_project)
         page = self.client.get(LIST)
-        self.assertContains(page, "Página 1 de 2 · 52 comunicaciones")
+        self.assertContains(page, "Página 1 de 2 · 52 pendientes")
         self.assertContains(page, "Vencida hace 30 o más días hábiles")
         page = self.client.get(LIST, {"responsable": "yo", "obra": str(w.other_project.pk)})
         self.assertEqual([row[0] for row in page.context["rows"]], [mine])

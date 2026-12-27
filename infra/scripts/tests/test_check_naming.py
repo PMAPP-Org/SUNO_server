@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 _SPEC = importlib.util.spec_from_file_location(
     "check_naming", pathlib.Path(__file__).resolve().parents[1] / "check_naming.py"

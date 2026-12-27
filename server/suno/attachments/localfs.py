@@ -10,7 +10,7 @@ Lo que **no** es: un servidor HTTP. `presign_upload`/`presign_download`
 devuelven una URL **sintáctica**, con la forma y la caducidad correctas pero
 sin nada escuchando al otro lado — el contrato exige un `format: uri` y esto lo
 respeta, pero un cliente real no puede subir a ella. Se documenta aquí en vez
-de disimularlo: en desarrollo con red se usa el MinIO que ya trae
+de disimularlo: en desarrollo con red se usa el S3 local (SeaweedFS) que trae
 `infra/docker-compose.override.dev.yml` (`STORAGE_BACKEND=s3`), y en tests los
 bytes se depositan con `put_object()`, que es un método **de prueba** y no
 forma parte del puerto.

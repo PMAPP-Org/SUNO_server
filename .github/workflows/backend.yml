@@ -125,6 +125,82 @@ jobs:
           DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
             python server/manage.py check --deploy --fail-level WARNING
 
+  s3-e2e:
+    name: adaptador S3 de punta a punta (SeaweedFS)
+    runs-on: ubuntu-latest
+    # Issue #21: el resto de la suite usa `localfs` o un doble del cliente, así
+    # que nada probaba `S3BlobStore` contra un servidor real. Este job levanta
+    # el S3 de desarrollo y ejecuta `test_s3_e2e.py`: presign → PUT con
+    # `x-amz-checksum-sha256` → HEAD con `ChecksumSHA256` → commit, y el PUT
+    # con bytes que no coinciden con el checksum firmado, rechazado.
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+        env:
+          POSTGRES_DB: suno
+          POSTGRES_USER: suno
+          POSTGRES_PASSWORD: ci_postgres_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_DB: suno
+      POSTGRES_USER: suno
+      POSTGRES_PASSWORD: ci_postgres_password
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      # Credenciales de usar y tirar del contenedor de este job, no secretos.
+      SUNO_S3_E2E_ENDPOINT: http://127.0.0.1:8333
+      SUNO_S3_E2E_ACCESS_KEY_ID: ci-s3-access-key
+      SUNO_S3_E2E_SECRET_ACCESS_KEY: ci-s3-secret-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias (requirements-dev.lock, con hashes)
+        run: python -m pip install --require-hashes -r server/requirements-dev.lock
+
+      # La imagen se lee del override de desarrollo, que la fija por digest y
+      # que Dependabot actualiza: la CI prueba siempre la misma que se usa en
+      # local. Un `services:` no sirve aquí porque no admite `command`.
+      - name: Levantar SeaweedFS (imagen del override de desarrollo)
+        run: |
+          image="$(grep -m1 -oE 'chrislusf/seaweedfs:[^[:space:]]+@sha256:[0-9a-f]{64}' \
+            infra/docker-compose.override.dev.yml)"
+          test -n "$image" || { echo "sin imagen de SeaweedFS fijada por digest"; exit 1; }
+          docker run -d --name s3 -p 127.0.0.1:8333:8333 \
+            -e AWS_ACCESS_KEY_ID="$SUNO_S3_E2E_ACCESS_KEY_ID" \
+            -e AWS_SECRET_ACCESS_KEY="$SUNO_S3_E2E_SECRET_ACCESS_KEY" \
+            "$image" server -dir=/data -s3
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8333/healthz; then exit 0; fi
+            sleep 2
+          done
+          docker logs s3
+          exit 1
+
+      # `SUNO_REQUIRE_S3=1` y `SUNO_REQUIRE_DB=1`: si falta el servidor o la
+      # BD, la prueba falla en vez de saltarse en verde.
+      - name: pytest test_s3_e2e.py
+        env:
+          SUNO_REQUIRE_DB: "1"
+          SUNO_REQUIRE_S3: "1"
+        run: pytest -vv -rs server/suno/attachments/tests/test_s3_e2e.py
+
+      - name: Logs de SeaweedFS
+        if: failure()
+        run: docker logs s3
+
   security:
     name: SAST + auditoría de dependencias + SBOM
     runs-on: ubuntu-latest

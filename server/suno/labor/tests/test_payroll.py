@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import unittest
+import unittest.mock as mock
 from datetime import date
 from decimal import Decimal
-from unittest import mock
 
 from django.core.exceptions import PermissionDenied
 from django.test import TestCase

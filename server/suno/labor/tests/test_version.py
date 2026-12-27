@@ -6,7 +6,7 @@ from __future__ import annotations
 import io
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from django.test import TestCase, override_settings
 from pypdf import PdfReader

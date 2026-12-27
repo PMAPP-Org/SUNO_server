@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from datetime import date
-from unittest import mock
 
 from django.test import TestCase
 

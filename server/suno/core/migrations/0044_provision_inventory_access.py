@@ -23,7 +23,7 @@ def remove_inventory_access(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0042_inventory"),
+        ("core", "0043_inventory"),
     ]
 
     operations = [

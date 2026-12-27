@@ -176,3 +176,17 @@ class SignalTests(SimpleTestCase):
     def test_no_signal_when_closed_or_without_date(self) -> None:
         self.assertIsNone(followup_signal(ANSWERED_ON_TIME, TODAY, TODAY, FollowupSettings()))
         self.assertIsNone(followup_signal(PENDING, None, TODAY, FollowupSettings()))
+
+
+class MasculineSignalTests(SimpleTestCase):
+    """C4b, ⚑D24: un entregable está "vencido"; el resto del texto no cambia."""
+
+    def text(self, state: str, due: date, *, masculine: bool) -> str:
+        found = followup_signal(state, due, TODAY, FollowupSettings(), masculine=masculine)
+        return found.text if found else ""
+
+    def test_overdue_in_masculine(self) -> None:
+        late = date(2026, 3, 19)
+        self.assertEqual(self.text(OVERDUE, late, masculine=True), "Vencido hace 1 día hábil")
+        self.assertEqual(self.text(OVERDUE, late, masculine=False), "Vencida hace 1 día hábil")
+        self.assertEqual(self.text(PENDING, TODAY, masculine=True), "Vence hoy")

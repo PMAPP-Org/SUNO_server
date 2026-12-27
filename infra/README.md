@@ -37,7 +37,7 @@ mismo en el shell.
 
 | Override | Archivo | Estado | Contenido |
 |---|---|---|---|
-| Desarrollo | `docker-compose.override.dev.yml` | **Creado en este paso** | Puertos publicados al host, hot-reload placeholder de `api`, MinIO (+ `createbuckets`) como emulador S3 local (anticipa ADR-007/Paso 17), Mailpit para correo saliente simulado (sustituye a MailHog). MinIO ya no publica imágenes públicas: ver el issue del sustituto. |
+| Desarrollo | `docker-compose.override.dev.yml` | **Creado en este paso** | Puertos publicados al host, hot-reload placeholder de `api`, SeaweedFS (servicio `s3`, API S3 en `http://localhost:8333`) + `createbuckets`, que crea `STORAGE_S3_BUCKET_NAME` al arrancar, como S3 local (ADR-007/Paso 17), Mailpit para correo saliente simulado (sustituye a MailHog). SeaweedFS sustituye a MinIO, que dejó de publicar imágenes (issue #21); el job `s3-e2e` de `backend.yml` prueba el adaptador S3 contra esa misma imagen. |
 | Self-hosted (todo en Docker, un único VPS) | `docker-compose.override.selfhosted.yml` | **Fuera de alcance de este paso** — se crea en un paso posterior de infraestructura de producción (ver Paso 24/25 del plan si aplica despliegue real). Incluirá `db` con volumen persistente en el propio VPS, tal como describe ADR-010. | — |
 | Managed (Postgres gestionado externo) | `docker-compose.override.managed.yml` | **Fuera de alcance de este paso**, misma razón. Sustituirá el servicio `db` local por variables de conexión a un Postgres gestionado (ruta de evolución documentada en ADR-010). | — |
 
@@ -117,10 +117,40 @@ específicas de Django que se añaden a partir del Paso 4.
 
 Los archivos de compose son declarativos. El único estado persistente en
 desarrollo es el volumen `pgdata` (Postgres) y, en el override de dev,
-`minio_data`. Ambos son descartables:
+`s3_data` (SeaweedFS). Ambos son descartables:
 
 ```bash
 docker compose down -v   # limpia también los volúmenes (¡destruye datos locales!)
+```
+
+## S3 local (SeaweedFS) y su prueba de punta a punta
+
+`s3` es SeaweedFS 4.59 fijado por digest; con `AWS_ACCESS_KEY_ID` y
+`AWS_SECRET_ACCESS_KEY` (los `STORAGE_S3_*` de `.env`) crea su única identidad
+y exige firma SigV4. `createbuckets` crea `STORAGE_S3_BUCKET_NAME` con
+`weed shell` y termina; si el bucket ya existe no hace nada. Se eligió tras
+probar SeaweedFS, Garage y RustFS contra lo que necesita
+`server/suno/attachments/s3.py` (issue #21).
+
+`server/suno/attachments/tests/test_s3_e2e.py` prueba el adaptador contra un
+S3 real: presign → `PUT` con `x-amz-checksum-sha256` → `HEAD` con
+`ChecksumSHA256` → commit, y el `PUT` con bytes que no coinciden con el
+checksum firmado, rechazado. Sin `SUNO_S3_E2E_ENDPOINT` se salta (así corre en
+`infra/scripts/test_docker.sh` y en el job `lint-and-test`); el job `s3-e2e`
+de `backend.yml` la ejecuta con `SUNO_REQUIRE_S3=1`. En local, con un
+SeaweedFS en la red de `test_docker.sh`:
+
+```bash
+docker network create suno-test 2>/dev/null || true
+docker run -d --name suno-s3-e2e --network suno-test \
+  -e AWS_ACCESS_KEY_ID=e2e-access-key -e AWS_SECRET_ACCESS_KEY=e2e-secret-key \
+  "$(grep -m1 -oE 'chrislusf/seaweedfs:[^[:space:]]+' infra/docker-compose.override.dev.yml)" \
+  server -dir=/data -s3
+until docker exec suno-s3-e2e wget -q -O /dev/null http://127.0.0.1:8333/healthz; do sleep 1; done
+MSYS_NO_PATHCONV=1 bash infra/scripts/test_docker.sh --cmd "SUNO_REQUIRE_S3=1 \
+  SUNO_S3_E2E_ENDPOINT=http://suno-s3-e2e:8333 SUNO_S3_E2E_ACCESS_KEY_ID=e2e-access-key \
+  SUNO_S3_E2E_SECRET_ACCESS_KEY=e2e-secret-key pytest -q suno/attachments/tests/test_s3_e2e.py"
+docker rm -f suno-s3-e2e
 ```
 
 ## CI (Paso 3): `ci_local.sh` y el lint RD-01

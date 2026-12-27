@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+import unittest.mock as mock
 from collections.abc import Iterator
 from pathlib import Path
-from unittest import mock
 
 from django.test import SimpleTestCase, TestCase, override_settings
 

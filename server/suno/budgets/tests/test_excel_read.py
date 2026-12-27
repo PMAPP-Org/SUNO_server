@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from typing import Any
-from unittest import mock
 
 from suno.budgets import excel
 from suno.budgets.excel import (

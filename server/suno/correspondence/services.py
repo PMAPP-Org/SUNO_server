@@ -89,6 +89,8 @@ __all__ = [
     "link_errors",
     "register_communication",
     "update_communication",
+    "check_assignee_choice",
+    "spend_nonce",
 ]
 
 MAX_SUBJECT = 300
@@ -412,14 +414,16 @@ def _fixed_prefix(ctx: RequestContext, project: Project) -> str:
     return value
 
 
-def _spend(ctx: RequestContext, nonce: str) -> None:
+def spend_nonce(ctx: RequestContext, nonce: str, message: str = ALREADY_FILED) -> None:
+    """Gasta un `nonce` de formulario (⚑D8 de C1): el segundo envío del mismo formulario se
+    rechaza con `message`. También lo usan "Nuevo entregable" y "Nueva serie" (C4b, ⚑D8)."""
     try:
         with transaction.atomic():
             scoped_qs(ctx, CommunicationFormToken).create(
                 org_id=ctx.org_id, nonce=nonce, used_by_id=ctx.user_id
             )
     except IntegrityError as exc:
-        raise CorrespondenceRejected([ALREADY_FILED]) from exc
+        raise CorrespondenceRejected([message]) from exc
 
 
 def _next_sequence(ctx: RequestContext, project: Project, direction: str, year: int) -> int:
@@ -479,7 +483,7 @@ def _link(ctx: RequestContext, request: Communication, response: Communication) 
     )
 
 
-def _check_assignee_choice(ctx: RequestContext, project: Project, user_id: UUID | None) -> None:
+def check_assignee_choice(ctx: RequestContext, project: Project, user_id: UUID | None) -> None:
     """C4a, spec 2 (⚑D2): al radicar, el Colaborador se pone a sí mismo o acepta el responsable
     por defecto de la obra; asignar a otra persona es del Gestor."""
     if user_id is None or user_id == ctx.user_id or can_reassign_correspondence(ctx, project):
@@ -505,7 +509,7 @@ def _create(
     today = timezone.localdate()
     lock_project(ctx, project)
     if nonce is not None:
-        _spend(ctx, nonce)
+        spend_nonce(ctx, nonce)
     kind, parties = _checked(ctx, data, None)
     try:
         assignee = check_assignee(ctx, project, data.assignee_id)
@@ -595,7 +599,7 @@ def register_communication(
     errors = data_errors(data, timezone.localdate())
     if errors:
         raise CorrespondenceRejected(errors)
-    _check_assignee_choice(ctx, project, data.assignee_id)
+    check_assignee_choice(ctx, project, data.assignee_id)
     upload = load_upload(ctx, project, token)
     verify_staged(upload.files)
     with transaction.atomic():

@@ -323,7 +323,7 @@ JWT_REFRESH_TTL_SECONDS = 60 * 60 * 24 * 60
 # nombres nuevos, solo se añade `STORAGE_BACKEND` para poder elegir adaptador.
 #
 # `s3` es el backend de producción (Cloudflare R2 por su API compatible) y
-# también el de desarrollo con `docker compose` (MinIO). `localfs` es el
+# también el de desarrollo con `docker compose` (SeaweedFS, issue #21). `localfs` es el
 # adaptador sin red de ADR-007 punto 1: lo usan la suite de tests y quien
 # desarrolle sin levantar contenedores.
 #
@@ -342,7 +342,7 @@ STORAGE_S3_BUCKET_NAME = os.environ.get("STORAGE_S3_BUCKET_NAME", "")
 # R2 ignora la región pero SigV4 la exige en la firma; `auto` es lo que
 # documenta Cloudflare.
 STORAGE_S3_REGION = os.environ.get("STORAGE_S3_REGION", "auto")
-# MinIO necesita rutas `path-style`; R2 y S3 usan `virtual-hosted`.
+# El S3 de desarrollo (SeaweedFS) necesita rutas `path-style`; R2 y S3 usan `virtual-hosted`.
 STORAGE_S3_USE_PATH_STYLE = os.environ.get("STORAGE_S3_USE_PATH_STYLE", "").lower() in {
     "1",
     "true",

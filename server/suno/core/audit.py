@@ -291,6 +291,20 @@ class AuditAction:
     COMMUNICATION_EXTENDED = "communication.extended"
     CORRESPONDENCE_PROJECT_SETTINGS_CHANGED = "correspondence_project_settings.changed"
     CORRESPONDENCE_SETTINGS_CHANGED = "correspondence_settings.changed"
+    # Correspondencia (pieza C4b): entregables y series. Los eventos de un entregable van con
+    # `target = deliverable:<id>`; los de una serie, `deliverable_series:<id>`.
+    DELIVERABLE_CREATED = "deliverable.created"
+    DELIVERABLE_UPDATED = "deliverable.updated"
+    DELIVERABLE_RESCHEDULED = "deliverable.rescheduled"
+    DELIVERABLE_ASSIGNED = "deliverable.assigned"
+    DELIVERABLE_SUBMITTED = "deliverable.submitted"
+    DELIVERABLE_UNLINKED = "deliverable.unlinked"
+    DELIVERABLE_WAIVED = "deliverable.waived"
+    DELIVERABLE_VOIDED = "deliverable.voided"
+    DELIVERABLE_EXPORTED = "deliverable.exported"
+    DELIVERABLE_SERIES_CREATED = "deliverable_series.created"
+    DELIVERABLE_SERIES_UPDATED = "deliverable_series.updated"
+    DELIVERABLE_SERIES_CANCELLED = "deliverable_series.cancelled"
 
 
 def hash_ip(ip: str | None) -> str | None:

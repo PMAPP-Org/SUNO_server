@@ -12,7 +12,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0041_correspondence_followup'),
+        ('core', '0042_correspondence_deliverables'),
     ]
 
     operations = [

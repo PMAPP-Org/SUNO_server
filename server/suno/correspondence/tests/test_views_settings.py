@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from django.test import TestCase
 
@@ -62,7 +62,7 @@ class SettingsPageTests(TestCase):
         )
         self.assertContains(page, "5 días calendario")
         self.assertTrue(ProjectCommunicationTerm.objects.filter(project=self.w.project).exists())
-        page = self.client.post(
+        self.client.post(
             self.url, self.row("plazo", days="5", kind="calendar"), follow=True
         )  # sin "requiere respuesta": los días se descartan
         term = ProjectCommunicationTerm.objects.get(project=self.w.project)

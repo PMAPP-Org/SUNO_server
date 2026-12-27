@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 from datetime import date, timedelta
 from decimal import Decimal
-from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone

@@ -6,10 +6,10 @@ from __future__ import annotations
 import logging
 import random
 import unittest
+import unittest.mock as mock
 from dataclasses import replace
 from datetime import UTC, date, timedelta
 from typing import Any
-from unittest import mock
 
 from django.test import TestCase, override_settings
 from django.utils import timezone
