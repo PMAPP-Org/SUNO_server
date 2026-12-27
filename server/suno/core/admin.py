@@ -154,6 +154,24 @@ class InventoryCatalogAdmin(OrgScopedAdmin):
     def has_delete_permission(self, request: Any, obj: Any = None) -> bool:
         return False
 
+    def get_form(self, request: Any, obj: Any = None, change: bool = False, **kwargs: Any) -> Any:
+        form_class = super().get_form(request, obj, change=change, **kwargs)
+        if obj is not None or is_platform_operator(request):
+            return form_class
+        org_id = admin_context(request).org_id
+
+        class WithOrg(form_class):  # type: ignore[valid-type,misc]
+            """En un alta, la organización se asigna antes de validar (no en `save_model`):
+            así `clean()` compara la ubicación o el responsable con la organización real."""
+
+            def __init__(self, *args: Any, **form_kwargs: Any) -> None:
+                super().__init__(*args, **form_kwargs)
+                if self.instance.org_id is None:
+                    self.instance.org_id = org_id
+
+        WithOrg.__name__ = form_class.__name__
+        return WithOrg
+
     def save_model(self, request: Any, obj: Any, form: Any, change: bool) -> None:
         super().save_model(request, obj, form, change)
         audit.record(

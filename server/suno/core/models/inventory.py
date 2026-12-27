@@ -37,6 +37,36 @@ category_prefix = RegexValidator(
     message="Use entre 2 y 6 letras mayúsculas o números.",
 )
 
+#: Tope de niveles que se recorren al buscar ciclos en una jerarquía.
+MAX_HIERARCHY_DEPTH = 64
+
+
+def creates_cycle(instance: models.Model) -> bool:
+    """¿Colgar ``instance`` de su ``parent`` cierra un ciclo (A→B→A, A→B→C→A…)?
+
+    Sube por los superiores ya guardados desde el nuevo padre. Si en el camino aparece
+    la propia fila, el cambio dejaría la jerarquía sin raíz. Una cadena más larga que
+    ``MAX_HIERARCHY_DEPTH`` también se rechaza: no hay obra con tantos niveles.
+    """
+    parent_id = getattr(instance, "parent_id", None)
+    if parent_id is None:
+        return False
+    manager = type(instance)._base_manager
+    seen: set = set()
+    current = parent_id
+    for _ in range(MAX_HIERARCHY_DEPTH):
+        if current is None:
+            return False
+        if current == instance.pk or current in seen:
+            return True
+        seen.add(current)
+        current = manager.filter(pk=current).values_list("parent_id", flat=True).first()
+    return True
+
+
+class ImmutableMovementError(Exception):
+    """Un asiento del libro de inventario no se modifica ni se borra: se reversa."""
+
 
 class InventoryTrackingMode(models.TextChoices):
     QUANTITY = "quantity", "Por cantidad"
@@ -146,6 +176,8 @@ class InventoryCategory(OrgScopedModel):
                 errors["parent"] = "Una categoría no puede contenerse a sí misma."
             elif self.org_id and self.parent.org_id != self.org_id:
                 errors["parent"] = "La categoría superior debe pertenecer a la organización."
+            elif creates_cycle(self):
+                errors["parent"] = "La categoría superior no puede ser una de sus subcategorías."
         if errors:
             raise ValidationError(errors)
 
@@ -590,14 +622,17 @@ class InventorySite(OrgScopedModel):
                 errors["parent"] = "El lugar superior debe pertenecer a la organización."
             elif self.parent.project_id != self.project_id:
                 errors["parent"] = "El lugar superior debe pertenecer al mismo proyecto."
+            elif creates_cycle(self):
+                errors["parent"] = "El lugar superior no puede ser uno de sus sublugares."
+        # `self.org_id` puede faltar al validar: el admin la asigna después, en `save_model`.
         if self.project_id and self.org_id and self.project.org_id != self.org_id:
             errors["project"] = "El proyecto debe pertenecer a la organización."
         if self.location_node_id:
-            if self.location_node.org_id != self.org_id:
+            if self.org_id and self.location_node.org_id != self.org_id:
                 errors["location_node"] = "La ubicación debe pertenecer a la organización."
             elif self.location_node.project_id != self.project_id:
                 errors["location_node"] = "La ubicación debe pertenecer al mismo proyecto."
-        if self.responsible_id and self.responsible.org_id != self.org_id:
+        if self.responsible_id and self.org_id and self.responsible.org_id != self.org_id:
             errors["responsible"] = "El responsable debe pertenecer a la organización."
         if errors:
             raise ValidationError(errors)
@@ -948,3 +983,14 @@ class InventoryMovement(OrgScopedModel):
             errors["quantity"] = "La cantidad debe ser mayor que cero."
         if errors:
             raise ValidationError(errors)
+
+    def save(self, *args, **kwargs) -> None:
+        # Solo se inserta. Corregir un asiento es grabar su reversa (ADR-0054). Las operaciones
+        # de QuerySet (`update`, `delete`) no pasan por aquí: ningún código del módulo las usa.
+        if not self._state.adding:
+            raise ImmutableMovementError("Un movimiento de inventario no se modifica.")
+        kwargs["force_insert"] = True
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ImmutableMovementError("Un movimiento de inventario no se borra.")
