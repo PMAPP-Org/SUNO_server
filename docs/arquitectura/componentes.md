@@ -130,6 +130,16 @@ Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`p
 
 **Seguimiento (C4a, [ADR-0048](../adr/0048-seguimiento-de-correspondencia-dentro-de-suno.md)).** `followup_rules.py` (puro: cortes en días hábiles, secciones, semáforo), `assignees.py` (quién puede ser responsable), `followup.py` (asignar, prorrogar y configurar), `followup_queries.py` (secciones en SQL, lista y contador) y `followup_views.py` ("Mis pendientes", lista, Excel y "Seguimiento"). `core/navigation.py` usa `followup_queries.urgent_count` para el contador del menú: es la única dependencia de `core` hacia este módulo, y por eso `followup_queries` no importa los servicios. SUNO no envía correos.
 
+**Entregables (C4b, [ADR-0049](../adr/0049-entregables-de-correspondencia.md)).**
+- `deliverable_rules.py` (puro): estado, sentido para el seguimiento y fechas de las series.
+- `deliverables.py`: crear (también desde un oficio), editar, reprogramar, responsable, entregas, cerrar y anular.
+- `deliverable_series.py`: vista previa, crear, editar y cancelar series.
+- `deliverable_queries.py`: estado en SQL, abiertos, lista y lecturas del detalle.
+- `deliverable_calendar.py`: el mes de la obra.
+- `deliverable_forms.py` y `deliverable_views.py`: la web.
+
+`followup_queries` suma los entregables a "Mis pendientes", al contador y a la lista de todas las obras. Importa `deliverable_queries`, que no importa servicios; así `core.navigation` no arrastra ningún servicio.
+
 ## Pruebas y guardias de arquitectura
 
 - `core/tests/test_architecture.py`: falla si un servicio usa `Model.objects` sin `scoped_qs` (RD-11).

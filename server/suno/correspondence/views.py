@@ -42,6 +42,7 @@ from suno.core.models import (
 from suno.core.policies import (
     can_close_correspondence,
     can_create_correspondence,
+    can_create_deliverable,
     can_export_correspondence,
     can_extend_correspondence,
     can_link_correspondence,
@@ -72,6 +73,8 @@ from .catalog import (
 )
 from .common import REPEATED_ID, CorrespondenceRejected
 from .deadlines import ResolvedTerm, term_text
+from .deliverable_forms import FulfilForm
+from .deliverable_queries import deliverables_of, fulfilment_options
 from .export import MAX_EXPORT_ROWS, register_workbook
 from .files import download_url, load_upload, sign_upload, stage_original
 from .followup import (
@@ -281,6 +284,8 @@ def _numbered(
 def _event_detail(event: AuditEvent) -> str:
     data = event.metadata or {}
     parts: list[str] = []
+    if data.get("code"):
+        parts.append(str(data["code"]))
     if data.get("response"):
         parts.append(f"{data.get('request')} respondida por {data['response']}")
     if data.get("changed"):
@@ -321,6 +326,14 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
         and communication.direction == INBOUND
         and state in OPEN_STATES
     )
+    requested, fulfilled = deliverables_of(ctx, communication)
+    can_add_deliverable = can_create_deliverable(ctx, project) and not voided
+    linked = {link.deliverable_id for link in fulfilled}
+    options = (
+        [d for d in fulfilment_options(ctx, project, communication) if d.pk not in linked]
+        if can_add_deliverable
+        else []
+    )
     return _render(
         request,
         ctx,
@@ -341,6 +354,11 @@ def detail(request: HttpRequest, project_id: UUID, communication_id: UUID) -> Ht
             "files": numbered,
             "answers_to": answers_to,
             "answered_by": answered_by,
+            # C4b (⚑D7, ⚑D29): lo que pide y lo que cumple esta comunicación.
+            "deliverables_requested": requested,
+            "deliverables_fulfilled": fulfilled,
+            "can_add_deliverable": can_add_deliverable,
+            "fulfil_form": FulfilForm(options=options) if options else None,
             "history": [
                 (event, ACTION_LABELS.get(event.action, event.action), _event_detail(event))
                 for event in history(ctx, communication)

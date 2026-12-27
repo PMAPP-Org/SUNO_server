@@ -1,5 +1,6 @@
-"""Carga de "Mis pendientes" (correspondencia C4a, spec 6.11): 5000 comunicaciones abiertas en
-20 obras, en menos de 1 s (2 s con `CI=true`), con las mismas consultas que con unas pocas; la
+"""Carga de "Mis pendientes" (correspondencia C4a, spec 6.11; C4b, spec 4.9): 5000
+comunicaciones y 5000 entregables abiertos en 20 obras, en menos de 1 s (2 s con `CI=true`), y
+el contador del menú en menos de 0,1 s (0,2 s), con las mismas consultas que con unas pocas; la
 mejor de 3 tras una de calentamiento, como `cashflow/tests/test_performance.py`."""
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
-from suno.core.models import Communication, Project
+from suno.core.models import Communication, Deliverable, Project
 from suno.core.navigation import platform_navigation
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -22,6 +23,7 @@ from suno.core.tests.dbsupport import (
     teardown_test_database,
 )
 
+from .deliverable_factories import item
 from .factories import TODAY, CorrWorld, corr_world
 from .followup_factories import comm
 
@@ -34,6 +36,10 @@ COUNTER_LIMIT_SECONDS = 0.2 if os.environ.get("CI") == "true" else 0.1
 MEASUREMENTS = 3
 TOTAL = 5000
 PAGE = "/plataforma/correspondencia/pendientes/"
+TABLES = (
+    "communication", "communication_response", "deliverable", "deliverable_submission",
+    "section_grant", "section_project_scope", "membership", "app_user", "project",
+)  # fmt: skip
 
 
 @skip_without_db
@@ -48,9 +54,9 @@ class FollowupLoadTests(TestCase):
             for n in range(20)
         ]
         people = (w.admin, w.contributor, w.viewer, None)
-        # Fechas límite desde 60 días antes hasta 39 después de hoy; una de cada cinco, saliente.
-        # El ciclo de personas (4) y el de sentidos (5) son primos entre sí, y el bloque de 20
-        # recorre las obras: todas las secciones salen con filas.
+        # Fechas desde 60 días antes hasta 39 después de hoy; una de cada cinco, en el otro
+        # sentido. El ciclo de personas (4) y el de sentidos (5) son primos entre sí, y el bloque
+        # de 20 recorre las obras: todas las secciones salen con filas de las dos clases.
         Communication.objects.bulk_create(
             [
                 comm(
@@ -65,11 +71,23 @@ class FollowupLoadTests(TestCase):
             ],
             batch_size=1000,
         )
+        Deliverable.objects.bulk_create(
+            [
+                item(
+                    w,
+                    TODAY + timedelta(days=(n // 20) % 100 - 60),
+                    direction="IN" if n % 5 == 0 else "OUT",
+                    assignee=people[n % 4],
+                    project=projects[(n // 4) % 20],
+                    save=False,
+                )
+                for n in range(TOTAL)
+            ],
+            batch_size=1000,
+        )
         # Lo cargado en la transacción de la prueba no tiene estadísticas (issue #170).
         with connection.cursor() as cursor:
-            for table in ("communication", "communication_response", "section_grant",
-                          "section_project_scope", "membership", "app_user",
-                          "project"):  # fmt: skip
+            for table in TABLES:
                 cursor.execute(f"ANALYZE {table}")
 
     def setUp(self) -> None:
@@ -87,20 +105,32 @@ class FollowupLoadTests(TestCase):
             timings.append(time.perf_counter() - started)
         return min(timings)
 
-    def test_page_and_counter_with_5000(self) -> None:
+    def test_page_and_counter_with_5000_and_5000(self) -> None:
         with CaptureQueriesContext(connection) as many:
             page = self.client.get(PAGE)
         self.assertEqual(page.status_code, 200)
         self.assertEqual(len(page.context["sections"]), 6)
+        kinds = {
+            line.is_deliverable for _section, rows in page.context["sections"] for line in rows
+        }
+        self.assertEqual(kinds, {True, False})
         best = self.best(lambda: self.client.get(PAGE))
         ctx = self.world.ctx()
         counter = self.best(lambda: platform_navigation(ctx))
-        print(f"\nMis pendientes, {TOTAL}: {best:.3f} s; contador del menú: {counter:.3f} s")
+        print(
+            f"\nMis pendientes, {TOTAL} + {TOTAL}: {best:.3f} s; contador del menú: {counter:.3f} s"
+        )
         self.assertLess(best, LIMIT_SECONDS)
         self.assertLess(counter, COUNTER_LIMIT_SECONDS)
-        # Con unas pocas en las mismas seis secciones, las mismas consultas.
-        kept = [row[0].pk for _section, rows in page.context["sections"] for row in rows[:2]]
-        Communication.objects.exclude(pk__in=kept).delete()
+        # Con unas pocas de cada clase en las mismas seis secciones, las mismas consultas.
+        kept_comms, kept_items = set(), set()
+        for _section, rows in page.context["sections"]:
+            for line in [r for r in rows if not r.is_deliverable][:2]:
+                kept_comms.add(line.item.pk)
+            for line in [r for r in rows if r.is_deliverable][:2]:
+                kept_items.add(line.item.pk)
+        Communication.objects.exclude(pk__in=kept_comms).delete()
+        Deliverable.objects.exclude(pk__in=kept_items).delete()
         with CaptureQueriesContext(connection) as few:
             page = self.client.get(PAGE)
         self.assertEqual(len(page.context["sections"]), 6)

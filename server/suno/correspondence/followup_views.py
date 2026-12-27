@@ -10,12 +10,11 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
-from typing import Any
+from typing import NamedTuple
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
@@ -27,42 +26,90 @@ from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
 from suno.core.download import content_disposition
-from suno.core.models import Communication, CorrespondenceEntity, Direction
+from suno.core.models import AppUser, Communication, CorrespondenceEntity, Deliverable
 from suno.core.policies import can_export_correspondence, can_manage_correspondence_followup
 from suno.core.scoping import scoped_qs
 
 from .access import readable_projects
 from .assignees import correspondence_people
 from .common import CorrespondenceRejected
+from .deliverable_rules import OBLIGATION_LABELS as DELIVERABLE_OBLIGATIONS
+from .deliverable_rules import STATE_LABELS as DELIVERABLE_STATES
 from .export import MAX_EXPORT_ROWS, followup_workbook
 from .followup import set_org_settings
 from .followup_queries import (
+    CLASSES,
     LIST_STATES,
     FollowupFilters,
-    followup_rows,
     followup_summary,
     load_settings,
+    pending_key,
+    pending_page,
+    pending_querysets,
 )
-from .followup_rules import STALE, FollowupSettings, followup_signal
+from .followup_rules import STALE, FollowupSettings, Signal, followup_signal
 from .forms import FollowupSettingsForm
 from .org_views import _ctx, _page
-from .queries import PAGE_SIZE, counterpart
-from .states import OBLIGATION_LABELS, STATE_LABELS, obligation
+from .queries import counterpart
+from .states import INBOUND, OBLIGATION_LABELS, OUTBOUND, STATE_LABELS, obligation
 from .views import XLSX_TYPE
 
 
-def _row(row: Communication, today: date, settings: FollowupSettings) -> tuple[Any, ...]:
-    """Fila de la tabla: comunicación, contraparte, sentido de la obligación, semáforo, estado
-    y responsable efectivo."""
+class PendingLine(NamedTuple):
+    """Una fila de "Mis pendientes" o de la lista (C4b): una comunicación o un entregable. El
+    índice 0 es el objeto, como en C4a."""
+
+    item: Communication | Deliverable
+    party: str
+    obligation: str
+    signal: Signal | None
+    state_label: str
+    assignee: AppUser | None
+    is_deliverable: bool
+    number: str
+    subject: str
+    due: date | None
+    kind_label: str
+
+
+def pending_line(
+    row: Communication | Deliverable, today: date, settings: FollowupSettings
+) -> PendingLine:
     state = str(getattr(row, "state", ""))
-    return (
-        row,
-        counterpart(row),
-        OBLIGATION_LABELS[obligation(row.direction)] if row.requires_response else "Informativa",
-        followup_signal(state, row.response_due_on, today, settings),
-        STATE_LABELS[state],
-        row.assignee if getattr(row, "fu_assignee", None) else None,
+    assignee = row.assignee if getattr(row, "fu_assignee", None) else None
+    if isinstance(row, Deliverable):
+        return PendingLine(
+            item=row,
+            party=row.counterpart_entity.name,
+            obligation=DELIVERABLE_OBLIGATIONS[row.direction],
+            signal=followup_signal(state, row.due_on, today, settings, masculine=True),
+            state_label=DELIVERABLE_STATES[state],
+            assignee=assignee,
+            is_deliverable=True,
+            number=row.code,
+            subject=row.title,
+            due=row.due_on,
+            kind_label="Entregable",
+        )
+    return PendingLine(
+        item=row,
+        party=counterpart(row),
+        obligation=OBLIGATION_LABELS[obligation(row.direction)]
+        if row.requires_response
+        else "Informativa",
+        signal=followup_signal(state, row.response_due_on, today, settings),
+        state_label=STATE_LABELS[state],
+        assignee=assignee,
+        is_deliverable=False,
+        number=row.filing_number,
+        subject=row.subject,
+        due=row.response_due_on,
+        kind_label="Respuesta",
     )
+
+
+#: El filtro "Sentido" habla de la obligación (⚑D22); en la URL siguen IN y OUT.
+DIRECTIONS = [(INBOUND, "Debemos"), (OUTBOUND, "Nos deben")]
 
 
 @login_required(login_url="platform_login")
@@ -78,7 +125,7 @@ def followup(request: HttpRequest) -> HttpResponse:
         today=today,
         summary=summary,
         sections=[
-            (section, [_row(row, today, summary.settings) for row in section.rows])
+            (section, [pending_line(row, today, summary.settings) for row in section.rows])
             for section in summary.sections
         ],
     )
@@ -97,22 +144,21 @@ def followup_list(request: HttpRequest) -> HttpResponse:
     settings = load_settings(ctx)
     filters = FollowupFilters.from_query(request.GET)
     projects = list(readable_projects(ctx).order_by("name"))
-    page = Paginator(followup_rows(ctx, filters, today), PAGE_SIZE).get_page(
-        request.GET.get("pagina")
-    )
+    page, items = pending_page(ctx, filters, today, request.GET.get("pagina"))
     return _page(
         request,
         ctx,
         "suno/correspondence/followup_list.html",
         filters=filters,
         page=page,
-        rows=[_row(row, today, settings) for row in page.object_list],
+        rows=[pending_line(row, today, settings) for row in items],
         projects=projects,
         people=[
             (str(user.pk), str(user)) for user in correspondence_people(ctx, readable_projects(ctx))
         ],
         entities=scoped_qs(ctx, CorrespondenceEntity).order_by("name"),
-        directions=Direction.choices,
+        directions=DIRECTIONS,
+        classes=CLASSES,
         states=_list_states(settings),
         can_export=any(can_export_correspondence(ctx, project) for project in projects),
     )
@@ -121,23 +167,29 @@ def followup_list(request: HttpRequest) -> HttpResponse:
 @login_required(login_url="platform_login")
 @require_GET
 def followup_export(request: HttpRequest) -> HttpResponse:
-    """La lista en Excel, solo de las obras donde el usuario exporta (⚑D12). Queda en la
-    auditoría."""
+    """La lista en Excel, con las dos clases, solo de las obras donde el usuario exporta (⚑D12
+    de C4a, ⚑D23). Queda en la auditoría."""
     ctx: RequestContext = _ctx(request)
     allowed = [p.pk for p in readable_projects(ctx) if can_export_correspondence(ctx, p)]
     if not allowed:
         raise PermissionDenied
     today = timezone.localdate()
+    settings = load_settings(ctx)
     filters = FollowupFilters.from_query(request.GET)
-    rows = followup_rows(ctx, filters, today).filter(project__in=allowed)
-    count = rows.count()
+    parts = [
+        rows.filter(project__in=allowed)
+        for rows in pending_querysets(ctx, filters, today, settings)
+        if rows is not None
+    ]
+    count = sum(part.count() for part in parts)
     if count > MAX_EXPORT_ROWS:
         messages.error(
-            request, f"Son {count} comunicaciones: filtra hasta {MAX_EXPORT_ROWS} para exportar."
+            request, f"Son {count} pendientes: filtra hasta {MAX_EXPORT_ROWS} para exportar."
         )
         url = reverse("correspondence_org:followup_list")
         return redirect(f"{url}?{filters.query}" if filters.query else url)
-    content = followup_workbook(list(rows), today, load_settings(ctx))
+    rows = sorted((row for part in parts for row in part), key=pending_key)
+    content = followup_workbook(rows, today, settings)
     with transaction.atomic():
         audit.record(
             ctx,

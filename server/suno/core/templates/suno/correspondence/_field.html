@@ -1,4 +1,5 @@
 <label{% if wide %} class="co-wide"{% endif %}>{{ field.label }}{% if field.field.required %} *{% endif %}
   {{ field }}
+  {% if field.help_text %}<small class="cl-note">{{ field.help_text }}</small>{% endif %}
   {% for error in field.errors %}<small class="pj-late" role="alert">{{ error }}</small>{% endfor %}
 </label>

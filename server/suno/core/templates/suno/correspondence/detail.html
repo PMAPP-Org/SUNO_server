@@ -89,6 +89,23 @@
   </form>
   {% endif %}
 </section>
+<section class="cl-panel" aria-labelledby="co-deliverables">
+  <div class="cl-head">
+    <h2 id="co-deliverables">Entregables</h2>
+    {% if can_add_deliverable %}<a class="button secondary" href="{% url 'correspondence:deliverable_new' project.pk %}?desde={{ communication.pk }}">Crear entregable</a>{% endif %}
+  </div>
+  <h3>Pedidos en esta comunicación</h3>
+  {% if deliverables_requested %}<ul>{% for d in deliverables_requested %}<li><a href="{% url 'correspondence:deliverable' project.pk d.pk %}">{{ d.code }}</a> · {{ d.title }} · para el {{ d.due_on|date:"d/m/Y" }}</li>{% endfor %}</ul>{% else %}<p class="cl-empty">—</p>{% endif %}
+  <h3>Entregables que cumple</h3>
+  {% if deliverables_fulfilled %}<ul>{% for link in deliverables_fulfilled %}<li><a href="{% url 'correspondence:deliverable' project.pk link.deliverable_id %}">{{ link.deliverable.code }}</a> · {{ link.deliverable.title }}</li>{% endfor %}</ul>{% else %}<p class="cl-empty">—</p>{% endif %}
+  {% if fulfil_form %}
+  <form method="post" action="{% url 'correspondence:fulfil' project.pk communication.pk %}" class="co-form co-inline">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=fulfil_form.entregable %}
+    <button class="button" type="submit">Marcar como entregado</button>
+  </form>
+  {% endif %}
+</section>
 {% if can_close or can_void %}
 <section class="cl-panel" aria-labelledby="co-actions">
   <h2 id="co-actions">Acciones</h2>

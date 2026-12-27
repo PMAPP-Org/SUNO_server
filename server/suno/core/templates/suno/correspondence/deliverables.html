@@ -1,0 +1,55 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Entregables · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="de-list">
+  <div class="cl-head">
+    <h2 id="de-list">Entregables</h2>
+    {% if can_export_correspondence %}<a class="button secondary" href="{% url 'correspondence:deliverables_export' project.pk %}{% if filters.query %}?{{ filters.query }}{% endif %}">Exportar (Excel)</a>{% endif %}
+  </div>
+  {% include "suno/correspondence/_deliverable_tabs.html" %}
+  <form method="get" class="pj-filters" aria-label="Filtros de los entregables">
+    <label>Estado <select name="estado">{% for value, label in states.items %}<option value="{{ value }}" {% if value == filters.state %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Responsable <select name="responsable"><option value="">Todos</option><option value="yo" {% if filters.assignee == "yo" %}selected{% endif %}>Yo</option><option value="sin" {% if filters.assignee == "sin" %}selected{% endif %}>Sin responsable</option>{% for value, label in people %}<option value="{{ value }}" {% if value == filters.assignee %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Vence desde <input type="date" name="desde" value="{{ filters.due_from|date:'Y-m-d' }}"></label>
+    <label>Vence hasta <input type="date" name="hasta" value="{{ filters.due_to|date:'Y-m-d' }}"></label>
+    <label>Buscar <input name="texto" value="{{ filters.text }}" maxlength="100" placeholder="Código, qué o referencia"></label>
+    <details class="co-more"{% if filters.advanced %} open{% endif %}>
+      <summary>Más filtros</summary>
+      <label>Quién entrega <select name="sentido"><option value="">Todos</option>{% for value, label in directions %}<option value="{{ value }}" {% if value == filters.direction %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Contraparte <select name="entidad"><option value="">Todas</option>{% for e in entities %}<option value="{{ e.pk }}" {% if e.pk == filters.entity_id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></label>
+      <label>De dónde salió <select name="origen"><option value="">Todos</option>{% for value, label in origins %}<option value="{{ value }}" {% if value == filters.origin %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Serie <select name="serie"><option value="">Todas</option>{% for s in series %}<option value="{{ s.pk }}" {% if s.pk == filters.series_id %}selected{% endif %}>{{ s.title }}</option>{% endfor %}</select></label>
+    </details>
+    <button class="button" type="submit">Filtrar</button>
+  </form>
+  {% if rows %}
+  <div class="pj-scroll">
+    <table class="pj-table co-table co-followup">
+      <caption class="sr-only">Entregables de la obra</caption>
+      <thead><tr><th scope="col">Código</th><th scope="col">Qué hay que entregar</th><th scope="col">Quién entrega</th><th scope="col">Contraparte</th><th scope="col">Fecha de entrega</th><th scope="col">Estado</th><th scope="col">Responsable</th></tr></thead>
+      <tbody>
+      {% for row, state_label, signal, assignee, shift in rows %}
+        <tr>
+          <td><a href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a></td>
+          <td class="pj-name" data-label="Qué">{{ row.title|truncatechars:120 }}{% if row.series_id %} <small class="cl-note">Serie</small>{% endif %}</td>
+          <td class="co-side" data-label="Quién entrega">{{ row.get_direction_display }}</td>
+          <td class="pj-wrap" data-label="Contraparte">{{ row.counterpart_entity.name }}</td>
+          <td data-label="Fecha de entrega">{{ row.due_on|date:"d/m/Y" }}{% if shift %} <small class="cl-note">{% if shift > 0 %}+{% endif %}{{ shift }} día{{ shift|pluralize }} desde la fecha inicial</small>{% endif %}</td>
+          <td data-label="Estado"><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ row.state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ state_label }}{% endif %}</span></td>
+          <td class="pj-wrap" data-label="Responsable">{{ assignee|default:"Sin responsable" }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <nav class="cst-pages" aria-label="Páginas">
+    {% if page.has_previous %}<a href="{% url 'correspondence:deliverables' project.pk %}?{{ filters.query }}&amp;pagina={{ page.previous_page_number }}">Anterior</a>{% endif %}
+    <span>Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} entregable{{ page.paginator.count|pluralize }}</span>
+    {% if page.has_next %}<a href="{% url 'correspondence:deliverables' project.pk %}?{{ filters.query }}&amp;pagina={{ page.next_page_number }}">Siguiente</a>{% endif %}
+  </nav>
+  {% elif filters.query %}<p class="pj-empty">No hay entregables con estos filtros.</p>
+  {% else %}<p class="pj-empty">No hay entregables abiertos.{% if can_create_deliverable %} <a href="{% url 'correspondence:deliverable_new' project.pk %}">Crea el primero</a>.{% endif %}</p>{% endif %}
+</section>
+{% endblock %}

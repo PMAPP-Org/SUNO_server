@@ -1,0 +1,114 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ deliverable.code }} · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="de-detail">
+  <div class="cl-head">
+    <h2 id="de-detail">{{ deliverable.code }} <span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ state_label }}{% endif %}</span></h2>
+    {% if can_edit %}<a class="button secondary" href="{% url 'correspondence:deliverable_edit' project.pk deliverable.pk %}">Editar</a>{% endif %}
+  </div>
+  {% for warning in task_warnings %}<p class="co-warning" role="status">{{ warning }}</p>{% endfor %}
+  <dl class="co-facts">
+    <dt>Qué hay que entregar</dt><dd>{{ deliverable.title }}</dd>
+    <dt>Quién entrega</dt><dd>{{ deliverable.get_direction_display }}</dd>
+    <dt>Contraparte</dt><dd>{{ deliverable.counterpart_entity.name }}</dd>
+    <dt>Fecha de entrega</dt><dd>{{ deliverable.due_on|date:"d/m/Y" }} · {{ state_label }}{% if shift %} · antes el {{ deliverable.baseline_due_on|date:"d/m/Y" }} ({% if shift > 0 %}+{% endif %}{{ shift }} día{{ shift|pluralize }} desde la fecha inicial){% endif %}</dd>
+    <dt>Responsable</dt><dd>{% if assignee %}{{ assignee }}{% if deliverable.assigned_at %} · desde el {{ deliverable.assigned_at|date:"d/m/Y" }}{% endif %}{% else %}Sin responsable{% endif %}</dd>
+    <dt>De dónde salió</dt><dd>{% if deliverable.source_communication %}Pedido en <a href="{% url 'correspondence:detail' project.pk deliverable.source_communication_id %}">{{ deliverable.source_communication.filing_number }}</a> · {{ deliverable.source_communication.subject }}{% else %}Contractual{% endif %}</dd>
+    {% if deliverable.contract_reference %}<dt>Referencia del contrato</dt><dd>{{ deliverable.contract_reference }}</dd>{% endif %}
+    {% if deliverable.series %}<dt>Serie</dt><dd><a href="{% url 'correspondence:series' project.pk deliverable.series_id %}">{{ deliverable.series.title }}</a>{% if deliverable.detached %} · cambiado a mano: si se edita la serie, este no cambia{% endif %}</dd>{% endif %}
+    {% if deliverable.task %}<dt>Tarea del cronograma</dt><dd>{{ deliverable.task }} · fin {{ deliverable.task.finish|date:"d/m/Y"|default:"sin fecha" }}{% if deliverable.task.baseline_finish %} · fin de línea base {{ deliverable.task.baseline_finish|date:"d/m/Y" }}{% endif %}</dd>{% endif %}
+    {% if deliverable.expected_type %}<dt>Se suele entregar como</dt><dd>{{ deliverable.expected_type.name }}</dd>{% endif %}
+    <dt>Creó</dt><dd>{{ deliverable.created_by }} · {{ deliverable.created_at|date:"d/m/Y H:i" }}</dd>
+    {% if deliverable.waived_at %}<dt>Cerrado sin entrega</dt><dd>{{ deliverable.waived_by }} · {{ deliverable.waived_at|date:"d/m/Y" }} · {{ deliverable.waived_reason }}</dd>{% endif %}
+    {% if deliverable.voided_at %}<dt>Anulado</dt><dd>{{ deliverable.voided_by }} · {{ deliverable.voided_at|date:"d/m/Y" }} · {{ deliverable.void_reason }}</dd>{% endif %}
+  </dl>
+  {% if deliverable.description %}<h3>Descripción</h3><p class="co-summary">{{ deliverable.description }}</p>{% endif %}
+</section>
+<section class="cl-panel" aria-labelledby="de-submissions">
+  <h2 id="de-submissions">Entregas</h2>
+  {% if submissions %}<ul>{% for link, unlink_form in submissions %}<li><a href="{% url 'correspondence:detail' project.pk link.communication_id %}">{{ link.communication.filing_number }}</a> · {{ link.communication.received_on|date:"d/m/Y" }} · {{ link.communication.subject }}{% if link.communication.voided_at %} <small class="cl-note">(anulada: no cuenta)</small>{% endif %}
+    {% if can_unlink %}<details class="co-discard"><summary>Desligar</summary><form method="post" action="{% url 'correspondence:deliverable_unlink' project.pk deliverable.pk link.pk %}" class="co-form">
+      {% include "suno/correspondence/_field.html" with field=unlink_form.reason %}
+      {% csrf_token %}
+      <p class="co-actions"><button class="button secondary" type="submit">Desligar la entrega</button></p>
+    </form></details>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="cl-empty">Todavía no tiene entregas.</p>{% endif %}
+  {% if can_link %}
+  <form method="post" action="{% url 'correspondence:deliverable_submit' project.pk deliverable.pk %}" class="co-form co-inline">
+    {% include "suno/correspondence/_field.html" with field=submit_form.filing_number %}
+    <datalist id="radicados">{% for number, subject in suggestions %}<option value="{{ number }}">{{ subject|truncatechars:60 }}</option>{% endfor %}</datalist>
+    {% csrf_token %}
+    <button class="button" type="submit">Ligar entrega</button>
+  </form>
+  <p class="cl-note">{% if deliverable.direction == "OUT" %}Se cumple con una saliente de la obra.{% else %}Se cumple con una entrante de la obra.{% endif %} También puedes marcarlo desde la comunicación, en «Es la entrega de».</p>
+  {% endif %}
+</section>
+{% if can_reassign or can_take or can_release %}
+<section class="cl-panel" aria-labelledby="de-assignee">
+  <h2 id="de-assignee">Responsable</h2>
+  {% if can_reassign %}
+  <form method="post" action="{% url 'correspondence:deliverable_assign' project.pk deliverable.pk %}" class="co-form co-inline">
+    {% csrf_token %}
+    {% include "suno/correspondence/_field.html" with field=assign_form.responsable %}
+    <button class="button secondary" type="submit">Asignar</button>
+  </form>
+  {% elif can_take %}
+  <form method="post" action="{% url 'correspondence:deliverable_assign' project.pk deliverable.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="tomar"><p class="co-actions"><button class="button secondary" type="submit">Tomarlo</button></p></form>
+  {% elif can_release %}
+  <form method="post" action="{% url 'correspondence:deliverable_assign' project.pk deliverable.pk %}" class="co-form">{% csrf_token %}<input type="hidden" name="accion" value="soltar"><p class="co-actions"><button class="button secondary" type="submit">Soltarlo</button></p></form>
+  {% endif %}
+</section>
+{% endif %}
+{% if can_reschedule or can_waive or can_void %}
+<section class="cl-panel" aria-labelledby="de-actions">
+  <h2 id="de-actions">Acciones</h2>
+  {% if can_reschedule %}
+  <details class="co-discard"><summary>Reprogramar</summary>
+  <form method="post" action="{% url 'correspondence:deliverable_reschedule' project.pk deliverable.pk %}" class="co-form">
+    <div class="co-grid">
+      {% include "suno/correspondence/_field.html" with field=reschedule_form.new_due_on %}
+      {% include "suno/correspondence/_field.html" with field=reschedule_form.reason wide=True %}
+    </div>
+    {{ reschedule_form.shown_due }}
+    {% csrf_token %}
+    <p class="co-actions"><button class="button secondary" type="submit">Reprogramar</button></p>
+  </form></details>
+  {% endif %}
+  {% if can_waive %}
+  <details class="co-discard"><summary>Cerrar sin entrega</summary>
+  <form method="post" action="{% url 'correspondence:deliverable_waive' project.pk deliverable.pk %}" class="co-form">
+    {% include "suno/correspondence/_field.html" with field=waive_form.reason %}
+    {% csrf_token %}
+    <p class="co-actions"><button class="button secondary" type="submit">Cerrar sin entrega</button></p>
+  </form></details>
+  {% endif %}
+  {% if can_void %}
+  <details class="co-discard"><summary>Anular</summary>
+  <form method="post" action="{% url 'correspondence:deliverable_void' project.pk deliverable.pk %}" class="co-form">
+    {% include "suno/correspondence/_field.html" with field=void_form.reason %}
+    {% csrf_token %}
+    <p class="co-actions"><button class="button secondary" type="submit">Anular</button></p>
+  </form></details>
+  {% endif %}
+</section>
+{% endif %}
+{% if reschedules %}
+<section class="cl-panel" aria-labelledby="de-dates">
+  <h2 id="de-dates">Cambios de fecha</h2>
+  <ul>{% for event, before, after in reschedules %}<li>{{ event.created_at|date:"d/m/Y" }} · del {{ before|date:"d/m/Y" }} al {{ after|date:"d/m/Y" }} · {{ event.actor|default:"Sistema" }} · {{ event.metadata.reason }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="cl-panel" aria-labelledby="de-history">
+  <h2 id="de-history">Historial</h2>
+  {% if history %}
+  <div class="pj-scroll">
+    <table class="pj-table">
+      <thead><tr><th scope="col">Fecha</th><th scope="col">Qué pasó</th><th scope="col">Quién</th><th scope="col">Detalle</th></tr></thead>
+      <tbody>{% for event, label, text in history %}<tr><td>{{ event.created_at|date:"d/m/Y H:i" }}</td><td>{{ label }}</td><td class="pj-wrap">{{ event.actor|default:"Sistema" }}</td><td class="pj-wrap">{{ text }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  {% else %}<p class="cl-empty">Sin eventos.</p>{% endif %}
+</section>
+{% endblock %}
