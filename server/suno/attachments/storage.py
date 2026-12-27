@@ -2,7 +2,7 @@
 
 Un solo sitio decide qué implementación corre, y lo hace leyendo
 configuración, no importando condicionalmente por ahí. Así `services.py` no
-sabe —ni puede saber— si detrás hay R2, MinIO o un directorio temporal, que es
+sabe —ni puede saber— si detrás hay R2, SeaweedFS o un directorio temporal, que es
 lo que hace que la misma lógica de verificación se pruebe offline y corra en
 producción sin ramas.
 
@@ -50,7 +50,7 @@ def get_blob_store() -> BlobStore:
         )
     raise ImproperlyConfigured(
         f"STORAGE_BACKEND={backend!r} no es un backend de adjuntos conocido. "
-        f"Valores admitidos: {BACKEND_S3!r} (Cloudflare R2 / MinIO) o "
+        f"Valores admitidos: {BACKEND_S3!r} (Cloudflare R2 / SeaweedFS) o "
         f"{BACKEND_LOCALFS!r} (tests y desarrollo sin red)."
     )
 
