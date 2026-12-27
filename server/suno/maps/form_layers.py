@@ -100,6 +100,22 @@ class InvalidForm(ValueError):
     """El formulario no se puede publicar. El mensaje es para quien lo edita."""
 
 
+#: Lo que ve quien publica un formulario que ya se llena en campo y que, con listas o
+#: cálculos, pasa a `suno/form@2`: la app móvil aún solo entiende `suno/form@1`.
+MOBILE_INCOMPATIBLE_WARNING = (
+    "La app móvil todavía no puede llenar formularios con listas o cálculos. Si publicas "
+    "esta versión, este formulario dejará de estar disponible en los celulares hasta que "
+    "se actualice la app."
+)
+
+
+class MobileIncompatible(InvalidForm):
+    """Falta confirmar que el formulario deja de llenarse en los celulares."""
+
+    def __init__(self) -> None:
+        super().__init__(MOBILE_INCOMPATIBLE_WARNING)
+
+
 @dataclass(frozen=True, slots=True)
 class EditorField:
     label: str
@@ -251,8 +267,12 @@ def save_form_layer(
     template_id: uuid.UUID | None = None,
     base_version: int | None = None,
     ip: str | None = None,
+    confirm_mobile_incompatible: bool = False,
 ) -> tuple[FormTemplateVersion, bool]:
-    """Crea la capa o publica otra versión. Devuelve la vigente y si se publicó algo."""
+    """Crea la capa o publica otra versión. Devuelve la vigente y si se publicó algo.
+
+    Pasar de `suno/form@1` a `@2` (listas o cálculos) exige
+    `confirm_mobile_incompatible`: si no, `MobileIncompatible`."""
     check_publish_form_template(ctx, _Org(ctx.org_id))
     name = name.strip()
     if not name:
@@ -278,6 +298,12 @@ def save_form_layer(
             definition = _build(name, geometry, fields, previous.definition, renamed=renamed)
             if definition == previous.definition and not renamed:
                 return previous, False
+            if (
+                definition.get("dsl") == DSL_VERSION_2
+                and previous.definition.get("dsl") != DSL_VERSION_2
+                and not confirm_mobile_incompatible
+            ):
+                raise MobileIncompatible
             if template.name != name:
                 template.name = name
                 template.save(update_fields=["name"])

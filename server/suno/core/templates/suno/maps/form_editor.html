@@ -5,12 +5,13 @@
 <link rel="stylesheet" href="{% static 'suno/css/maps.css' %}?v=20261226-v4">
 <link rel="stylesheet" href="{% static 'suno/css/form-editor.css' %}?v=20261226-v5">
 <script src="{% static 'suno/js/form-formula.js' %}?v=20261226-v2" defer></script>
-<script src="{% static 'suno/js/form-editor.js' %}?v=20261226-v7" defer></script>
+<script src="{% static 'suno/js/form-editor.js' %}?v=20261227-v8" defer></script>
 <section class="workspace-heading access-heading"><div><p><a href="{% url 'maps:home' %}">← Mapa y capas</a></p><h1>{% if current %}Editar formulario{% else %}Crear capa{% endif %}</h1><p>{% if current %}Al publicar se crea una versión nueva. Lo ya registrado conserva la suya y no se pierde.{% else %}Elige qué se marca en el mapa y qué campos se llenan de cada elemento.{% endif %}</p></div></section>
 {% if error %}<p class="access-message access-message-error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" class="form-editor" data-form-editor>
   <input type="hidden" name="fields" value="[]">
   <input type="hidden" name="base_version" value="{{ base_version|default_if_none:'' }}">
+  <input type="hidden" name="confirm_mobile_incompatible" value="">
   <div class="form-editor-top">
     <label class="map-field">Nombre de la capa<input name="name" value="{{ name }}" maxlength="256" required></label>
     <label class="map-field">Qué se marca

@@ -396,6 +396,31 @@ class MapPageTests(TestCase):
         latest = FormTemplateVersion.objects.order_by("-version_number")[0]
         self.assertEqual((latest.version_number, latest.definition["dsl"]), (2, "suno/form@1"))
 
+    def test_lists_or_calculations_on_a_form_in_use_need_confirmation(self) -> None:
+        """La app móvil solo entiende `suno/form@1`: pasar a `@2` se confirma."""
+        self.save(name="Obra", geometry="location", fields=[{"label": "Nota", "type": "text"}])
+        template = FormTemplate.objects.get()
+        path = f"{template.pk}/"
+        editor = self.client.get(HOME + "formularios/" + path).context["editor"]
+        self.assertTrue(editor["warn_mobile"])
+        self.assertIn("dejará de estar disponible en los celulares", editor["mobile_warning"])
+        fields = [*editor["fields"], *self.cost_fields()]
+
+        refused = self.save(path, name="Obra", base_version=1, fields=fields)
+        self.assertContains(refused, "La app móvil todavía no puede llenar", status_code=422)
+        self.assertEqual(FormTemplateVersion.objects.count(), 1)
+
+        confirmed = self.save(
+            path, name="Obra", base_version=1, fields=fields, confirm_mobile_incompatible="1"
+        )
+        self.assertRedirects(confirmed, HOME)
+        self.assertEqual(self.latest().definition["dsl"], "suno/form@2")
+        # Ya es `@2`: editarlo otra vez no vuelve a preguntar.
+        editor = self.client.get(HOME + "formularios/" + path).context["editor"]
+        self.assertFalse(editor["warn_mobile"])
+        renamed = self.save(path, name="Obra 2", base_version=2, fields=editor["fields"])
+        self.assertRedirects(renamed, HOME)
+
     def test_a_question_only_uses_earlier_ones(self) -> None:
         fields = self.cost_fields()
         fields.insert(0, fields.pop(5))

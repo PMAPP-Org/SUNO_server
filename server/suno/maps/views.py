@@ -37,6 +37,7 @@ from suno.core.policies import (
     can_read_record,
 )
 from suno.core.scoping import scoped_qs
+from suno.forms.definition import DSL_VERSION_2
 from suno.layers import services as layers
 from suno.maps import form_layers
 from suno.maps.features import record_features
@@ -308,6 +309,7 @@ def form_editor(
                 template_id=template_id,
                 base_version=base_version,
                 ip=request.META.get("REMOTE_ADDR"),
+                confirm_mobile_incompatible=request.POST.get("confirm_mobile_incompatible") == "1",
             )
         except form_layers.InvalidForm as exc:
             error = str(exc)
@@ -337,6 +339,10 @@ def form_editor(
                 "fields": [f.as_json() for f in fields],
                 "types": form_layers.EDITABLE_TYPES,
                 "data_url": reverse("maps:project_data"),
+                # Un formulario que ya se llena en campo y pasaría a `suno/form@2`.
+                "warn_mobile": current is not None
+                and current.definition.get("dsl") != DSL_VERSION_2,
+                "mobile_warning": form_layers.MOBILE_INCOMPATIBLE_WARNING,
             },
         ),
         status=422 if error else 200,

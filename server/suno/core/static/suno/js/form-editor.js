@@ -694,6 +694,14 @@
       list.scrollIntoView({ block: 'start' });
       return;
     }
+    // Un formulario que ya se llena en campo y ahora usa listas o cálculos deja de abrirse
+    // en la app móvil: se pide confirmarlo una vez, y el servidor lo exige.
+    const mobileBreaks = editor.warn_mobile && questions.some((question) => question.type === 'lookup' || isDerived(question.type));
+    if (mobileBreaks && !window.confirm(`${editor.mobile_warning}\n\n¿Publicar de todos modos?`)) {
+      event.preventDefault();
+      return;
+    }
+    form.elements.confirm_mobile_incompatible.value = mobileBreaks ? '1' : '';
     form.elements.fields.value = JSON.stringify(questions.map(({ open, touched, type_label: _label, formulaText, formulaError, ...question }) => ({
       ...question, options: isChoice(question.type) ? question.options : [],
     })));
