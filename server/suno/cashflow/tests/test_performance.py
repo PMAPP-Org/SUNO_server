@@ -10,6 +10,7 @@ import unittest
 import unittest.mock as mock
 from datetime import date, timedelta
 
+import pytest
 from django.db import connection
 from django.db.models import F
 from django.test import TestCase
@@ -26,6 +27,9 @@ from suno.projects.tests.factories import FieldWorld, make_field_world
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
+# Mide tiempo de pared: en serie, sin otros workers compitiendo por la CPU
+# (server/conftest.py).
+pytestmark = pytest.mark.serial
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 LIMIT_SECONDS = 2.0 if os.environ.get("CI") == "true" else 1.0

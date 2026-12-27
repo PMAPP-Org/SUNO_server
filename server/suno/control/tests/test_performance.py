@@ -14,6 +14,7 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as day_time
 from decimal import Decimal
 
+import pytest
 from django.test import TestCase
 from django.utils import timezone
 
@@ -46,6 +47,9 @@ from suno.projects.tests.factories import FieldWorld, make_field_world, make_rec
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
+# Mide tiempo de pared: en serie, sin otros workers compitiendo por la CPU
+# (server/conftest.py).
+pytestmark = pytest.mark.serial
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 TASKS = 500
