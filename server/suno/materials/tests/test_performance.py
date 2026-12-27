@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest import mock, skipUnless
 
+import pytest
 from django.db import connection
 from django.test import TestCase
 from django.utils import timezone
@@ -37,6 +38,9 @@ from suno.projects.tests.factories import FieldWorld, make_field_world
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
+# Mide tiempo de pared: en serie, sin otros workers compitiendo por la CPU
+# (server/conftest.py).
+pytestmark = pytest.mark.serial
 skip_without_db = skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 D = Decimal

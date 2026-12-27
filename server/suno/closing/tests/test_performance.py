@@ -12,6 +12,7 @@ import unittest.mock as mock
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from django.db import transaction
 from django.test import TestCase
 
@@ -32,6 +33,9 @@ from .factories import ClosingWorld, closing_world, mark_closed, project_flow, s
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
+# Mide tiempo de pared: en serie, sin otros workers compitiendo por la CPU
+# (server/conftest.py).
+pytestmark = pytest.mark.serial
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 CI = os.environ.get("CI") == "true"
