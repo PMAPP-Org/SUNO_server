@@ -52,5 +52,7 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0045](0045-ingesta-de-correo-por-imap.md) | Ingesta de correo por IMAP, credenciales cifradas y clasificación en orden fijo | Aceptada |
 | [0046](0046-conector-microsoft-graph.md) | Microsoft 365 y Outlook por Graph, con permisos delegados y dos lectores en un flujo | Aceptada |
 | [0047](0047-rol-por-proyecto-en-los-accesos.md) | Rol propio por proyecto en los accesos | Aceptada |
+| [0048](0048-seguimiento-de-correspondencia-dentro-de-suno.md) | Seguimiento de la correspondencia dentro de SUNO, con responsable y sin correos | Aceptada |
+| [0049](0049-entregables-de-correspondencia.md) | Entregables de la obra, cumplidos siempre con un radicado | Aceptada |
 | [0051](0051-formularios-como-capas-del-mapa.md) | Formularios como capas del mapa y mapa web con OpenStreetMap | Aceptada |
 | [0052](0052-listas-del-proyecto-y-calculos-en-formularios.md) | Listas del proyecto, datos copiados y cálculos en los formularios (`suno/form@2`) | Aceptada |

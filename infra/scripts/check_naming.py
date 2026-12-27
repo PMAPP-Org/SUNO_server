@@ -148,6 +148,7 @@ def main() -> int:
             with open(path, encoding="utf-8") as handle:
                 found += offenders(handle.read(), mode, tracked, allowed_literals)
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+            # Binario, borrado o carpeta: solo cuenta la ruta, ya revisada arriba.
             pass
         if found:
             bad += 1

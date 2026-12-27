@@ -11,6 +11,7 @@ from uuid import UUID
 from django import forms
 
 from suno.core.models import (
+    AppUser,
     CommunicationType,
     CorrespondenceContact,
     CorrespondenceEntity,
@@ -22,10 +23,16 @@ from suno.core.models import (
 from .catalog import TypeData
 from .directory import ContactData, EntityData, parse_domains
 from .files import ACCEPT_ORIGINAL
+from .followup_rules import ESCALATE_RANGE, LEAD_RANGE, STALE_RANGE, FollowupSettings
 from .services import CommunicationData
 
 _SPLIT = re.compile(r"[,;\s]+")
 EMPTY = [("", "—")]
+NO_ASSIGNEE = [("", "Sin responsable")]
+
+
+def _people(users: Iterable[AppUser]) -> list[tuple[str, str]]:
+    return NO_ASSIGNEE + [(str(user.pk), str(user)) for user in users]
 
 
 def _date() -> forms.DateInput:
@@ -92,6 +99,11 @@ class CommunicationForm(forms.Form):
         max_length=600,
         required=False,
     )
+    assignee = forms.ChoiceField(label="Responsable", required=False)
+    #: Al editar: la fecha límite y el responsable que vio el usuario (revisión de C4a, I1). Solo
+    #: sirven para detectar que cambiaron mientras editaba; nunca dan permisos.
+    shown_due = forms.CharField(required=False, widget=forms.HiddenInput)
+    shown_assignee = forms.CharField(required=False, widget=forms.HiddenInput)
 
     def __init__(
         self,
@@ -99,6 +111,8 @@ class CommunicationForm(forms.Form):
         types: Iterable[CommunicationType],
         entities: Iterable[CorrespondenceEntity],
         contacts: Iterable[CorrespondenceContact],
+        assignees: Iterable[AppUser] = (),
+        assignee_locked: bool = False,
         editing: bool = False,
         **kwargs: Any,
     ) -> None:
@@ -114,9 +128,13 @@ class CommunicationForm(forms.Form):
             fields[name].choices = entity_choices
         for name in ("to_contacts", "cc_contacts"):
             fields[name].choices = contact_choices
+        fields["assignee"].choices = _people(assignees)
+        fields["assignee"].disabled = assignee_locked
         if editing:
             for name in ("token", "proposed_requires", "proposed_due", "direction", "responds_to"):
                 del self.fields[name]
+        else:
+            del self.fields["shown_due"], self.fields["shown_assignee"]
 
     def to_data(self, direction: str | None = None) -> CommunicationData:
         values = self.cleaned_data
@@ -139,6 +157,7 @@ class CommunicationForm(forms.Form):
             external_reference=values.get("external_reference") or "",
             source_url=values.get("source_url") or "",
             responds_to=tuple(n for n in _SPLIT.split(values.get("responds_to") or "") if n),
+            assignee_id=_one(values.get("assignee")),
         )
 
 
@@ -152,6 +171,34 @@ class ReasonForm(forms.Form):
 
 class LinkForm(forms.Form):
     filing_number = forms.CharField(label="Radicado de la respuesta", max_length=40)
+
+
+class AssigneeForm(forms.Form):
+    """Responsable de una comunicación o por defecto de la obra (C4a)."""
+
+    responsable = forms.ChoiceField(label="Responsable", required=False)
+
+    def __init__(self, *args: Any, users: Iterable[AppUser], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        fields: Any = self.fields
+        fields["responsable"].choices = _people(users)
+
+    def user_id(self) -> UUID | None:
+        return _one(self.cleaned_data["responsable"])
+
+
+class ExtendForm(forms.Form):
+    """Prórroga de lo que debemos (C4a, spec 1.4)."""
+
+    new_due_on = forms.DateField(label="Nueva fecha límite", widget=_date())
+    reason = forms.CharField(
+        label="Motivo (al menos 10 letras)",
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+    notice = forms.CharField(
+        label="Radicado de la saliente con que se informó", max_length=40, required=False
+    )
 
 
 class PrefixForm(forms.Form):
@@ -244,6 +291,9 @@ class TypeForm(forms.Form):
     requires_response = forms.BooleanField(label="Requiere respuesta", required=False)
     response_days = forms.IntegerField(label="Días", required=False, min_value=1, max_value=120)
     response_day_kind = forms.ChoiceField(label="Clase", choices=DayKind.choices)
+    statutory_petition = forms.BooleanField(
+        label="Sujeto a los términos de la Ley 1755", required=False
+    )
     is_active = forms.BooleanField(label="Activo", required=False)
 
     def __init__(self, *args: Any, editing: bool, **kwargs: Any) -> None:
@@ -259,5 +309,25 @@ class TypeForm(forms.Form):
             requires_response=requires,
             response_days=values.get("response_days") if requires else None,
             response_day_kind=values["response_day_kind"],
+            statutory_petition=bool(values.get("statutory_petition")),
             is_active=bool(values["is_active"]) if "is_active" in self.fields else True,
         )
+
+
+def _days_field(label: str, bounds: tuple[int, int]) -> forms.IntegerField:
+    return forms.IntegerField(label=label, min_value=bounds[0], max_value=bounds[1])
+
+
+class FollowupSettingsForm(forms.Form):
+    """Seguimiento de la organización (C4a, spec 1.3)."""
+
+    lead_business_days = _days_field("Vence pronto: días hábiles antes (1 a 15)", LEAD_RANGE)
+    escalate_after_business_days = _days_field(
+        "Escalar a los Gestores: días hábiles de atraso (1 a 30)", ESCALATE_RANGE
+    )
+    stale_after_business_days = _days_field(
+        "Sacar de las secciones: días hábiles de atraso (10 a 120)", STALE_RANGE
+    )
+
+    def to_settings(self) -> FollowupSettings:
+        return FollowupSettings(**self.cleaned_data)

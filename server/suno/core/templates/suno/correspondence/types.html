@@ -10,8 +10,8 @@
   <div class="pj-scroll">
     <table class="pj-table">
       <caption class="sr-only">Tipos de comunicación</caption>
-      <thead><tr><th scope="col">Tipo</th><th scope="col">Plazo</th><th scope="col">Estado</th></tr></thead>
-      <tbody>{% for kind, text in rows %}<tr><td>{% if can_manage_directory %}<a href="{% url 'correspondence_org:type_edit' kind.pk %}">{{ kind.name }}</a>{% else %}{{ kind.name }}{% endif %}</td><td>{{ text }}</td><td>{% if kind.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th scope="col">Tipo</th><th scope="col">Plazo</th><th scope="col">Ley 1755</th><th scope="col">Estado</th></tr></thead>
+      <tbody>{% for kind, text in rows %}<tr><td>{% if can_manage_directory %}<a href="{% url 'correspondence_org:type_edit' kind.pk %}">{{ kind.name }}</a>{% else %}{{ kind.name }}{% endif %}</td><td>{{ text }}</td><td>{% if kind.statutory_petition %}Sí{% else %}—{% endif %}</td><td>{% if kind.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
     </table>
   </div>
 </section>

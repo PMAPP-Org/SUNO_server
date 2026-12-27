@@ -49,11 +49,20 @@ DEFAULT_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
     ("Informe", False, None),
     ("Otro", False, None),
 )
+#: Correspondencia C4a (spec 1.5): tipos con los términos de la Ley 1755 (art. 14), además de
+#: "Derecho de petición". La migración 0041 guarda una copia congelada (⚑D27).
+STATUTORY_COMMUNICATION_TYPES: tuple[tuple[str, bool, int | None], ...] = (
+    ("Petición de documentos e información", True, 10),
+    ("Consulta", True, 30),
+)
+STATUTORY_TYPE_NAMES = frozenset(
+    {"Derecho de petición", *(name for name, _, _ in STATUTORY_COMMUNICATION_TYPES)}
+)
 
 
 def seed_communication_types(ctx: RequestContext) -> None:
-    """Crea los tipos por defecto que falten en la organización del contexto (⚑D15). Un tipo
-    con el mismo nombre (sin distinguir mayúsculas) ya existente se deja como está."""
+    """Crea los tipos por defecto que falten en la organización del contexto (⚑D15 de C1). Un
+    tipo con el mismo nombre (sin distinguir mayúsculas) ya existente se deja como está."""
     scoped_qs(ctx, CommunicationType).bulk_create(
         [
             CommunicationType(
@@ -62,8 +71,12 @@ def seed_communication_types(ctx: RequestContext) -> None:
                 requires_response=requires,
                 response_days=days,
                 response_day_kind="business",
+                statutory_petition=name in STATUTORY_TYPE_NAMES,
             )
-            for name, requires, days in DEFAULT_COMMUNICATION_TYPES
+            for name, requires, days in (
+                *DEFAULT_COMMUNICATION_TYPES,
+                *STATUTORY_COMMUNICATION_TYPES,
+            )
         ],
         ignore_conflicts=True,
     )

@@ -219,3 +219,11 @@ html.is-peek body { background: var(--suno-white); }
 html.is-peek .sidebar, html.is-peek .workspace-topbar, html.is-peek .skip-link, html.is-peek .eq-back { display: none !important; }
 html.is-peek .app-shell { display: block; }
 html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
+
+/* Contador del menú (correspondencia C4a). El enlace es una cuadrícula ícono | texto | contador;
+   colapsado (768-1100 px) oculta el texto con font-size: 0, por eso el contador fija el suyo. */
+.sidebar-nav a .nav-count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--suno-red); color: var(--suno-white); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+@media (min-width: 768px) and (max-width: 1100px) {
+  .sidebar-nav a { position: relative; }
+  .sidebar-nav a .nav-count { position: absolute; top: 2px; right: 8px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+}

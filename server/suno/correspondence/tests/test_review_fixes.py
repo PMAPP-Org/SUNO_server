@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock as mock
 from datetime import UTC, timedelta
 from typing import Any
-from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings

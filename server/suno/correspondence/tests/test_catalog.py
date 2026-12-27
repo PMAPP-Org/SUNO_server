@@ -67,9 +67,9 @@ class TypeTests(TestCase):
         kind.refresh_from_db()
         self.assertEqual((kind.requires_response, kind.is_active), (False, False))
         actions = set(AuditEvent.objects.values_list("action", flat=True))
-        self.assertTrue(
-            {AuditAction.COMMUNICATION_TYPE_CREATED, AuditAction.COMMUNICATION_TYPE_UPDATED}
-            <= actions
+        self.assertLessEqual(
+            {AuditAction.COMMUNICATION_TYPE_CREATED, AuditAction.COMMUNICATION_TYPE_UPDATED},
+            actions,
         )
 
     def test_rules(self) -> None:
@@ -189,4 +189,4 @@ class SetPrefixTests(TestCase):
     def test_only_the_manager(self) -> None:
         with self.assertRaises(PermissionDenied):
             set_prefix(self.w.ctx(self.w.contributor), self.w.project, "INT")
-        self.assertEqual(CommunicationType.objects.filter(org=self.w.org).count(), 7)
+        self.assertEqual(CommunicationType.objects.filter(org=self.w.org).count(), 9)

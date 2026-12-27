@@ -31,13 +31,9 @@ Problemas abiertos al 2026-11-17 (KI-02, KI-04, KI-07 y KI-10 resueltos el 2026-
 - **Issue:** [#88](https://github.com/PMAPP-Org/SUNO_server/issues/88); se cierra con el PR de la rama `fix/deuda-menor`.
 - El libro copia la etiqueta guardada en el documento: `CertificateLine.label` y `MaterialPurchaseLine.material_label` (migración 0032), y la clave de cada destino en el resumen impreso de cortes y planillas de tareo (`ee0d239`). Los documentos anteriores usan el nombre vigente, como antes. Sigue abierta la otra limitación de 6b: el PDF de un acta vieja muestra el contratado vigente de hoy. Ver el [historial](historial.md), entrada 43.
 
-## KI-05. MinIO de desarrollo sin imagen fijada (issue #21)
-- **Issue:** [#21](https://github.com/PMAPP-Org/SUNO_server/issues/21)
-
-- **Título propuesto:** ya existe: [#21 «Dev: MinIO ya no publica imágenes; elegir S3 local sustituto»](https://github.com/PMAPP-Org/SUNO_server/issues/21). Añadirle la etiqueta `known-issue`.
-- **Severidad:** S4 (solo desarrollo).
-- **Descripción:** `minio/minio` y `minio/mc` usan `latest` sin digest, en contra de ADR-0019, porque MinIO dejó de publicar imágenes.
-- **Evidencia:** `infra/docker-compose.override.dev.yml`; issue #21.
+## KI-05. ~~MinIO de desarrollo sin imagen fijada (issue #21)~~ — resuelto
+- **Issue:** [#21](https://github.com/PMAPP-Org/SUNO_server/issues/21); se cierra con el PR de la rama `fix/dev-s3-sustituto`.
+- Resolución (2026-12-26): el override de desarrollo usa SeaweedFS 4.59 fijado por digest (servicio `s3`) y crea el bucket con su `weed shell`, sin `minio/mc`. Se probaron SeaweedFS, Garage y RustFS contra lo que exige `S3BlobStore` (PUT prefirmado con `x-amz-checksum-sha256`, rechazo del PUT alterado, `HEAD` con `ChecksumSHA256`); los tres cumplen y se eligió el primero. El job `s3-e2e` de `backend.yml` ejecuta `server/suno/attachments/tests/test_s3_e2e.py` contra esa imagen. Ver el [historial](historial.md), entrada 66.
 
 ## KI-06. Configuración pendiente de un Admin de la organización (issue #7)
 - **Issue:** [#7](https://github.com/PMAPP-Org/SUNO_server/issues/7)

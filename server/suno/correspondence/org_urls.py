@@ -2,12 +2,17 @@
 
 from django.urls import path
 
-from . import mail_views, ms_views, org_views
+from . import followup_views, mail_views, ms_views, org_views
 
 app_name = "correspondence_org"
 
 urlpatterns = [
     path("", org_views.directory, name="directory"),
+    # C4a: seguimiento.
+    path("pendientes/", followup_views.followup, name="followup"),
+    path("pendientes/todas/", followup_views.followup_list, name="followup_list"),
+    path("pendientes/todas.xlsx", followup_views.followup_export, name="followup_export"),
+    path("seguimiento/", followup_views.followup_settings, name="followup_settings"),
     path("entidades/nueva/", org_views.entity_new, name="entity_new"),
     path("entidades/<uuid:entity_id>/", org_views.entity, name="entity"),
     path("entidades/<uuid:entity_id>/editar/", org_views.entity_edit, name="entity_edit"),

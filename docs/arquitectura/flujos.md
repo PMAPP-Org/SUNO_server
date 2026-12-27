@@ -302,3 +302,39 @@ sequenceDiagram
         W->>PG: avance, al terminar cada página
     end
 ```
+
+## Seguimiento de la correspondencia (C4a)
+
+```mermaid
+flowchart LR
+    R[Radicar a mano] --> A{Responsable}
+    I[Ingesta IMAP o Graph] -->|por defecto de la obra| A
+    A --> P[Mis pendientes]
+    A --> N[Contador del menú]
+    P -->|sin responsable| T[Tomarla]
+    T --> A
+    P -->|atraso ≥ 3 días hábiles| E[Escaladas a los Gestores]
+    P -->|atraso ≥ 30 días hábiles| S[Renglón de antiguas]
+    D[Detalle] -->|Gestor| X[Prorrogar: hasta el doble si aplica la Ley 1755]
+    X --> P
+```
+
+Todo se calcula al abrir la página, con la fecha local de `America/Bogota`: no hay tarea periódica ni correo.
+
+## Entregables (C4b)
+
+```mermaid
+flowchart LR
+    C[Contrato] -->|Nuevo entregable o serie| E[Entregable abierto]
+    O[Oficio radicado] -->|Crear entregable| E
+    E --> P[Mis pendientes y contador]
+    E --> K[Calendario de la obra]
+    R[Radicar la entrega] -->|Es la entrega de| D[Entregado a tiempo o tarde]
+    E -->|Radicado de la entrega| D
+    D -->|se anula la comunicación| E
+    E -->|Gestor o su responsable| Y[Reprogramar con motivo]
+    E -->|Gestor| X[Cerrar sin entrega o anular]
+    T[Tarea del cronograma] -.->|solo avisa| E
+```
+
+Todo se calcula al abrir la página, con la fecha local de `America/Bogota`. No hay tarea periódica ni correo.

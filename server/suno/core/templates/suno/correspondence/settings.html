@@ -17,6 +17,16 @@
   <p class="cl-note">Los radicados serán {{ prefix }}-E-AAAA-0001 (entrantes) y {{ prefix }}-S-AAAA-0001 (salientes). Letras sin tilde, números y guiones; queda fijo con la primera comunicación.</p>
   {% endif %}
 </section>
+<section class="cl-panel" aria-labelledby="co-default">
+  <h2 id="co-default">Responsable por defecto</h2>
+  <form method="post" class="co-form co-inline">
+    {% csrf_token %}
+    <input type="hidden" name="accion" value="responsable">
+    {% include "suno/correspondence/_field.html" with field=assignee_form.responsable %}
+    <button class="button" type="submit">Guardar responsable</button>
+  </form>
+  <p class="cl-note">Se propone al radicar a mano y se asigna solo a lo que entra por correo. Cambiarlo no toca las comunicaciones ya radicadas. Si pierde el acceso a la obra, lo nuevo queda sin responsable.</p>
+</section>
 <section class="cl-panel" aria-labelledby="co-terms">
   <h2 id="co-terms">Plazos de la obra</h2>
   <p class="cl-note">Un plazo de la obra reemplaza el de la organización para ese tipo; el de una entidad del directorio gana sobre ambos. Cambiar un plazo no toca las fechas límite ya radicadas.</p>

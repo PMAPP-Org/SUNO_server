@@ -7,15 +7,17 @@
 <section class="pj-panel">
   {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}
   <form method="post" class="co-form">
-    {% csrf_token %}
     <div class="co-grid">
       {% include "suno/correspondence/_field.html" with field=form.name %}
       <label class="co-check">{{ form.requires_response }} {{ form.requires_response.label }}</label>
       {% include "suno/correspondence/_field.html" with field=form.response_days %}
       {% include "suno/correspondence/_field.html" with field=form.response_day_kind %}
     </div>
+    <label class="co-check">{{ form.statutory_petition }} {{ form.statutory_petition.label }}</label>
+    <p class="cl-note">La prórroga de estas comunicaciones no puede pasar del doble del plazo inicial (art. 14).</p>
     {% if form.is_active %}<label class="co-check">{{ form.is_active }} {{ form.is_active.label }}</label>{% endif %}
     <p class="cl-note">Cambiar un plazo no toca las fechas límite ya radicadas.</p>
+    {% csrf_token %}
     <p class="co-actions"><button class="button" type="submit">Guardar</button></p>
   </form>
 </section>

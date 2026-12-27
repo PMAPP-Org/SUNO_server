@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
@@ -99,6 +99,8 @@ class DetailTests(TestCase):
         response = self.client.post(
             self.base + "editar/",
             {
+                # El oculto con la fecha que mostró el formulario (C4a).
+                "shown_due": self.request.response_due_on.isoformat(),
                 "type": str(self.w.oficio.pk),
                 "subject": "Asunto corregido",
                 "document_date": "2026-03-20",

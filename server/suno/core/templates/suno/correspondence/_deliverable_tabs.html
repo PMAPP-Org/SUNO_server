@@ -1,0 +1,5 @@
+<nav class="co-subnav co-tabs" aria-label="Entregables de la obra">
+  <a href="{% url 'correspondence:deliverables' project.pk %}" {% if view == "list" %}aria-current="page"{% endif %}>Lista</a>
+  <a href="{% url 'correspondence:deliverables_calendar' project.pk %}" {% if view == "calendar" %}aria-current="page"{% endif %}>Calendario</a>
+  {% if can_create_deliverable %}<span class="co-tab-actions"><a class="button" href="{% url 'correspondence:deliverable_new' project.pk %}">Nuevo entregable</a> <a class="button secondary" href="{% url 'correspondence:series_new' project.pk %}">Nueva serie</a></span>{% endif %}
+</nav>

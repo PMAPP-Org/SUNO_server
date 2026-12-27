@@ -387,6 +387,24 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
 .co-overdue { border-color: var(--suno-red); color: var(--suno-red); font-weight: 600; }
 .co-answered_on_time { border-color: var(--suno-green); color: var(--suno-green); }
 .co-answered_late { border-color: var(--suno-amber); }
+.co-signal-overdue { border-color: var(--suno-red); color: var(--suno-red); font-weight: 600; }
+.co-signal-today { border-color: var(--suno-red); font-weight: 600; }
+.co-signal-soon { border-color: var(--suno-amber); }
+/* "Mis pendientes" y la lista (C4a): a 1440 px caben todas las columnas, con "Tomarla" a la vista;
+   en el teléfono cada fila es una ficha, para que el estado no quede fuera de la pantalla. */
+.co-followup td.pj-name { min-width: 170px; overflow-wrap: anywhere; }
+.co-followup td.pj-wrap { min-width: 100px; }
+.co-followup td.co-side { min-width: 84px; white-space: normal; }
+.co-followup .co-inline-form .button { margin-top: 4px; }
+.co-after { margin-top: 16px; }
+@media (max-width: 767px) {
+  .co-followup thead { display: none; }
+  .co-followup tr, .co-followup td { display: block; }
+  .co-followup tr { padding: 8px 0; border-bottom: 1px solid var(--suno-line); }
+  .co-followup td, .co-followup td.pj-wrap { max-width: none; padding: 2px 0; border: 0; white-space: normal; }
+  .co-followup td:first-child { font-weight: 600; }
+  .co-followup td[data-label]::before { content: attr(data-label) ": "; color: var(--suno-muted); }
+}
 .co-closed, .co-no_response_needed, .co-void { color: var(--suno-muted); }
 .co-form { display: grid; gap: 16px; }
 .co-form fieldset { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }
@@ -427,4 +445,39 @@ polyline.cl-low, polyline.cl-high { stroke: var(--chart-steel); stroke-width: 1.
   .co-terms td { padding: 2px 0; border: 0; }
   .co-terms td:first-child { font-weight: 600; }
   .co-terms td[data-label]::before { content: attr(data-label) ": "; color: var(--suno-muted); }
+}
+
+/* Entregables (correspondencia C4b): pestañas, "Más opciones" plegado, estados y calendario.
+   A 390 px el calendario pasa a una lista por día y la lista usa las fichas de co-followup. */
+.co-tabs { align-items: center; margin: 0 0 12px; }
+.co-tab-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.co-more { grid-column: 1 / -1; }
+.co-more summary { cursor: pointer; font-size: 13px; }
+.co-more[open] summary { margin-bottom: 8px; }
+.pj-filters .co-more > label { display: inline-grid; gap: 4px; margin: 0 12px 8px 0; }
+.co-form .co-more { padding: 8px 12px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }
+.co-form .co-more > .co-grid { margin-top: 8px; }
+.co-number { max-width: 6em; }
+.co-every { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.co-delivered_on_time { border-color: var(--suno-green); color: var(--suno-green); }
+.co-delivered_late { border-color: var(--suno-amber); }
+.co-waived { color: var(--suno-muted); }
+.co-warning { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--suno-amber); background: var(--suno-paper); }
+.co-calendar { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; }
+.co-calendar th { padding: 6px; font-size: 12px; font-weight: 600; color: var(--suno-muted); text-align: left; }
+.co-calendar td { height: 96px; padding: 4px 6px; vertical-align: top; border: 1px solid var(--suno-line); }
+.co-cal-out { background: var(--suno-paper); color: var(--suno-muted); }
+.co-cal-today { outline: 2px solid var(--suno-red); outline-offset: -2px; }
+.co-cal-day { display: block; font-size: 12px; font-weight: 600; }
+.co-cal-entry { display: block; margin-top: 4px; padding: 2px 4px; border-left: 3px solid var(--suno-line); font-size: 12px; overflow-wrap: anywhere; }
+.co-cal-entry.co-signal-overdue, .co-cal-entry.co-signal-today { border-left-color: var(--suno-red); }
+.co-cal-entry.co-signal-soon { border-left-color: var(--suno-amber); }
+.co-cal-kind { font-weight: 600; }
+.co-cal-more { display: block; margin-top: 4px; font-size: 12px; }
+.co-cal-list { display: none; margin: 0; padding: 0; list-style: none; }
+.co-cal-list h3 { margin: 12px 0 4px; font-size: 14px; }
+@media (max-width: 640px) {
+  .co-cal-wide { display: none; }
+  .co-cal-list { display: block; }
+  .co-tab-actions { margin-left: 0; }
 }

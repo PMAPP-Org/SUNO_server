@@ -51,6 +51,7 @@ from suno.core.models import (
 from suno.core.models.mail import MESSAGE_ID_UNIQUE
 from suno.core.scoping import scoped_qs
 
+from .assignees import default_assignee_id
 from .catalog import resolve_term
 from .classify import (
     ATTACH,
@@ -411,6 +412,8 @@ def filing_data(
         responds_to=(decision.thread.filing_number,)
         if decision.responds and decision.thread is not None
         else (),
+        # C4a (spec 5.7, ⚑D28): el de la obra, si hoy puede verla; si no, sin responsable.
+        assignee_id=default_assignee_id(ctx, project),
     )
 
 

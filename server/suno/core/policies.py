@@ -46,6 +46,7 @@ __all__ = [
     "PROJECT_READ_ALL_ROLES",
     "SUPERVISION_ROLES",
     "WRITE_RECORD_ROLES",
+    "AssignableResource",
     "PolicyDenied",
     "can_approve_costs",
     "can_approve_labor",
@@ -68,6 +69,16 @@ __all__ = [
     "can_read_unassigned_mail",
     "can_update_correspondence",
     "can_void_correspondence",
+    "can_extend_correspondence",
+    "can_manage_correspondence_followup",
+    "can_reassign_correspondence",
+    "can_see_escalated_correspondence",
+    "can_see_unassigned_correspondence",
+    "can_take_correspondence",
+    "can_create_deliverable",
+    "can_manage_deliverables",
+    "can_reschedule_deliverable",
+    "can_update_deliverable",
     "check_add_correspondence_contacts",
     "check_close_correspondence",
     "check_create_correspondence",
@@ -83,6 +94,16 @@ __all__ = [
     "check_read_unassigned_mail",
     "check_update_correspondence",
     "check_void_correspondence",
+    "check_extend_correspondence",
+    "check_manage_correspondence_followup",
+    "check_reassign_correspondence",
+    "check_see_escalated_correspondence",
+    "check_see_unassigned_correspondence",
+    "check_take_correspondence",
+    "check_create_deliverable",
+    "check_manage_deliverables",
+    "check_reschedule_deliverable",
+    "check_update_deliverable",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -257,6 +278,14 @@ class PayrollResource(OrgScopedResource, Protocol):
     """Una nómina importada ya resuelta: quién la importó."""
 
     imported_by_id: UUID
+
+
+class AssignableResource(OrgScopedResource, Protocol):
+    """Una comunicación con su responsable **efectivo** ya resuelto (correspondencia C4a):
+    `None` si no tiene o si el que tiene perdió el acceso."""
+
+    project_id: UUID
+    assignee_id: UUID | None
 
 
 class PolicyDenied(HttpError):
@@ -892,6 +921,95 @@ def can_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> bool:
     return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.REVERSE)
 
 
+# Correspondencia C4a (spec 2, ⚑D2, ⚑D5). El Colaborador ya tiene `assign` (C1: ligar
+# respuestas); reasignar a otra persona pide además `review` (actuar sobre el trabajo de otro,
+# como `can_modify_record`), que solo tiene el Gestor. La matriz no cambia.
+
+
+def can_reassign_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Asignar, reasignar o quitar el responsable de cualquier comunicación: el Gestor."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.ASSIGN) and _correspondence(
+        ctx, project.org_id, project.id, Capability.REVIEW
+    )
+
+
+def can_take_correspondence(ctx: RequestContext, item: AssignableResource) -> bool:
+    """Tomar una comunicación sin responsable o soltar la propia: quien liga respuestas
+    (Gestor y Colaborador). Nunca quitársela a otro."""
+    return item.assignee_id in (None, ctx.user_id) and _correspondence(
+        ctx, item.org_id, item.project_id, Capability.ASSIGN
+    )
+
+
+def can_extend_correspondence(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Prorrogar lo que debemos (Ley 1755): el Gestor (`schedule`, como los plazos)."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.SCHEDULE)
+
+
+def can_manage_correspondence_followup(ctx: RequestContext, org_id: UUID) -> bool:
+    """Configuración del seguimiento de la organización: el Gestor de toda la organización."""
+    return user_has_section_capability(ctx, org_id, Section.CORRESPONDENCE, Capability.SCHEDULE)
+
+
+def can_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
+    """Sección "Sin responsable" de "Mis pendientes": quien puede tomarlas **en alguna obra**.
+    Las filas son solo las de las obras donde puede (`can_take_correspondence`, ⚑D29)."""
+    return _correspondence_any_scope(ctx, org_id, Capability.ASSIGN)
+
+
+def can_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> bool:
+    """Sección "Escaladas": quien es Gestor **en alguna obra**, con las dos capacidades en el mismo
+    rol (desde #222 un rol puede tener `assign` en una obra y `review` en ninguna). Las filas
+    son solo las de las obras donde reasigna (`can_reassign_correspondence`, ⚑D29)."""
+    access = ctx.access_for(Section.CORRESPONDENCE)
+    return (
+        ctx.org_id == org_id
+        and ctx.is_member
+        and access is not None
+        and any(
+            role_has_capability(access.section, role, Capability.ASSIGN)
+            and role_has_capability(access.section, role, Capability.REVIEW)
+            for role in access.effective_roles
+        )
+    )
+
+
+# Correspondencia C4b (spec 2, ⚑D2): entregables. Siguen el rol de cada obra (#222) y la matriz
+# no cambia: el Gestor es el único con `schedule`. Ver y exportar son los de C1; tomar y
+# reasignar, los de C4a.
+
+
+def can_create_deliverable(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Crear entregables y series y ligar el radicado que los cumple: Gestor y Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.CREATE)
+
+
+def can_update_deliverable(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Editar qué hay que entregar, la contraparte, la referencia, el tipo y la tarea: Gestor y
+    Colaborador."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.UPDATE)
+
+
+def can_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> bool:
+    """Cerrar sin entrega, anular, desligar una entrega y editar o cancelar una serie: el Gestor
+    (`schedule`, como los plazos de la obra)."""
+    return _correspondence(ctx, project.org_id, project.id, Capability.SCHEDULE)
+
+
+def can_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> bool:
+    """Reprogramar un entregable: el Gestor de la obra (`schedule`) o su responsable **efectivo**
+    cuando puede editar en esa obra (`update`, el Colaborador), solo en los suyos. Decisión del
+    usuario del 2026-12-26 sobre el plan de C4b. `item.assignee_id` ya viene resuelto
+    (`assignees.effective_assignee_id`): quien perdió el acceso no cuenta."""
+    if _correspondence(ctx, item.org_id, item.project_id, Capability.SCHEDULE):
+        return True
+    return (
+        item.assignee_id is not None
+        and item.assignee_id == ctx.user_id
+        and _correspondence(ctx, item.org_id, item.project_id, Capability.UPDATE)
+    )
+
+
 def check_read_record(ctx: RequestContext, record: OrgScopedResource) -> None:
     if not can_read_record(ctx, record):
         raise _denial(ctx, record.org_id)
@@ -1210,3 +1328,53 @@ def check_discard_mail(ctx: RequestContext, project: ProjectResource) -> None:
 def check_discard_unassigned_mail(ctx: RequestContext, org_id: UUID) -> None:
     if not can_discard_unassigned_mail(ctx, org_id):
         raise _denial(ctx, org_id)
+
+
+def check_reassign_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_reassign_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_take_correspondence(ctx: RequestContext, item: AssignableResource) -> None:
+    if not can_take_correspondence(ctx, item):
+        raise _denial(ctx, item.org_id)
+
+
+def check_extend_correspondence(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_extend_correspondence(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_manage_correspondence_followup(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_manage_correspondence_followup(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_see_unassigned_correspondence(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_see_unassigned_correspondence(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_see_escalated_correspondence(ctx: RequestContext, org_id: UUID) -> None:
+    if not can_see_escalated_correspondence(ctx, org_id):
+        raise _denial(ctx, org_id)
+
+
+def check_create_deliverable(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_create_deliverable(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_update_deliverable(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_update_deliverable(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> None:
+    if not can_manage_deliverables(ctx, project):
+        raise _denial(ctx, project.org_id)
+
+
+def check_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> None:
+    if not can_reschedule_deliverable(ctx, item):
+        raise _denial(ctx, item.org_id)

@@ -1,0 +1,21 @@
+<div class="pj-scroll">
+  <table class="pj-table co-table co-followup">
+    <caption class="sr-only">{{ caption }}</caption>
+    <thead><tr><th scope="col">Número</th><th scope="col">Clase</th><th scope="col">Obra</th><th scope="col">Sentido</th><th scope="col">Asunto</th><th scope="col">Contraparte</th><th scope="col">Fecha límite</th><th scope="col">Estado</th>{% if show_assignee %}<th scope="col">Responsable</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for line in rows %}
+      <tr>
+        <td>{% if line.is_deliverable %}<a href="{% url 'correspondence:deliverable' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% else %}<a href="{% url 'correspondence:detail' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% endif %}</td>
+        <td data-label="Clase">{{ line.kind_label }}</td>
+        <td class="pj-wrap" data-label="Obra">{{ line.item.project.name }}</td>
+        <td class="co-side" data-label="Sentido">{{ line.obligation }}</td>
+        <td class="pj-name" data-label="Asunto">{{ line.subject|truncatechars:120 }}{% if not line.is_deliverable and line.item.extended_at %} <small class="cl-note">Prorrogada</small>{% endif %}</td>
+        <td class="pj-wrap" data-label="Contraparte">{{ line.party|default:"—" }}</td>
+        <td data-label="Fecha límite">{{ line.due|date:"d/m/Y"|default:"—" }}</td>
+        <td data-label="Estado"><span class="co-state{% if line.signal %} co-signal-{{ line.signal.code }}{% endif %}">{% if line.signal %}{{ line.signal.text }}{% else %}{{ line.state_label }}{% endif %}</span></td>
+        {% if show_assignee %}<td class="pj-wrap" data-label="Responsable">{{ line.assignee|default:"Sin responsable" }}{% if can_take %}{% if line.is_deliverable %} <form method="post" action="{% url 'correspondence:deliverable_assign' line.item.project_id line.item.pk %}" class="co-inline-form">{% csrf_token %}<input type="hidden" name="accion" value="tomar"><input type="hidden" name="volver" value="pendientes"><button class="button secondary" type="submit" aria-label="Tomarlo: {{ line.number }}">Tomarlo</button></form>{% else %} <form method="post" action="{% url 'correspondence:assign' line.item.project_id line.item.pk %}" class="co-inline-form">{% csrf_token %}<input type="hidden" name="accion" value="tomar"><input type="hidden" name="volver" value="pendientes"><button class="button secondary" type="submit" aria-label="Tomarla: {{ line.number }}">Tomarla</button></form>{% endif %}{% endif %}</td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>

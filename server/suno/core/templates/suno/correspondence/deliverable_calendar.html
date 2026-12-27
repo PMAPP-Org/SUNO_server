@@ -1,0 +1,36 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Calendario de entregables · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/correspondence/_nav.html" %}
+<section class="cl-panel" aria-labelledby="de-cal">
+  <div class="cl-head">
+    <h2 id="de-cal">{{ month.title|capfirst }}</h2>
+    <p class="co-actions"><a class="text-link" href="{% url 'correspondence:deliverables_calendar' project.pk %}?mes={{ month.previous }}">‹ Mes anterior</a> <a class="text-link" href="{% url 'correspondence:deliverables_calendar' project.pk %}?mes={{ month.next }}">Mes siguiente ›</a></p>
+  </div>
+  {% include "suno/correspondence/_deliverable_tabs.html" %}
+  <p class="cl-note">Lo que todavía hay que entregar y las respuestas que vencen. Lo entregado está en la <a href="{% url 'correspondence:deliverables' project.pk %}?estado=todos">lista</a>.</p>
+  <div class="pj-scroll co-cal-wide">
+    <table class="co-calendar">
+      <caption class="sr-only">Entregables y respuestas de {{ month.title }}</caption>
+      <thead><tr><th scope="col"><abbr title="Lunes">Lun</abbr></th><th scope="col"><abbr title="Martes">Mar</abbr></th><th scope="col"><abbr title="Miércoles">Mié</abbr></th><th scope="col"><abbr title="Jueves">Jue</abbr></th><th scope="col"><abbr title="Viernes">Vie</abbr></th><th scope="col"><abbr title="Sábado">Sáb</abbr></th><th scope="col"><abbr title="Domingo">Dom</abbr></th></tr></thead>
+      <tbody>
+      {% for week in month.weeks %}<tr>
+        {% for day in week %}<td class="{% if not day.in_month %}co-cal-out{% endif %}{% if day.is_today %} co-cal-today{% endif %}">
+          <span class="co-cal-day">{{ day.day.day }}{% if day.is_today %} <span class="sr-only">(hoy)</span>{% endif %}</span>
+          {% for entry in day.entries %}{% include "suno/correspondence/_calendar_entry.html" %}{% endfor %}
+          {% if day.more %}<a class="co-cal-more" href="{% url 'correspondence_org:followup_list' %}?obra={{ project.pk }}&amp;desde={{ day.day|date:'Y-m-d' }}&amp;hasta={{ day.day|date:'Y-m-d' }}">+{{ day.more }} más</a>{% endif %}
+        </td>{% endfor %}
+      </tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <ol class="co-cal-list" aria-label="Días con algo que vence">
+    {% for day in month.busy_days %}<li>
+      <h3>{{ day.day|date:"l j \d\e F" }}{% if day.is_today %} (hoy){% endif %}</h3>
+      {% for entry in day.entries %}{% include "suno/correspondence/_calendar_entry.html" %}{% endfor %}
+      {% if day.more %}<a class="co-cal-more" href="{% url 'correspondence_org:followup_list' %}?obra={{ project.pk }}&amp;desde={{ day.day|date:'Y-m-d' }}&amp;hasta={{ day.day|date:'Y-m-d' }}">+{{ day.more }} más</a>{% endif %}
+    </li>{% empty %}<li class="pj-empty">Nada vence este mes.</li>{% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -7,7 +7,7 @@
 Django==5.2.20
 django-ninja==1.8.0
 argon2-cffi==25.1.0
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 
 # ADR-008: access token JWT firmado con EdDSA/Ed25519 (Paso 7).
 # PyJWT implementa `EdDSA` **solo** si `cryptography` está instalado, así que
@@ -35,7 +35,7 @@ cryptography==51.0.1
 #
 # Se ancla solo `boto3`: `botocore`, `jmespath` y `s3transfer` llegan como
 # dependencias suyas y las resuelve pip con las versiones que boto3 declara.
-boto3==1.44.19
+boto3==1.44.23
 
 # ADR-004: rate limiting de login (Paso de endurecimiento del demo — ver
 # plans/visitacampo-despliegue-demo-implementacion.md). Se instala y
@@ -65,7 +65,7 @@ whitenoise==6.12.0
 # MFA (TOTP + códigos de respaldo) para el back-office de Django Admin
 # (riesgo R-20, ISO 27001 A.8.5). Sin extras: el alta muestra la URI otpauth
 # y el secreto, que cualquier app de autenticación acepta.
-django-otp==1.8.0
+django-otp==1.8.1
 
 # C5/C6: bounded XLSForm parsing and printable per-record reports.
 openpyxl==3.1.5

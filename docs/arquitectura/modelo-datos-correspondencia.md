@@ -1,4 +1,4 @@
-# Modelo de datos de correspondencia (piezas C1 y C2)
+# Modelo de datos de correspondencia (piezas C1 a C4b)
 
 Las tablas viven en `server/suno/core/models/correspondence.py` y se crean en la migración `0035_correspondence`, que también siembra los tipos por defecto de cada organización y da la sección `CORRESPONDENCE` a la administración existente. Todas heredan de `OrgScopedModel` (llevan `org_id NOT NULL` y se leen con `scoped_qs`). Decisiones en [ADR-0044](../adr/0044-registro-de-correspondencia.md); spec en `plans/2026-12-09-correspondencia-c1-registro-design.md`.
 
@@ -231,3 +231,41 @@ erDiagram
 Invariantes de la base de datos: una cuenta IMAP tiene servidor, puerto y usuario, y una de Microsoft no tiene ninguno; los datos de Microsoft están vacíos en las demás; una cuenta sin conectar no guarda token; un correo tiene UID de IMAP o id de Microsoft, nunca los dos; una conexión usada no conserva el `code_verifier`.
 
 Al revertir la 0037, las cuentas de Microsoft quedan como "Otro servidor IMAP", desactivadas y sin token, y sus correos reciben un UID propio: no se borra nada.
+
+## Pieza C4a: responsables y seguimiento
+
+| Tabla | Campos nuevos |
+|---|---|
+| `communication` | `assignee_id`, `assigned_at`; `original_due_on`, `extended_at`, `extended_by_id`, `extension_reason`, `extension_notice_id` |
+| `communication_type` | `statutory_petition` (Ley 1755) |
+| `project_correspondence_settings` (nueva, una por obra) | `default_assignee_id` |
+| `correspondence_settings` (nueva, una por organización) | `lead_business_days` (3), `escalate_after_business_days` (3), `stale_after_business_days` (30) |
+
+Invariantes en la BD: una prórroga tiene fecha original, autor y un motivo de 10 caracteres o más (`communication_extension_ok`); una prorrogada requiere respuesta (`communication_original_due_needs_response`); los rangos de la configuración y que el tope de las antiguas sea mayor que el escalamiento. Invariantes del servicio: el responsable puede ver la obra al asignarlo; el tope del doble. Índice parcial `communication_open_due_idx` para lo abierto por obra y fecha límite. Migración `0041_correspondence_followup`; al revertirla se pierden responsables, prórrogas y configuración, y los dos tipos sembrados quedan como tipos normales.
+
+## Pieza C4b: entregables
+
+| Tabla | Campos |
+|---|---|
+| `deliverable` | `project_id`, `code` (`ENT-NNNN`), `title`, `description`, `origin` (`contract`/`request`), `source_communication_id`, `direction` (`OUT` debemos / `IN` nos deben), `counterpart_entity_id`, `expected_type_id`, `contract_reference`, `assignee_id`, `assigned_at`, `due_on`, `baseline_due_on`, `task_id`, `series_id`, `series_index` (lugar en la regla de la serie), `detached`, `waived_*`, `voided_*`, autoría |
+| `deliverable_submission` | `deliverable_id`, `communication_id`, `linked_by_id`, `linked_at` |
+| `deliverable_series` | La plantilla (como el entregable), `frequency`, `interval`, `day_of_month`, `weekday`, `start_on`, `end_on` o `count`, `business_day_adjust`, `cancelled_*`, autoría |
+| `deliverable_counter` | `project_id` (único), `last_number` |
+
+**Invariantes en la BD:**
+- `UNIQUE (project, code)`, `UNIQUE (deliverable, communication)` y `UNIQUE (series, series_index)`;
+- `series_index` va si y solo si hay serie, y empieza en 1;
+- el origen `request` va si y solo si hay comunicación de origen;
+- `due_on <= baseline_due_on + 3653 días`;
+- un entregable no está a la vez cerrado sin entrega y anulado;
+- motivos de 10 o más caracteres;
+- en la serie: fin o número de entregas (uno de los dos), rangos de `interval`, el día del mes solo en la mensual y el de la semana solo en la semanal.
+
+**Invariantes del servicio:**
+- la entrega es de la misma obra, sin anular y del sentido que cumple;
+- el responsable puede ver la obra;
+- la tarea es de la obra.
+
+**Estado derivado:** anulado, cerrado sin entrega, entregado a tiempo o tarde (primera entrega no anulada, por `received_on`), vencido o pendiente.
+
+Índice parcial `deliverable_open_due_idx (project, due_on)` sobre los abiertos. Migración `0042_correspondence_deliverables`; al revertirla se borran las cuatro tablas.

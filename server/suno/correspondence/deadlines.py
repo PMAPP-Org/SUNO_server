@@ -28,9 +28,12 @@ __all__ = [
     "MAX_TERM_DAYS",
     "Level",
     "ResolvedTerm",
+    "business_days_back",
     "business_days_between",
+    "doubled_due_date",
     "due_date",
     "holiday_calendar",
+    "latest_due",
     "pick_term",
 ]
 
@@ -41,6 +44,8 @@ KIND_LABELS = {BUSINESS: "hábiles", CALENDAR: "calendario"}
 #: Tope de cualquier plazo (spec 1.1 y 1.2: `CHECK` entre 1 y 120).
 MAX_TERM_DAYS = 120
 ONE_DAY = timedelta(days=1)
+#: Más allá es una fecha mal escrita (revisión de C4a, I2).
+MAX_DUE_YEARS = 10
 
 
 @lru_cache(maxsize=16)
@@ -56,13 +61,8 @@ def holiday_calendar(first_year: int, last_year: int) -> WorkCalendar:
     )
 
 
-def due_date(start: date, days: int, kind: str) -> date:
-    """Fecha límite de un plazo de `days` días (`business` o `calendar`) que corre desde
-    `start`."""
-    if not 1 <= days <= MAX_TERM_DAYS:
-        raise ValueError(f"El plazo debe estar entre 1 y {MAX_TERM_DAYS} días.")
-    # 120 días hábiles o calendario caben en menos de un año: bastan este año y el siguiente.
-    calendar = holiday_calendar(start.year, start.year + 1)
+def _advance(start: date, days: int, kind: str, last_year: int) -> date:
+    calendar = holiday_calendar(start.year, last_year)
     if kind == CALENDAR:
         day = start + timedelta(days=days)
         while not calendar.is_working(day):
@@ -76,6 +76,49 @@ def due_date(start: date, days: int, kind: str) -> date:
                 left -= 1
         return day
     raise ValueError(f"Tipo de plazo desconocido: {kind!r}.")
+
+
+def due_date(start: date, days: int, kind: str) -> date:
+    """Fecha límite de un plazo de `days` días (`business` o `calendar`) que corre desde
+    `start`."""
+    if not 1 <= days <= MAX_TERM_DAYS:
+        raise ValueError(f"El plazo debe estar entre 1 y {MAX_TERM_DAYS} días.")
+    # 120 días hábiles o calendario caben en menos de un año: bastan este año y el siguiente.
+    return _advance(start, days, kind, start.year + 1)
+
+
+def doubled_due_date(start: date, days: int, kind: str) -> date:
+    """Tope de una prórroga de la Ley 1755 (C4a, spec 1.4, ⚑D15): el doble de un plazo de
+    `days` días, desde el mismo inicio y con el mismo tipo de día. Hasta 240 días."""
+    if not 1 <= days <= MAX_TERM_DAYS:
+        raise ValueError(f"El plazo debe estar entre 1 y {MAX_TERM_DAYS} días.")
+    return _advance(start, 2 * days, kind, start.year + 2)
+
+
+def latest_due(received: date) -> date:
+    """La fecha límite más lejana que se acepta: 10 años después del recibo o envío."""
+    year = received.year + MAX_DUE_YEARS
+    if year > date.max.year:
+        return date.max
+    try:
+        return received.replace(year=year)
+    except ValueError:  # 29 de febrero
+        return received.replace(year=year, day=28)
+
+
+def business_days_back(end: date, days: int) -> date:
+    """La fecha más reciente `d` con al menos `days` días hábiles en `(d, end]` (C4a, ⚑D7): una
+    comunicación con fecha límite `<= d` lleva `days` o más días hábiles de atraso en `end`."""
+    if not 1 <= days <= MAX_TERM_DAYS:
+        raise ValueError(f"Los días deben estar entre 1 y {MAX_TERM_DAYS}.")
+    # 120 días hábiles hacia atrás caben en menos de un año.
+    calendar = holiday_calendar(end.year - 1, end.year)
+    day, left = end, days
+    while left:
+        if calendar.is_working(day):
+            left -= 1
+        day -= ONE_DAY
+    return day
 
 
 def business_days_between(start: date, end: date) -> int:

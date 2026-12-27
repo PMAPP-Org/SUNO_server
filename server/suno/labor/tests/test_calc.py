@@ -125,8 +125,10 @@ class SummaryTests(SimpleTestCase):
             problems(costs, {PEDRO: "Pedro Pérez · CC ***5678", MARIA: "María Gómez · CC ***3456"}),
             [
                 "Pedro Pérez · CC ***5678 no tiene jornal vigente el 02/01/2026.",
-                "La línea de María Gómez · CC ***3456 del 02/03/2026 cuesta $0: revisa la "
-                "fracción.",
+                (
+                    "La línea de María Gómez · CC ***3456 del 02/03/2026 cuesta $0: revisa la "
+                    "fracción."
+                ),
             ],
         )
         wages = {PEDRO: History.of([(date(2026, 1, 5), D("80000.00"))])}

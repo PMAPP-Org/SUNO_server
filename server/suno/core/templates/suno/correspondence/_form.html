@@ -32,6 +32,7 @@
   <div class="co-grid">
     <label class="co-check">{{ form.requires_response }} {{ form.requires_response.label }}</label>
     {% include "suno/correspondence/_field.html" with field=form.response_due_on %}
+    {% include "suno/correspondence/_field.html" with field=form.assignee %}
     {% if form.responds_to %}{% include "suno/correspondence/_field.html" with field=form.responds_to wide=True %}{% endif %}
   </div>
 </fieldset>

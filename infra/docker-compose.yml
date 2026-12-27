@@ -4,7 +4,7 @@
 # Este archivo es el común a TODOS los entornos (dev/selfhosted/managed); lo que
 # cambia por entorno se añade con overrides seleccionados vía la variable de
 # entorno COMPOSE_FILE (ver infra/README.md). NO declarar aquí nada específico
-# de un entorno (puertos de depuración, MinIO, hot-reload, etc.) — eso vive en
+# de un entorno (puertos de depuración, S3 local, hot-reload, etc.) — eso vive en
 # override.dev.yml y, en pasos posteriores de infraestructura, en
 # override.selfhosted.yml / override.managed.yml.
 #

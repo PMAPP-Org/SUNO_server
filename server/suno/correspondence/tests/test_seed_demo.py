@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import unittest
-from unittest import mock
+import unittest.mock as mock
 
 from django.core.management import CommandError, call_command
 from django.test import TestCase

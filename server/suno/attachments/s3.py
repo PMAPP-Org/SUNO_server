@@ -27,7 +27,7 @@ verificación del commit):
   algo que le contó el cliente.
 
 **Configuración**: `signature_version='s3v4'` explícito (R2 solo soporta v4) y
-`addressing_style` seleccionable, porque MinIO en el compose de desarrollo
+`addressing_style` seleccionable, porque el S3 de desarrollo (SeaweedFS)
 necesita `path` mientras que R2 usa `virtual`.
 """
 
@@ -68,7 +68,7 @@ class S3Config:
     access_key_id: str = ""
     secret_access_key: str = ""
     region: str = "auto"
-    #: MinIO del compose de dev necesita `path`; R2 y S3 usan `virtual`.
+    #: El S3 del compose de dev (SeaweedFS) necesita `path`; R2 y S3 usan `virtual`.
     use_path_style: bool = False
 
 
@@ -310,7 +310,7 @@ def _translate(exc: Exception, key: str) -> BlobStoreError:
 
 
 def _build_client(config: S3Config) -> Any:
-    """Cliente de boto3 configurado para R2/MinIO.
+    """Cliente de boto3 configurado para R2 o el S3 de desarrollo.
 
     El import va dentro de la función para que `boto3` (que carga varios MB de
     modelos JSON) no se importe en el arranque de un proceso que use el

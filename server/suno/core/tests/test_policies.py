@@ -30,8 +30,10 @@ from suno.core.access import AccessScope, Section, SectionRole
 from suno.core.access_services import LEGACY_GRANTS
 from suno.core.context import RequestContext, SectionAccess
 from suno.core.models import (
+    Communication,
     Contract,
     CostEntry,
+    Deliverable,
     Device,
     FormTemplate,
     Job,
@@ -458,6 +460,18 @@ class NoRoleGrantsNothingTests(SimpleTestCase):
             "can_read_unassigned_mail": ORG,
             "can_discard_mail": project(),
             "can_discard_unassigned_mail": ORG,
+            # Correspondencia C4a: responsables, prórroga y seguimiento.
+            "can_reassign_correspondence": project(),
+            "can_take_correspondence": Communication(org_id=ORG, project_id=uuid.uuid4()),
+            "can_extend_correspondence": project(),
+            "can_manage_correspondence_followup": ORG,
+            "can_see_unassigned_correspondence": ORG,
+            "can_see_escalated_correspondence": ORG,
+            # Correspondencia C4b: entregables, por obra.
+            "can_create_deliverable": project(),
+            "can_update_deliverable": project(),
+            "can_manage_deliverables": project(),
+            "can_reschedule_deliverable": Deliverable(org_id=ORG, project_id=uuid.uuid4()),
         }
 
     def test_registry_covers_every_policy_of_the_module(self) -> None:
@@ -945,3 +959,157 @@ class CorrespondencePolicyTests(SimpleTestCase):
         self.assertFalse(policies.can_discard_unassigned_mail(limited, ORG))
         with self.assertRaises(policies.PolicyDenied):
             policies.check_manage_mail_ingest(self.actor(SectionRole.CONTRIBUTOR), ORG)
+
+
+class CorrespondenceFollowupPolicyTests(SimpleTestCase):
+    """C4a, spec 2 (⚑D2, ⚑D5): reasignar y prorrogar, el Gestor; tomar o soltar, quien liga
+    respuestas, si no tiene responsable o es suya; la configuración, el Gestor de toda la
+    organización."""
+
+    def actor(
+        self,
+        role: Any,
+        *,
+        scope: Any = AccessScope.ORGANIZATION,
+        projects: frozenset[uuid.UUID] = frozenset(),
+    ) -> RequestContext:
+        return RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.VIEWER}),
+            section_access=(
+                SectionAccess(
+                    section=Section.CORRESPONDENCE, role=role, scope=scope, project_ids=projects
+                ),
+            ),
+        )
+
+    def item(self, site: Project, assignee: uuid.UUID | None = None) -> Communication:
+        return Communication(org_id=ORG, project_id=site.id, assignee_id=assignee)
+
+    def test_role_matrix(self) -> None:
+        site = project()
+        #: reasignar, tomar sin responsable, tomar la de otro, tomar la propia, prorrogar,
+        #: configurar, ver sin responsable, ver escaladas
+        cases = {
+            SectionRole.MANAGER: (True, True, False, True, True, True, True, True),
+            SectionRole.CONTRIBUTOR: (False, True, False, True, False, False, True, False),
+            SectionRole.VIEWER: (False, False, False, False, False, False, False, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(
+                    (
+                        policies.can_reassign_correspondence(actor, site),
+                        policies.can_take_correspondence(actor, self.item(site)),
+                        policies.can_take_correspondence(actor, self.item(site, OTHER_USER)),
+                        policies.can_take_correspondence(actor, self.item(site, USER)),
+                        policies.can_extend_correspondence(actor, site),
+                        policies.can_manage_correspondence_followup(actor, ORG),
+                        policies.can_see_unassigned_correspondence(actor, ORG),
+                        policies.can_see_escalated_correspondence(actor, ORG),
+                    ),
+                    expected,
+                )
+
+    def test_project_scope(self) -> None:
+        site, other = project(), project()
+        limited = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({site.id})
+        )
+        self.assertTrue(policies.can_reassign_correspondence(limited, site))
+        self.assertFalse(policies.can_reassign_correspondence(limited, other))
+        self.assertFalse(policies.can_take_correspondence(limited, self.item(other)))
+        self.assertTrue(policies.can_extend_correspondence(limited, site))
+        # La configuración de la organización pide toda la organización; ver secciones, no.
+        self.assertFalse(policies.can_manage_correspondence_followup(limited, ORG))
+        self.assertTrue(policies.can_see_escalated_correspondence(limited, ORG))
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_manage_correspondence_followup(limited, ORG)
+
+
+class DeliverablePolicyTests(SimpleTestCase):
+    """Correspondencia C4b (spec 2, ⚑D2): crear y ligar, Gestor y Colaborador; editar, Gestor y
+    Colaborador; reprogramar, cerrar, anular, desligar y las series, solo el Gestor."""
+
+    def actor(
+        self,
+        role: Any,
+        *,
+        scope: Any = AccessScope.ORGANIZATION,
+        projects: frozenset[uuid.UUID] = frozenset(),
+    ) -> RequestContext:
+        return RequestContext(
+            user_id=USER,
+            org_id=ORG,
+            roles=frozenset({Role.VIEWER}),
+            section_access=(
+                SectionAccess(
+                    section=Section.CORRESPONDENCE, role=role, scope=scope, project_ids=projects
+                ),
+            ),
+        )
+
+    def test_role_matrix(self) -> None:
+        site = project()
+        #: crear y ligar, editar, gestionar
+        cases = {
+            SectionRole.MANAGER: (True, True, True),
+            SectionRole.CONTRIBUTOR: (True, True, False),
+            SectionRole.VIEWER: (False, False, False),
+        }
+        for role, expected in cases.items():
+            actor = self.actor(role)
+            with self.subTest(role=role):
+                self.assertEqual(
+                    (
+                        policies.can_create_deliverable(actor, site),
+                        policies.can_update_deliverable(actor, site),
+                        policies.can_manage_deliverables(actor, site),
+                    ),
+                    expected,
+                )
+
+    def test_project_scope(self) -> None:
+        site, other = project(), project()
+        limited = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({site.id})
+        )
+        self.assertTrue(policies.can_manage_deliverables(limited, site))
+        self.assertFalse(policies.can_create_deliverable(limited, other))
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_manage_deliverables(limited, other)
+
+    def test_reschedule_manager_or_the_effective_assignee(self) -> None:
+        """Decisión del usuario del 2026-12-26: el Gestor de la obra reprograma cualquiera; el
+        Colaborador, solo los entregables de los que es el responsable efectivo. Consulta nunca,
+        y el Gestor de otra obra tampoco."""
+        site, other = project(), project()
+
+        def deliverable(assignee: uuid.UUID | None, where: Project = site) -> Deliverable:
+            return Deliverable(org_id=ORG, project_id=where.id, assignee_id=assignee)
+
+        manager = self.actor(SectionRole.MANAGER)
+        contributor = self.actor(SectionRole.CONTRIBUTOR)
+        viewer = self.actor(SectionRole.VIEWER)
+        elsewhere = self.actor(
+            SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=frozenset({other.id})
+        )
+        cases = (
+            (manager, deliverable(None), True),
+            (manager, deliverable(uuid.uuid4()), True),
+            (contributor, deliverable(USER), True),
+            (contributor, deliverable(uuid.uuid4()), False),
+            (contributor, deliverable(None), False),
+            (viewer, deliverable(USER), False),
+            (elsewhere, deliverable(USER), False),
+            (elsewhere, deliverable(USER, other), True),
+        )
+        for actor, item, expected in cases:
+            with self.subTest(actor=actor.section_access, assignee=item.assignee_id):
+                self.assertEqual(policies.can_reschedule_deliverable(actor, item), expected)
+        # El Colaborador responsable no gana las demás acciones del Gestor.
+        self.assertFalse(policies.can_manage_deliverables(contributor, site))
+        with self.assertRaises(policies.PolicyDenied):
+            policies.check_reschedule_deliverable(contributor, deliverable(uuid.uuid4()))

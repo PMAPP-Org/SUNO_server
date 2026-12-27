@@ -3,7 +3,7 @@ aplica (entidad, obra, tipo)."""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from django.test import SimpleTestCase
 
@@ -11,7 +11,9 @@ from suno.correspondence.deadlines import (
     BUSINESS,
     CALENDAR,
     Level,
+    business_days_back,
     business_days_between,
+    doubled_due_date,
     due_date,
     pick_term,
     term_text,
@@ -109,3 +111,49 @@ class TermTextTests(SimpleTestCase):
         self.assertEqual(term_text(True, 1, CALENDAR), "1 día calendario")
         self.assertEqual(term_text(True, None, BUSINESS), "Sin plazo")
         self.assertEqual(term_text(False, None, None), "No requiere respuesta")
+
+
+class FollowupCutoffTests(SimpleTestCase):
+    """C4a, ⚑D7: "N o más días hábiles de atraso" equivale a "fecha límite <= corte"."""
+
+    def test_known_cutoffs(self) -> None:
+        today = date(2026, 3, 20)  # viernes; el 23/03 es festivo
+        self.assertEqual(business_days_back(today, 1), date(2026, 3, 19))
+        self.assertEqual(business_days_back(today, 3), date(2026, 3, 17))
+        self.assertEqual(business_days_back(today, 30), date(2026, 2, 8))
+        # Un lunes: el viernes anterior lleva 1 día hábil de atraso.
+        self.assertEqual(business_days_back(date(2026, 3, 30), 1), date(2026, 3, 29))
+
+    def test_matches_business_days_between_for_every_date(self) -> None:
+        for today in (date(2026, 3, 20), date(2026, 3, 22), date(2026, 1, 5)):
+            for days in (1, 3, 10, 30, 120):
+                cut = business_days_back(today, days)
+                for back in range(0, 260):
+                    due = today - timedelta(days=back)
+                    with self.subTest(today=today, days=days, due=due):
+                        late = business_days_between(due, today)
+                        self.assertEqual(late >= days, due <= cut)
+
+    def test_rejects_out_of_range(self) -> None:
+        with self.assertRaises(ValueError):
+            business_days_back(date(2026, 3, 20), 0)
+
+
+class DoubledDueDateTests(SimpleTestCase):
+    """C4a, ⚑D15: el doble del plazo, con el mismo tipo de día, también por encima de 120."""
+
+    def test_same_as_due_date_when_it_fits(self) -> None:
+        start = date(2026, 3, 20)
+        self.assertEqual(doubled_due_date(start, 15, "business"), due_date(start, 30, "business"))
+        self.assertEqual(doubled_due_date(start, 10, "calendar"), due_date(start, 20, "calendar"))
+
+    def test_beyond_120_days(self) -> None:
+        start = date(2026, 3, 20)
+        found = doubled_due_date(start, 90, "business")
+        self.assertEqual(business_days_between(start, found), 180)
+        found = doubled_due_date(start, 120, "calendar")
+        self.assertGreaterEqual(found, start + timedelta(days=240))
+
+    def test_calendar_moves_to_a_working_day(self) -> None:
+        # 14/03 + 20 días = 03/04, Viernes Santo: pasa al lunes 06/04.
+        self.assertEqual(doubled_due_date(date(2026, 3, 14), 10, "calendar"), date(2026, 4, 6))
