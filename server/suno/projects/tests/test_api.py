@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest import mock
 
 from django.test import TestCase
 
@@ -17,6 +18,7 @@ from suno.core.tests.dbsupport import (
     teardown_test_database,
 )
 from suno.forms.services import publish_version
+from suno.projects import field_tasks
 from suno.projects.importer import apply_import, stage_import
 
 from .factories import make_field_world
@@ -192,9 +194,18 @@ class FieldTasksApiTests(TestCase):
         w = self.world
         apply_rows(w.ctx(), make_budget(w.project, w.admin), V1_ROWS)
         self.publish(FormTemplate.objects.create(org=w.org, name="Obra"), "suno/form@2")
-        # Sin tareas a cargo no recibe el presupuesto de ningún proyecto.
+        # Quien ve el proyecto pero no los presupuestos no recibe el de proyectos sin
+        # tareas a cargo (aquí, un supervisor al que se le quitan los presupuestos).
+        self.as_user(w.supervisor)
+        self.assertEqual(len(self.get()["project_items"]), 1)
+        with mock.patch.object(field_tasks, "sees_budgets", return_value=False):
+            body = self.get()
+        self.assertEqual(body["project_items"], [])
+        self.assertIn(str(w.project.pk), [p["id"] for p in body["projects"]])
+
+        # El agente de campo no ve presupuestos: sin tareas, nada.
+        self.as_user(w.agent)
         self.assertEqual(self.get()["project_items"], [])
-        self.assertIn(str(w.project.pk), [p["id"] for p in self.get()["projects"]])
 
         # Con tareas, el de su proyecto, para elegir el ítem, pero sin cifras.
         w.responsible(1)
