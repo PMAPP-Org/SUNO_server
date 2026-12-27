@@ -2,7 +2,8 @@
 
 Las interfaces web y la futura API móvil deben escribir por aquí para aplicar
 permisos, aislamiento por organización, validación y auditoría de la misma
-forma. Los movimientos y saldos se añadirán en una fase posterior del módulo.
+forma. Esta fase solo graba el despacho; entradas, conteos, reversas y saldos
+llegan en una fase posterior (ADR-0054).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from suno.core.models import (
     InventoryRequestStatus,
     InventorySite,
     InventorySupplier,
+    InventoryTrackingMode,
     InventoryUnit,
     LocationNode,
     Membership,
@@ -39,6 +41,9 @@ from suno.core.models import (
     Task,
 )
 from suno.core.scoping import get_app_user, scoped_qs
+
+#: Largo máximo del motivo de rechazo: el de la columna ``rejection_reason``.
+REJECTION_REASON_MAX = 300
 
 __all__ = [
     "create_asset",
@@ -53,6 +58,7 @@ __all__ = [
     "receive_material_request",
     "reject_material_request",
     "submit_material_request",
+    "validate_quantity",
     "visible_sites",
 ]
 
@@ -200,9 +206,7 @@ def create_site(
 ) -> InventorySite:
     _require_catalog(ctx, project_id)
     try:
-        project = (
-            scoped_qs(ctx, Project).get(pk=project_id) if project_id is not None else None
-        )
+        project = scoped_qs(ctx, Project).get(pk=project_id) if project_id is not None else None
         parent = (
             scoped_qs(ctx, InventorySite).get(pk=parent_id, active=True)
             if parent_id is not None
@@ -293,23 +297,25 @@ def get_material_request(
     *,
     for_update: bool = False,
 ) -> InventoryMaterialRequest:
-    queryset = scoped_qs(ctx, InventoryMaterialRequest).select_related(
-        "project",
-        "task",
-        "source_site",
-        "destination_site",
-        "requester",
-        "approved_by",
-        "rejected_by",
-        "dispatched_by",
-        "received_by",
-    ).prefetch_related("lines__item__base_unit")
+    queryset = (
+        scoped_qs(ctx, InventoryMaterialRequest)
+        .select_related(
+            "project",
+            "task",
+            "source_site",
+            "destination_site",
+            "requester",
+            "approved_by",
+            "rejected_by",
+            "dispatched_by",
+            "received_by",
+        )
+        .prefetch_related("lines__item__base_unit")
+    )
     if for_update:
         queryset = queryset.select_for_update(of=("self",))
-    try:
-        material_request = queryset.get(pk=request_id)
-    except InventoryMaterialRequest.DoesNotExist as exc:
-        raise ValidationError("La solicitud no existe.") from exc
+    # Inexistente o de otra organización: `DoesNotExist`, que la web traduce a 404.
+    material_request = queryset.get(pk=request_id)
     _require_request_capability(ctx, Capability.READ, material_request.project_id)
     return material_request
 
@@ -333,6 +339,48 @@ def _request_audit(
     )
 
 
+def validate_quantity(item: InventoryItem, quantity: Decimal, *, field: str = "quantity") -> None:
+    """La cantidad respeta los decimales de la unidad base y es entera si el control es por serial.
+
+    Se valida aquí, y no solo en el formulario, porque el servicio es la puerta de la web y de la
+    futura API móvil.
+    """
+    if not isinstance(quantity, Decimal):
+        quantity = Decimal(str(quantity))
+    if not quantity.is_finite() or quantity <= 0:
+        raise ValidationError({field: "La cantidad debe ser mayor que cero."})
+    exponent = quantity.normalize().as_tuple().exponent
+    decimals = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+    if item.tracking_mode == InventoryTrackingMode.SERIAL and decimals:
+        raise ValidationError(
+            {field: "Un artículo controlado por serial se pide en unidades enteras."}
+        )
+    allowed = item.base_unit.decimal_places
+    if decimals > allowed:
+        unit = item.base_unit.symbol
+        raise ValidationError(
+            {
+                field: (
+                    f"La unidad {unit} admite como máximo {allowed} decimales."
+                    if allowed
+                    else f"La unidad {unit} no admite decimales."
+                )
+            }
+        )
+
+
+def _require_active_references(material_request: InventoryMaterialRequest) -> None:
+    """Al aprobar o despachar, los lugares y los artículos deben seguir activos."""
+    source = material_request.source_site
+    destination = material_request.destination_site
+    if not source.active or not destination.active:
+        raise ValidationError("El origen o el destino de la solicitud ya no está activo.")
+    if not source.holds_stock:
+        raise ValidationError("El origen de la solicitud ya no mantiene existencias.")
+    if any(not line.item.active for line in material_request.lines.all()):
+        raise ValidationError("Un artículo de la solicitud ya no está activo.")
+
+
 @transaction.atomic
 def submit_material_request(
     ctx: RequestContext,
@@ -350,21 +398,38 @@ def submit_material_request(
     _require_request_capability(ctx, Capability.REQUEST, project_id)
     try:
         project = scoped_qs(ctx, Project).get(pk=project_id)
-        source_site = scoped_qs(ctx, InventorySite).get(pk=source_site_id, active=True)
+        source_site = scoped_qs(ctx, InventorySite).get(
+            pk=source_site_id,
+            active=True,
+            holds_stock=True,
+        )
         destination_site = scoped_qs(ctx, InventorySite).get(
             pk=destination_site_id,
             active=True,
         )
-        item = scoped_qs(ctx, InventoryItem).get(pk=item_id, active=True)
+        item = (
+            scoped_qs(ctx, InventoryItem).select_related("base_unit").get(pk=item_id, active=True)
+        )
         task = (
-            scoped_qs(ctx, Task).get(pk=task_id, project_id=project_id, retired_in__isnull=True)
+            scoped_qs(ctx, Task).get(
+                pk=task_id,
+                project_id=project_id,
+                retired_in__isnull=True,
+                is_summary=False,
+            )
             if task_id is not None
             else None
         )
     except (Project.DoesNotExist, InventorySite.DoesNotExist, InventoryItem.DoesNotExist) as exc:
-        raise ValidationError("El proyecto, lugar o artículo no existe o está inactivo.") from exc
+        raise ValidationError(
+            "El proyecto, el lugar o el artículo no existe o está inactivo, "
+            "o el origen no mantiene existencias."
+        ) from exc
     except Task.DoesNotExist as exc:
-        raise ValidationError("La actividad no pertenece al proyecto seleccionado.") from exc
+        raise ValidationError(
+            "La actividad no pertenece al proyecto seleccionado o es una actividad resumen."
+        ) from exc
+    validate_quantity(item, quantity)
 
     request_id = uuid4()
     material_request = InventoryMaterialRequest(
@@ -413,6 +478,7 @@ def approve_material_request(
     _require_request_capability(ctx, Capability.APPROVE, material_request.project_id)
     if material_request.status != InventoryRequestStatus.SUBMITTED:
         raise ValidationError("Solo una solicitud pendiente puede aprobarse.")
+    _require_active_references(material_request)
     now = timezone.now()
     material_request.status = InventoryRequestStatus.APPROVED
     material_request.approved_by = get_app_user(ctx)
@@ -444,6 +510,10 @@ def reject_material_request(
     clean_reason = reason.strip()
     if not clean_reason:
         raise ValidationError("Indica el motivo del rechazo.")
+    if len(clean_reason) > REJECTION_REASON_MAX:
+        raise ValidationError(
+            f"El motivo del rechazo admite como máximo {REJECTION_REASON_MAX} caracteres."
+        )
     material_request.status = InventoryRequestStatus.REJECTED
     material_request.rejected_by = get_app_user(ctx)
     material_request.rejected_at = timezone.now()
@@ -475,18 +545,22 @@ def dispatch_material_request(
     _require_request_capability(ctx, Capability.DISPATCH, material_request.project_id)
     if material_request.status != InventoryRequestStatus.APPROVED:
         raise ValidationError("Solo una solicitud aprobada puede despacharse.")
+    _require_active_references(material_request)
+    # Sin validar existencias: aún no hay entradas en el libro (ADR-0054).
     actor = get_app_user(ctx)
     movement_type = (
         InventoryMovementType.TRANSFER
         if material_request.destination_site.holds_stock
         else InventoryMovementType.ISSUE
     )
-    for line in material_request.lines.select_related("item"):
+    for line in material_request.lines.select_related("item__base_unit"):
+        quantity = line.approved_quantity or line.requested_quantity
+        validate_quantity(line.item, quantity)
         movement = InventoryMovement(
             org_id=ctx.org_id,
             movement_type=movement_type,
             item=line.item,
-            quantity=line.approved_quantity or line.requested_quantity,
+            quantity=quantity,
             from_site=material_request.source_site,
             to_site=material_request.destination_site,
             request_line=line,
@@ -498,9 +572,7 @@ def dispatch_material_request(
     material_request.status = InventoryRequestStatus.DISPATCHED
     material_request.dispatched_by = actor
     material_request.dispatched_at = timezone.now()
-    material_request.save(
-        update_fields=["status", "dispatched_by", "dispatched_at", "updated_at"]
-    )
+    material_request.save(update_fields=["status", "dispatched_by", "dispatched_at", "updated_at"])
     _request_audit(
         ctx,
         material_request,
@@ -521,9 +593,7 @@ def receive_material_request(
     material_request.status = InventoryRequestStatus.RECEIVED
     material_request.received_by = get_app_user(ctx)
     material_request.received_at = timezone.now()
-    material_request.save(
-        update_fields=["status", "received_by", "received_at", "updated_at"]
-    )
+    material_request.save(update_fields=["status", "received_by", "received_at", "updated_at"])
     _request_audit(
         ctx,
         material_request,
