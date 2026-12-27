@@ -64,7 +64,7 @@ Mientras `ApiDown` está activa, se suprimen `ApiSlow`, `ApiNotReady`, `SyncPush
 ## Decisiones
 
 - **Sin cAdvisor:** para métricas por contenedor necesita el socket de Docker, y acceder a ese socket equivale a ser root en el host. La salud de cada servicio se ve por sus efectos: sondas a la API, `pg_up` y la métrica del backup.
-- **Métricas de la API solo por la red interna:** Prometheus raspa `api:8000/metrics` sin pasar por Caddy; Caddy contesta 404 a `/metrics` desde fuera y la vista rechaza cualquier petición que llegue con `X-Forwarded-For`. Hoy expone una sola métrica, el histograma `suno_sync_push_duration_seconds` (ADR-0041).
+- **Métricas de la API solo por la red interna:** Prometheus raspa `api:8000/metrics` sin pasar por Caddy, por la red interna `monitoring` (ADR-0050); Caddy contesta 404 a `/metrics` desde fuera y la vista rechaza cualquier petición que llegue con `X-Forwarded-For`. Hoy expone una sola métrica, el histograma `suno_sync_push_duration_seconds` (ADR-0041).
 - **La sonda verifica el certificado** y no lo ignora. Un certificado inválido es una caída para la app móvil, que no acepta certificados inválidos (RD-01).
 - **Configuración versionada:** los dashboards y las reglas se cambian por PR, y los cambios hechos en la interfaz de Grafana no persisten (A.8.32).
 
