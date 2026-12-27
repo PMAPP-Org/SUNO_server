@@ -17,7 +17,12 @@ def provision_inventory_access(apps, schema_editor):
 
 
 def remove_inventory_access(apps, schema_editor):
+    # Reversa destructiva (ADR-0054): borra **todos** los accesos de Inventario, también los
+    # concedidos a mano después de migrar; la 0043 no admite la sección al deshacerse.
+    # Primero los proyectos de cada acceso: la clave hacia el acceso es PROTECT.
     SectionGrant = apps.get_model("core", "SectionGrant")
+    SectionProjectScope = apps.get_model("core", "SectionProjectScope")
+    SectionProjectScope.objects.filter(grant__section="INVENTORY").delete()
     SectionGrant.objects.filter(section="INVENTORY").delete()
 
 
