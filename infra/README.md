@@ -62,7 +62,7 @@ Ningún servicio usa la red `default` de Compose. Diagrama y tabla completa en
 | `egress` | no | `worker`, `backup` | base |
 | `monitoring` | **sí** | Prometheus, Alertmanager, Grafana, exporters, `api` | `docker-compose.monitoring.yml` |
 | `monitoring-ui` | no | Prometheus, Alertmanager, Grafana | `docker-compose.monitoring.yml` |
-| `dev` | no | `db`, `api`, `worker`, `backup`, MinIO, Mailpit | `docker-compose.override.dev.yml` |
+| `dev` | no | `db`, `api`, `worker`, `backup`, SeaweedFS (`s3`), `createbuckets`, Mailpit | `docker-compose.override.dev.yml` |
 
 Reglas al tocar los compose:
 

@@ -128,7 +128,7 @@ flowchart LR
 | `egress` | no | `worker`, `backup` |
 | `monitoring` | **sí** | `prometheus`, `alertmanager`, `grafana`, `blackbox`, `node-exporter`, `postgres-exporter`, `api` |
 | `monitoring-ui` | no | `prometheus`, `alertmanager`, `grafana` (publicar en `127.0.0.1` exige una red no interna; Alertmanager envía correo) |
-| `dev` (solo desarrollo) | no | `db` (para publicar 5432), `api`, `worker`, `backup`, MinIO, `createbuckets`, Mailpit |
+| `dev` (solo desarrollo) | no | `db` (para publicar 5432), `api`, `worker`, `backup`, SeaweedFS (`s3`), `createbuckets`, Mailpit |
 
 Consecuencias que verifica la CI (`infra/scripts/check_network_segregation.sh` en `dast.yml` y `monitoring.yml`): Caddy no resuelve ni alcanza `db`, `worker` ni `backup`; `db`, `node-exporter` y `postgres-exporter` no tienen ruta por defecto; Prometheus y blackbox no alcanzan `db`.
 

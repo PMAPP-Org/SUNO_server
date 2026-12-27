@@ -50,7 +50,7 @@ Dos hechos de Docker que condicionan el diseño (comprobados en local con Docker
 
 Además `blackbox` entra en `frontend` (sondea por Caddy) y `postgres-exporter` en `backend` (lee `db`). El alias `${CADDY_DOMAIN}` de Caddy pasa de `default` a `frontend`. `monitoring-ui` existe porque publicar los paneles en `127.0.0.1` exige una red no interna, y Alertmanager envía correo. `node-exporter` y `postgres-exporter` quedan sin salida a Internet; Prometheus no alcanza `db`.
 
-**3. Desarrollo.** `docker-compose.override.dev.yml` añade una red `dev` (no interna) con `db`, `api`, `worker`, `backup`, MinIO, `createbuckets` y Mailpit: sin ella no se publicaría 5432 (ver arriba) y la API no llegaría a MinIO ni a Mailpit. Producción no carga ese archivo.
+**3. Desarrollo.** `docker-compose.override.dev.yml` añade una red `dev` (no interna) con `db`, `api`, `worker`, `backup`, SeaweedFS (`s3`), `createbuckets` y Mailpit: sin ella no se publicaría 5432 (ver arriba) y la API no llegaría a SeaweedFS ni a Mailpit. Producción no carga ese archivo.
 
 **4. Se verifica en CI**, no solo en el YAML. `infra/scripts/check_network_segregation.sh` corre en `dast.yml` (stack base, en cada PR) y en `monitoring.yml` (con `--monitoring`). Falla si Caddy alcanza `db:5432` o resuelve `db`, `worker` o `backup`; si `db`, `node-exporter` o `postgres-exporter` tienen ruta por defecto (leída de `/proc/net/route`, sin depender de que el runner tenga Internet), o si Prometheus o blackbox alcanzan `db`. Lleva controles positivos (Caddy → `api:8000`, worker con ruta, Prometheus → `api:8000`, blackbox → `caddy:443`) para que una herramienta ausente no pase por "sin conexión". Contra la topología anterior falla con 4 fronteras rotas.
 
