@@ -15,7 +15,7 @@ from suno.core.models import (
     Task,
 )
 from suno.core.scoping import scoped_qs
-from suno.inventory.services import visible_sites
+from suno.inventory.services import REJECTION_REASON_MAX, visible_sites
 
 
 class InventoryItemForm(forms.Form):
@@ -29,8 +29,7 @@ class InventoryItemForm(forms.Form):
         choices=InventoryTrackingMode.choices,
         label="Tipo de control",
         help_text=(
-            "Cantidad para consumibles, lote para materiales trazables o serial para "
-            "herramientas."
+            "Cantidad para consumibles, lote para materiales trazables o serial para herramientas."
         ),
     )
     is_returnable = forms.BooleanField(
@@ -189,7 +188,11 @@ class InventoryMaterialRequestForm(forms.Form):
 
 class InventoryRequestRejectionForm(forms.Form):
     reason = forms.CharField(
-        max_length=300,
+        max_length=REJECTION_REASON_MAX,
         label="Motivo del rechazo",
+        error_messages={
+            "required": "Indica el motivo del rechazo.",
+            "max_length": "El motivo del rechazo admite como máximo %(limit_value)d caracteres.",
+        },
         widget=forms.Textarea(attrs={"rows": 3}),
     )

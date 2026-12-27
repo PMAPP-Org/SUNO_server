@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import logging
 from typing import cast
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.db.models import Q
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -24,7 +26,11 @@ from suno.core.models import (
 )
 from suno.core.navigation import platform_navigation
 from suno.core.scoping import get_organization, scoped_qs
-from suno.inventory.forms import InventoryItemForm, InventoryMaterialRequestForm
+from suno.inventory.forms import (
+    InventoryItemForm,
+    InventoryMaterialRequestForm,
+    InventoryRequestRejectionForm,
+)
 from suno.inventory.services import (
     approve_material_request,
     create_item,
@@ -35,6 +41,23 @@ from suno.inventory.services import (
     submit_material_request,
     visible_sites,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _uuid_or_none(value: str) -> UUID | None:
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
+
+def _request_or_404(ctx, request_id) -> InventoryMaterialRequest:
+    """La solicitud, o 404 si no existe o es de otra organización."""
+    try:
+        return get_material_request(ctx, request_id)
+    except InventoryMaterialRequest.DoesNotExist as exc:
+        raise Http404("La solicitud no existe.") from exc
 
 
 def _inventory_context(request: HttpRequest):
@@ -72,22 +95,18 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
     ctx = _inventory_context(request)
 
     query = request.GET.get("q", "").strip()
-    selected_category = request.GET.get("category", "").strip()
+    # Un valor que no es UUID se ignora: el filtro queda vacío, sin 500.
+    category_id = _uuid_or_none(request.GET.get("category", "").strip())
+    selected_category = str(category_id) if category_id else ""
     items = scoped_qs(ctx, InventoryItem).select_related("category", "base_unit")
     if query:
         items = items.filter(
-            Q(sku__icontains=query)
-            | Q(name__icontains=query)
-            | Q(description__icontains=query)
+            Q(sku__icontains=query) | Q(name__icontains=query) | Q(description__icontains=query)
         )
-    if selected_category:
-        items = items.filter(category_id=selected_category)
+    if category_id:
+        items = items.filter(category_id=category_id)
 
-    sites = list(
-        visible_sites(ctx)
-        .select_related("project", "responsible")
-        .order_by("code")
-    )
+    sites = list(visible_sites(ctx).select_related("project", "responsible").order_by("code"))
     map_points = [
         {
             "id": str(site.pk),
@@ -215,8 +234,15 @@ def inventory_request_create(request: HttpRequest) -> HttpResponse:
                 item_id=item.pk,
                 **data,
             )
-        except (ValidationError, IntegrityError) as exc:
-            form.add_error(None, "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc))
+        except ValidationError as exc:
+            form.add_error(None, "; ".join(exc.messages))
+        except IntegrityError:
+            # El detalle de la base de datos no se muestra: nombra tablas y restricciones.
+            logger.warning("inventory.request_create.integrity_error", exc_info=True)
+            form.add_error(
+                None,
+                "No fue posible registrar la solicitud. Revisa los datos e inténtalo de nuevo.",
+            )
         else:
             messages.success(
                 request,
@@ -239,7 +265,7 @@ def inventory_request_create(request: HttpRequest) -> HttpResponse:
 @login_required(login_url="platform_login")
 def inventory_request_detail(request: HttpRequest, request_id) -> HttpResponse:
     ctx = _inventory_context(request)
-    material_request = get_material_request(ctx, request_id)
+    material_request = _request_or_404(ctx, request_id)
     project_id = material_request.project_id
     return render(
         request,
@@ -279,21 +305,30 @@ def inventory_request_detail(request: HttpRequest, request_id) -> HttpResponse:
 @require_http_methods(["POST"])
 def inventory_request_action(request: HttpRequest, request_id, action: str) -> HttpResponse:
     ctx = _inventory_context(request)
+
+    def reject() -> InventoryMaterialRequest:
+        # El largo se valida en el servidor (no solo con `maxlength` en el HTML).
+        form = InventoryRequestRejectionForm(request.POST)
+        if not form.is_valid():
+            raise ValidationError([e for errors in form.errors.values() for e in errors])
+        return reject_material_request(ctx, request_id, reason=form.cleaned_data["reason"])
+
     actions = {
         "aprobar": lambda: approve_material_request(ctx, request_id),
-        "rechazar": lambda: reject_material_request(
-            ctx,
-            request_id,
-            reason=request.POST.get("reason", ""),
-        ),
+        "rechazar": reject,
         "despachar": lambda: dispatch_material_request(ctx, request_id),
         "recibir": lambda: receive_material_request(ctx, request_id),
     }
     handler = actions.get(action)
     if handler is None:
         raise PermissionDenied
+    # 404 (o 403 si es de un proyecto ajeno) antes de validar nada del formulario.
+    _request_or_404(ctx, request_id)
     try:
         material_request = handler()
+    except InventoryMaterialRequest.DoesNotExist as exc:
+        # Sin redirigir a un detalle que tampoco existe.
+        raise Http404("La solicitud no existe.") from exc
     except ValidationError as exc:
         messages.error(request, "; ".join(exc.messages))
     else:
