@@ -107,6 +107,7 @@ La llave la genera quien administra el servidor, en su propio equipo: `ssh-keyge
    ```
    El segundo comando muestra **una sola vez** la URI para la app de autenticación y 10 códigos de respaldo. Guárdalos en el gestor de contraseñas. Si se pierde el teléfono, vuelve a ejecutarlo con `--replace`.
 9. Hacer las comprobaciones de la sección siguiente.
+10. (Opcional) Cargar la demo de portafolio para recorrer la plataforma con cada rol: [`demo.md`](demo.md).
 
 ## Comprobaciones tras desplegar
 

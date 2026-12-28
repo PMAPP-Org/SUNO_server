@@ -59,3 +59,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0052](0052-formularios-como-capas-del-mapa.md) | Formularios como capas del mapa y mapa web con OpenStreetMap | Aceptada |
 | [0053](0053-listas-del-proyecto-y-calculos-en-formularios.md) | Listas del proyecto, datos copiados y cálculos en los formularios (`suno/form@2`) | Aceptada |
 | [0054](0054-inventario-por-proyecto.md) | Inventario por proyecto: catálogos, solicitudes y un libro que por ahora solo graba despachos | Aceptada |
+| [0055](0055-marca-de-organizacion-de-demo.md) | Marca de organización de demo y borrado completo por introspección | Aceptada |

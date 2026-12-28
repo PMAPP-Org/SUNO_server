@@ -7,7 +7,6 @@ Fecha: 2026-12-28 · Especificación: [`2026-12-28-demo-portafolio-design.md`](2
 ```
 server/suno/demo/                       # paquete nuevo (exento en test_architecture: siembra offline)
   __init__.py
-  marker.py        # buscar la org de demo por marca + nombre; negativas
   users.py         # usuarios demo-<rol>, contraseñas, membresías y roles por proyecto
   profiles.py      # los tres perfiles (vial, edificación, urbanismo): textos, cifras, frentes
   schedule.py      # dependencias, responsables y versión vigente del presupuesto (sobre lo de control)
@@ -18,13 +17,13 @@ server/suno/demo/                       # paquete nuevo (exento en test_architec
                    # combustible y transporte (por los servicios)
   correspondence.py# directorio, comunicaciones, seguimiento, entregables y una serie
   closing.py       # cierre de los meses pasados (EAC queda en las fotos); el flujo se calcula solo
-  purge.py         # borrado completo de la org de demo y de sus blobs huérfanos
+  purge.py         # buscar la demo (marca + nombre) y borrarla entera con sus blobs huérfanos
   seeder.py        # orquesta: org → usuarios → por proyecto (control + módulos) → cierre
 server/suno/management/commands/seed_portfolio_demo.py   # CLI delgada (sin managers)
-server/suno/management/commands/seed_control_demo.py     # refactor: `_Seeder` recibe un perfil
+server/suno/management/commands/seed_control_demo.py     # refactor: `ControlSeeder` (antes `_Seeder`) recibe un perfil
 server/suno/management/commands/seed_correspondence_demo.py # refactor: lógica en funciones
 server/suno/core/migrations/0045_organization_is_demo.py
-server/suno/demo/tests/ (o suno/core/tests/test_portfolio_demo.py)
+server/suno/demo/tests/test_portfolio_demo.py
 docs/operacion/demo.md, docs/adr/0055-marca-de-organizacion-de-demo.md
 ```
 
@@ -66,7 +65,7 @@ docs/operacion/demo.md, docs/adr/0055-marca-de-organizacion-de-demo.md
   captura registros), `demo-almacenista` (FIELD_AGENT + Almacenista en Inventario) y `demo-lector`
   (VIEWER). Contraseñas de 20 caracteres con `secrets`, validadas con `validate_password`, impresas
   una vez; nunca staff ni superusuario. Correos `@demo.suno.invalid`.
-- **⚑7 Reutilizar `seed_control_demo`:** `_Seeder` recibe un `ControlProfile` (textos, cifras,
+- **⚑7 Reutilizar `seed_control_demo`:** `_Seeder` (ahora `ControlSeeder`) recibe un `ControlProfile` (textos, cifras,
   frentes, catálogo, trabajadores, contratos, equipo) cuyo valor por defecto reproduce las
   constantes de hoy, de modo que sus pruebas no cambian; también recibe el residente (en la demo,
   `demo-residente`) y el número de semanas de tareo. Las tareas se referencian por posición (las 10
@@ -81,9 +80,10 @@ docs/operacion/demo.md, docs/adr/0055-marca-de-organizacion-de-demo.md
   mantenimiento, combustible, transporte) con su propia lista por perfil.
 - **⚑10 Inventario:** el modelo no tiene estado "borrador"; se siembran solicitada, aprobada,
   rechazada, despachada y recibida (no hay servicio para cancelar).
-- **⚑11 Fases y transacciones:** una transacción por proyecto (más una para org+usuarios y otra
-  para el cierre); si una falla, el comando borra lo creado con `purge` (la org lleva la marca
-  desde el primer instante) y termina con error: no queda una demo a medias.
+- **⚑11 Transacción:** al implementar se eligió **una sola** transacción para toda la siembra (más
+  simple y más fuerte que una por fase con purga al fallar): si algo falla no queda nada; los bytes
+  ya subidos sin fila en `blob` los recoge el GC de adjuntos. (Idea inicial, descartada: una por
+  proyecto, una para org+usuarios y otra para el cierre, con `purge` si alguna fallaba.)
 - **⚑12 Cierre:** se cierran en orden los meses pasados desde el primero con actividad hasta el
   primero que alguna validación bloquee (el tareo en borrador queda en un mes reciente); es lo
   último de cada proyecto porque un mes cerrado rechaza escrituras fechadas en él. El flujo de caja
