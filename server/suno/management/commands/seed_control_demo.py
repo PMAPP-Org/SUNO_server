@@ -331,7 +331,7 @@ def _row(item: BudgetItem, quantity: Decimal, note: str = "") -> dict[str, Any]:
     }
 
 
-class _Seeder:
+class ControlSeeder:
     def __init__(
         self,
         org: Organization,
@@ -1112,8 +1112,8 @@ class _Seeder:
         monday = start + timedelta(days=98)
         footing = DestinationData(str(CostScope.ITEM), (items["3.1"].pk,),
                                   task_id=tasks[self.names[6]].pk)  # fmt: skip
-        for number in range(self.profile.timesheet_weeks):
-            begin = monday + timedelta(days=7 * number)
+        for week in range(self.profile.timesheet_weeks):
+            begin = monday + timedelta(days=7 * week)
             approved = labor_timesheets.create_timesheet(
                 office, project, begin, begin + timedelta(days=6)
             )
@@ -1185,7 +1185,7 @@ class Command(BaseCommand):
             raise CommandError(f"Ya existe el proyecto «{name}». Usa --project-name.")
         with transaction.atomic():
             acquire_org_lock(org.pk)
-            seeder = _Seeder(org, admin, timezone.localdate())
+            seeder = ControlSeeder(org, admin, timezone.localdate())
             project = seeder.run(name)
         self.stdout.write(
             self.style.SUCCESS(

@@ -86,6 +86,9 @@ ALLOWED = {
     "suno/management/commands/seed_control_demo.py": "siembra offline del ejemplo del control",
     # Datos de ejemplo de la correspondencia (pieza C1, ⚑D25): misma razón que el anterior.
     "suno/management/commands/seed_correspondence_demo.py": "siembra offline de correspondencia",
+    # Demo de portafolio (ADR-0055): siembra y borra una organización de demo entera, fuera de una
+    # request; escribe con los servicios y el contexto de cada rol donde existen.
+    "suno/demo": "siembra y borrado offline de la demo de portafolio",
 }
 
 
@@ -246,6 +249,7 @@ class WalkerTests(SimpleTestCase):
                 "suno/management/commands/seed_equipment_demo.py",
                 "suno/management/commands/seed_control_demo.py",
                 "suno/management/commands/seed_correspondence_demo.py",
+                "suno/demo",
             },
         )
 

@@ -33,6 +33,15 @@ class Organization(models.Model):
     #: Costos, pieza 7b (spec 1): días entre un costo causado y su pago esperado en el flujo de
     #: caja de cada obra. Uno solo por organización; nómina y tareo se pagan el mismo día.
     payment_days = models.PositiveSmallIntegerField(default=30, verbose_name="días de pago")
+    #: Demo de portafolio (ADR-0055): solo la pone `seed_portfolio_demo`, y es lo único que le
+    #: permite borrar la organización entera. No se edita en el Admin.
+    is_demo = models.BooleanField(
+        default=False,
+        db_default=False,
+        editable=False,
+        verbose_name="organización de demo",
+        help_text="La marca solo la pone seed_portfolio_demo; sin ella, el comando nunca la borra.",
+    )
 
     class Meta:
         db_table = "organization"
