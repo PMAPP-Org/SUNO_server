@@ -4,6 +4,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.31.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.30.0...v0.31.0) (2026-12-28)
+
+
+### Agregado
+
+* **web:** portada de servicios y rediseño de la plataforma ([#255](https://github.com/PMAPP-Org/SUNO_server/issues/255)) ([283a3a6](https://github.com/PMAPP-Org/SUNO_server/commit/283a3a602edcb8f26eaaff305d596f358871c87b))
+
+
+### Corregido
+
+* **infra:** la prueba de segregación conecta por IP y el runbook usa las rutas del VPS ([#259](https://github.com/PMAPP-Org/SUNO_server/issues/259)) ([c63de3c](https://github.com/PMAPP-Org/SUNO_server/commit/c63de3cbc4592acfd49aa104cfefeaf835dfa6be))
+* **inventario:** el mapa de acopios dibuja los lugares con gis-map.js ([#258](https://github.com/PMAPP-Org/SUNO_server/issues/258)) ([f9fdec2](https://github.com/PMAPP-Org/SUNO_server/commit/f9fdec23e86c53b0cea96df80dcb261b5d4f90b5))
+
+
+### Dependencias y build
+
+* **deps:** bump python from `44cf179` to `632b142` in /server ([#252](https://github.com/PMAPP-Org/SUNO_server/issues/252)) ([74b5ac5](https://github.com/PMAPP-Org/SUNO_server/commit/74b5ac55e38b7046a42f3635c9f297c71d4039d8))
+* **deps:** bump the actions group with 4 updates ([#253](https://github.com/PMAPP-Org/SUNO_server/issues/253)) ([4bb8c50](https://github.com/PMAPP-Org/SUNO_server/commit/4bb8c5002d8d0d992da77c00fea7e0b8d661ef10))
+* **deps:** bump the python group in /server with 8 updates ([#254](https://github.com/PMAPP-Org/SUNO_server/issues/254)) ([d9cfcda](https://github.com/PMAPP-Org/SUNO_server/commit/d9cfcda2eb5ed6e39af5ffe0abe95a539a82152b))
+
 ## [0.30.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.2...v0.30.0) (2026-12-27)
 
 
