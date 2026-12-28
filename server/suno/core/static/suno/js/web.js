@@ -69,7 +69,7 @@
     const panel = document.querySelector('[data-record-panel]');
     const formatter = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
     const map = window.SunoMap.create(mapElement, {
-      label: 'Mapa de registros recientes',
+      label: mapElement.dataset.mapLabel || 'Mapa de registros recientes',
       onSelect: (hit) => {
         if (!panel) return;
         panel.hidden = !hit;

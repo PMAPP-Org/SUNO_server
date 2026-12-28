@@ -98,6 +98,22 @@ class InventoryWebTests(TestCase):
         self.assertContains(dashboard, "HER-0001")
         self.assertContains(dashboard, "Taladro percutor")
 
+    def test_dashboard_map_uses_the_gis_map(self) -> None:
+        """#257: el mapa de acopios usa el marcado que lee `web.js` y carga `gis-map.js`."""
+        self.source.lat = 4.6097
+        self.source.lon = -74.0817
+        self.source.save()
+        self.client.force_login(self.manager)
+
+        dashboard = self.client.get("/plataforma/inventario/")
+
+        self.assertContains(dashboard, "data-platform-map")
+        self.assertContains(dashboard, "suno/js/gis-map.js")
+        self.assertContains(dashboard, "suno/css/maps.css")
+        self.assertNotContains(dashboard, "data-map-markers")
+        self.assertContains(dashboard, 'id="platform-map-data"')
+        self.assertContains(dashboard, "Bodega principal")
+
     def test_manager_registers_item_from_platform_form(self) -> None:
         self.client.force_login(self.manager)
 
