@@ -27,8 +27,8 @@ desplegar y hacer rollback antes de migrar físicamente el directorio.
 > **El VPS de producción actual sigue en la ruta heredada.** El código está en
 > `/opt/visitacampo` y su `.env` fija `COMPOSE_PROJECT_NAME=visitacampo`. En los
 > comandos de este runbook, cambia `/opt/suno` por `/opt/visitacampo`; las redes,
-> los volúmenes y los contenedores llevan el prefijo `visitacampo` en vez de
-> `infra`. `docker compose ls` muestra el nombre del proyecto y sus archivos.
+> los volúmenes y los contenedores llevan ese nombre de proyecto como prefijo en
+> vez de `infra`. `docker compose ls` muestra el proyecto y sus archivos.
 
 | Código de `deploy.sh` | Significado | Qué hacer |
 |---|---|---|
@@ -194,7 +194,7 @@ Entre los dos pasos `api` y `worker` siguen en la red vieja y no ven `db`: `/v1/
 
 El rollback (automático o a mano) recrea los contenedores en la red `default` y funciona igual. Tras desplegar:
 
-- [ ] `docker network ls` muestra `<proyecto>_frontend`, `<proyecto>_backend`, `<proyecto>_egress` (y `<proyecto>_monitoring`, `<proyecto>_monitoring-ui` con el monitoreo). `<proyecto>` es `visitacampo` en el VPS actual e `infra` en un servidor nuevo, porque Compose corre desde `infra/`.
+- [ ] `docker network ls` muestra `<proyecto>_frontend`, `<proyecto>_backend`, `<proyecto>_egress` (y `<proyecto>_monitoring`, `<proyecto>_monitoring-ui` con el monitoreo). `<proyecto>` es el `COMPOSE_PROJECT_NAME` del `.env` en el VPS actual e `infra` en un servidor nuevo, porque Compose corre desde `infra/`.
 - [ ] La frontera se cumple en el servidor:
 
   ```bash
