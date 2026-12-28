@@ -34,6 +34,8 @@ from suno.core.access_services import (
 from suno.core.context import Principal, RequestContext, resolve_request_context
 from suno.core.models import AppUser, Membership, Project, SectionGrant
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import ALL as PROJECT_ALL
+from suno.core.project_scope import selected_project
 from suno.core.scoping import get_organization, is_superuser, organization_users, scoped_qs
 
 ACCESS_URL = "/plataforma/accesos/"
@@ -194,11 +196,18 @@ def _projects_page(request: HttpRequest, ctx: RequestContext) -> HttpResponse:
     if manages_all:
         sections.insert(0, Section.USERS_ACCESS)
     selected: Project | None = projects[0] if projects else None
-    if request.GET.get("proyecto"):
-        wanted = _uuid(request.GET["proyecto"])
+    # `?proyecto=` es el mismo parámetro del selector global (ADR-0056): sin él (o con
+    # «todos»), la página abre el proyecto elegido en la barra si lo administra.
+    asked = request.GET.get("proyecto", "")
+    if asked and asked != PROJECT_ALL:
+        wanted = _uuid(asked)
         selected = next((project for project in projects if project.pk == wanted), None)
         if selected is None:
             raise Http404
+    else:
+        chosen = selected_project(request, ctx)
+        if chosen is not None:
+            selected = next((p for p in projects if p.pk == chosen.pk), selected)
 
     memberships = list(
         scoped_qs(ctx, Membership)

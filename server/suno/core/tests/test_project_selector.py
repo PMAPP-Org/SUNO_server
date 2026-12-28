@@ -208,6 +208,17 @@ class ProjectSelectorTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/plataforma/ingresar/", response["Location"])
 
+    def test_access_page_opens_the_chosen_project(self) -> None:
+        """«Usuarios y accesos» ya usaba `?proyecto=` para su proyecto: sin él, abre el elegido
+        en la barra; con «todos», el primero, como antes, y nunca un 404."""
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get("/plataforma/accesos/").context["selected"], self.alpha)
+        self.client.get(HOME, {"proyecto": str(self.gamma.pk)})
+        self.assertEqual(self.client.get("/plataforma/accesos/").context["selected"], self.gamma)
+        page = self.client.get("/plataforma/accesos/", {"proyecto": "todos"})
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["selected"], self.alpha)
+
     def test_every_topbar_has_the_selector(self) -> None:
         self.client.force_login(self.admin)
         for url in (
