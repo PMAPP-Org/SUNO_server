@@ -25,6 +25,7 @@ La web es server-rendered y la autorización vive en `RequestContext` + `core/po
    - Correspondencia: «Mis pendientes» y la lista (su `?obra=` por defecto, y así su Excel).
    - Cierres: la matriz solo con esa obra.
    - Materiales: el catálogo es de la organización; la página enlaza a los materiales de la obra elegida, que ya viven en sus pestañas.
+   - Usuarios y accesos ya usaba `?proyecto=<uuid>` para elegir su proyecto (es el mismo parámetro): sin él abre el proyecto elegido en la barra, y `?proyecto=todos` ya no da 404.
 8. **No se filtran** los recursos de la organización: catálogos de artículos y materiales, proveedores, activos serializados, tipos y colecciones de equipos, estaciones, contratistas y tarifas, mantenimiento, trabajadores, plantillas, usuarios, directorio y cuentas de correo. La insignia de Correspondencia del menú sigue contando lo urgente de todas las obras que la persona lee (es un aviso, no una vista); se revisa con el menú nuevo (entrega 3).
 
 ## Consecuencias

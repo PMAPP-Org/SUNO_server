@@ -66,6 +66,10 @@ nuevo (entrega 3) quedan fuera.
   proyecto (`?project=` en Equipos y Usos, `?obra=` en la lista de pendientes), el selector solo
   rellena el valor por defecto; si la URL trae el suyo, se respeta (sigue recortado por acceso).
 
+- **⚑11 Usuarios y accesos** (hallado en la revisión visual con la demo): ya usaba
+  `?proyecto=<uuid>` para su propio proyecto y respondía 404 a `?proyecto=todos`. Se queda con
+  el mismo parámetro: sin él abre el proyecto elegido en la barra, y «todos» abre el primero.
+
 ## Qué hace cada módulo con un proyecto elegido
 
 | Módulo | Filtra | No filtra |
