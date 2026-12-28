@@ -22,6 +22,7 @@ from suno.core.access import Section
 from suno.core.context import Principal, RequestContext, resolve_request_context
 from suno.core.models import AppUser, Assignment, Membership, Record
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 from suno.projects.access import visible_projects
 
@@ -65,6 +66,11 @@ def platform_home(request: HttpRequest) -> HttpResponse:
     records = scoped_qs(request_context, Record).filter(deleted_at__isnull=True)
     if not request_context.has_section_access(Section.FIELD_RECORDS):
         records = records.none()
+    # Selector global (ADR-0056): con un proyecto, los registros de sus tareas. Los que no
+    # tienen tarea solo salen con «Todos».
+    project = selected_project(request, request_context)
+    if project is not None:
+        records = records.filter(task__project=project)
     recent_records = list(
         records.select_related("template_version__template", "created_by")
         .annotate(review_count=Count("reviews"))

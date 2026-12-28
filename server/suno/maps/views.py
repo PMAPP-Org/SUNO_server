@@ -29,6 +29,7 @@ from suno.attachments.storage import get_blob_store
 from suno.core.context import Principal, RequestContext, resolve_request_context
 from suno.core.models import AppUser, BudgetVersion, BudgetVersionStatus
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import selected_project
 from suno.core.policies import (
     PolicyDenied,
     can_manage_basemaps,
@@ -239,7 +240,11 @@ def form_data(request: HttpRequest, ctx: RequestContext, template_id: uuid.UUID)
     if not _can_read_records(ctx):
         raise PermissionDenied
     form_layers.latest_version(ctx, template_id)
-    response = JsonResponse(record_features(ctx, template_id))
+    # Selector global (ADR-0056): las entidades de las tareas del proyecto elegido.
+    project = selected_project(request, ctx)
+    response = JsonResponse(
+        record_features(ctx, template_id, project.pk if project is not None else None)
+    )
     response["Cache-Control"] = "private, no-store"
     return response
 
