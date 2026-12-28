@@ -3,8 +3,8 @@
 # A.8.22, ADR-0050). Falla si una frontera de red que debe existir no existe:
 #
 #   - Caddy (lo único expuesto a Internet) no resuelve ni alcanza `db:5432`,
-#     ni ve a `worker`/`backup`; sí alcanza `api:8000` (control positivo: la
-#     prueba de verdad mide la red, no la ausencia de `nc`).
+#     ni ve a `worker`/`backup`; sí resuelve y alcanza `api:8000` (control
+#     positivo: la prueba de verdad mide la red, no la ausencia de `nc`).
 #   - `db` no tiene ruta por defecto: está solo en la red interna `backend`.
 #   - `worker` sí la tiene (control positivo: necesita IMAP/Graph/R2).
 #   - Con --monitoring: node-exporter y postgres-exporter sin ruta por
@@ -12,6 +12,11 @@
 #
 # La ruta por defecto se lee de /proc/net/route (destino 00000000): no depende
 # de que el runner tenga Internet ni de herramientas en las imágenes.
+#
+# Las conexiones se prueban por IP, no por nombre: el `nc` de las imágenes de
+# Prometheus y blackbox puede no resolver los nombres de Compose (`bad address`)
+# aunque el DNS responda. Por nombre, eso hacía fallar los controles positivos y
+# daba por buena la frontera con `db` sin haberla probado.
 #
 # Uso (con el stack levantado; COMPOSE = el comando compose del workflow):
 #   COMPOSE="docker compose --project-directory infra ..." \
@@ -35,9 +40,25 @@ failures=0
 ok() { printf 'OK    %s\n' "$*"; }
 bad() { printf 'FALLA %s\n' "$*"; failures=$((failures + 1)); }
 
-# $1 = servicio; $2 = host; $3 = puerto. Éxito si conecta en 3 s.
+# $1 = servicio. Escribe sus IPv4, una por cada red en la que está. Una red sin
+# IPv4 sale vacía o como `invalid IP`, según la versión de Docker: se descarta.
+addresses() {
+	local id
+	id="$("${compose[@]}" ps -q "$1")" && [ -n "$id" ] || return 1
+	docker inspect -f '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$id" \
+		| grep -E '^[0-9]+(\.[0-9]+){3}$'
+}
+
+# $1 = servicio de origen; $2 = servicio de destino; $3 = puerto. Éxito si
+# conecta con alguna de las IPv4 del destino (3 s por cada una). Si el destino
+# no tiene ninguna (contenedor caído), aborta: "sin datos" no es "sin conexión".
 connects() {
-	"${compose[@]}" exec -T "$1" nc -z -w 3 "$2" "$3" > /dev/null 2>&1
+	local ips ip
+	ips="$(addresses "$2")" || { echo "No se pudo leer la IP de $2" >&2; exit 1; }
+	for ip in $ips; do
+		if "${compose[@]}" exec -T "$1" nc -z -w 3 "$ip" "$3" > /dev/null 2>&1; then return 0; fi
+	done
+	return 1
 }
 
 # $1 = servicio. Éxito si el contenedor tiene ruta por defecto. Si no se
@@ -51,6 +72,11 @@ has_default_route() {
 
 if connects caddy api 8000; then ok "caddy → api:8000"; else bad "caddy no alcanza api:8000 (control positivo)"; fi
 if connects caddy db 5432; then bad "caddy alcanza db:5432"; else ok "caddy ↛ db:5432"; fi
+if "${compose[@]}" exec -T caddy getent hosts api > /dev/null 2>&1; then
+	ok "caddy resuelve 'api' (control positivo)"
+else
+	bad "caddy no resuelve 'api' (control positivo)"
+fi
 for svc in db worker backup; do
 	if "${compose[@]}" exec -T caddy getent hosts "$svc" > /dev/null 2>&1; then
 		bad "caddy resuelve '$svc'"

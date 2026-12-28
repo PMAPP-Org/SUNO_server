@@ -24,6 +24,12 @@ Durante la transición desde v0.13, el workflow busca primero el clon en
 `/opt/suno` y, si todavía no existe, usa la ruta heredada del VPS. Esto permite
 desplegar y hacer rollback antes de migrar físicamente el directorio.
 
+> **El VPS de producción actual sigue en la ruta heredada.** El código está en
+> `/opt/visitacampo` y su `.env` fija `COMPOSE_PROJECT_NAME=visitacampo`. En los
+> comandos de este runbook, cambia `/opt/suno` por `/opt/visitacampo`; las redes,
+> los volúmenes y los contenedores llevan ese nombre de proyecto como prefijo en
+> vez de `infra`. `docker compose ls` muestra el proyecto y sus archivos.
+
 | Código de `deploy.sh` | Significado | Qué hacer |
 |---|---|---|
 | 0 | desplegado | hacer las comprobaciones manuales de abajo |
@@ -188,11 +194,22 @@ Entre los dos pasos `api` y `worker` siguen en la red vieja y no ven `db`: `/v1/
 
 El rollback (automático o a mano) recrea los contenedores en la red `default` y funciona igual. Tras desplegar:
 
-- [ ] `docker network ls` muestra `infra_frontend`, `infra_backend`, `infra_egress` (y `infra_monitoring`, `infra_monitoring-ui` con el monitoreo). El prefijo es el nombre del proyecto: `infra`, porque Compose corre desde `infra/`, salvo que `COMPOSE_PROJECT_NAME` diga otra cosa.
+- [ ] `docker network ls` muestra `<proyecto>_frontend`, `<proyecto>_backend`, `<proyecto>_egress` (y `<proyecto>_monitoring`, `<proyecto>_monitoring-ui` con el monitoreo). `<proyecto>` es el `COMPOSE_PROJECT_NAME` del `.env` en el VPS actual e `infra` en un servidor nuevo, porque Compose corre desde `infra/`.
 - [ ] La frontera se cumple en el servidor:
 
   ```bash
-  cd /opt/suno/infra && COMPOSE="docker compose" bash scripts/check_network_segregation.sh --monitoring
+  cd /opt/visitacampo/infra    # /opt/suno/infra en un servidor nuevo
+  COMPOSE="docker compose" bash scripts/check_network_segregation.sh --monitoring
   ```
 
-- [ ] Cuando ya no haga falta volver a una versión anterior, borra la red vieja, que queda vacía: `docker network rm infra_default` (mismo prefijo).
+- [ ] Cuando ya no haga falta volver a una versión anterior a la de las redes segregadas, borra la red vieja. En el VPS actual ya se hizo (2026-12-28).
+  1. Comprueba que está vacía; el comando no debe escribir ningún contenedor:
+
+     ```bash
+     docker network inspect -f '{{range .Containers}}{{println .Name}}{{end}}' <proyecto>_default
+     ```
+
+  2. Si aparece alguno, un archivo de `COMPOSE_FILE` propio del servidor lo mantiene en `default`. Guarda una copia de ese archivo, quita la línea `default: {}` del servicio y recréalo con `docker compose up -d --no-deps <servicio>` (corte de unos segundos si es `caddy`).
+  3. `docker network rm <proyecto>_default`.
+
+  Si más adelante hay que volver a una versión anterior a las redes segregadas, restaura **antes** la copia de ese archivo: sin `default`, Caddy no alcanzaría a `api`. La red la vuelve a crear Compose.

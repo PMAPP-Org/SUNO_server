@@ -76,6 +76,9 @@ _PACKAGE_COMPATIBILITY: dict[str, tuple[str, ...]] = {
     ".github/workflows/deploy.yml": ("/opt/visitacampo",),
     ".github/workflows/infra.yml": ("VISITACAMPO_API_IMAGE",),
     "infra/scripts/deploy.sh": ("VISITACAMPO_API_IMAGE", "VISITACAMPO_*"),
+    # El VPS actual conserva la ruta y el proyecto de Compose heredados: el runbook
+    # tiene que nombrarlos hasta que se migre el directorio.
+    "docs/operacion/despliegue.md": ("/opt/visitacampo", "COMPOSE_PROJECT_NAME=visitacampo"),
 }
 # El runbook del renombre cita la migración y los valores viejos de `sync_op_log` que hay
 # que contar en producción antes de desplegarla.
