@@ -24,7 +24,7 @@
     <div class="workspace-frame">
       <header class="workspace-topbar">
         <button class="sidebar-toggle" type="button" aria-controls="workspace-sidebar" aria-expanded="false" data-sidebar-toggle><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#menu"></use></svg><span class="sr-only">Abrir navegación</span></button>
-        <div class="project-selector"><span>Módulo</span><strong>Inventario de obra</strong></div>
+        {% include "suno/_project_selector.html" %}
         <form class="global-search" method="get" action="{% url 'inventory:dashboard' %}"><label class="sr-only" for="inventory-global-search">Buscar artículo</label><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#search"></use></svg><input id="inventory-global-search" name="q" type="search" value="{{ query }}" placeholder="Buscar por código o nombre"></form>
         <div class="topbar-actions"><span class="topbar-avatar">{{ request.user.display_name|default:request.user.username|first|upper }}</span></div>
       </header>

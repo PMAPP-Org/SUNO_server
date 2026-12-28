@@ -34,7 +34,7 @@ from uuid import UUID
 
 from ninja.errors import HttpError
 
-from suno.core.access import Capability, Section, role_has_capability
+from suno.core.access import AccessScope, Capability, Section, role_has_capability
 from suno.core.context import RequestContext, RoleValue
 from suno.core.models import Role
 
@@ -104,6 +104,7 @@ __all__ = [
     "check_manage_deliverables",
     "check_reschedule_deliverable",
     "check_update_deliverable",
+    "selectable_project_ids",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -1378,3 +1379,31 @@ def check_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> 
 def check_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> None:
     if not can_reschedule_deliverable(ctx, item):
         raise _denial(ctx, item.org_id)
+
+
+# ---------------------------------------------------------------------------
+# Selector global de proyecto (navegación por proyecto, entrega 1, ADR-0056)
+# ---------------------------------------------------------------------------
+
+
+def selectable_project_ids(ctx: RequestContext) -> frozenset[UUID] | None:
+    """Proyectos que la persona puede elegir en el selector de la barra superior.
+
+    `None` significa "todos los de la organización": tiene Proyectos en toda la organización.
+    Si no, la unión de los proyectos de sus accesos **por proyecto** (ADR-0047) en cualquier
+    sección. Los accesos de organización de otras secciones (Registros de campo, Mapas…) no
+    cuentan: no dicen nada de proyectos. Sin membresía, ninguno.
+
+    Elegir un proyecto solo **reduce** lo que cada módulo ya muestra: cada uno sigue aplicando
+    su propia regla de acceso, así que esta lista no concede nada.
+    """
+    if not ctx.is_member:
+        return frozenset()
+    projects = ctx.access_for(Section.PROJECTS)
+    if projects is not None and projects.scope == AccessScope.ORGANIZATION:
+        return None
+    found: set[UUID] = set()
+    for access in ctx.section_access:
+        if access.scope == AccessScope.PROJECTS:
+            found |= access.project_ids
+    return frozenset(found)
