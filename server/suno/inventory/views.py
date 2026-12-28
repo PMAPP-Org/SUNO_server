@@ -25,6 +25,7 @@ from suno.core.models import (
     InventorySupplier,
 )
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import selected_project
 from suno.core.scoping import get_organization, scoped_qs
 from suno.inventory.forms import (
     InventoryItemForm,
@@ -106,7 +107,16 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
     if category_id:
         items = items.filter(category_id=category_id)
 
-    sites = list(visible_sites(ctx).select_related("project", "responsible").order_by("code"))
+    # Selector global (ADR-0056): con un proyecto, sus lugares y los sin proyecto (bodegas
+    # generales) y solo sus solicitudes. Los catálogos y proveedores son de la organización.
+    site_rows = visible_sites(ctx)
+    request_rows = _visible_requests(ctx)
+    project = selected_project(request, ctx)
+    if project is not None:
+        site_rows = site_rows.filter(Q(project__isnull=True) | Q(project=project))
+        request_rows = request_rows.filter(project=project)
+
+    sites = list(site_rows.select_related("project", "responsible").order_by("code"))
     map_points = [
         {
             "id": str(site.pk),
@@ -125,7 +135,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
     ]
     suppliers = list(scoped_qs(ctx, InventorySupplier).order_by("name")[:8])
     material_requests = list(
-        _visible_requests(ctx)
+        request_rows
         .select_related(
             "project",
             "source_site",
@@ -136,7 +146,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
         .order_by("-created_at")[:12]
     )
     request_counts = {
-        status: _visible_requests(ctx).filter(status=status).count()
+        status: request_rows.filter(status=status).count()
         for status in (
             InventoryRequestStatus.SUBMITTED,
             InventoryRequestStatus.APPROVED,
@@ -158,7 +168,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
         "items": list(items.order_by("sku")[:100]),
         "item_count": scoped_qs(ctx, InventoryItem).filter(active=True).count(),
         "supplier_count": scoped_qs(ctx, InventorySupplier).filter(active=True).count(),
-        "site_count": visible_sites(ctx).filter(active=True).count(),
+        "site_count": site_rows.filter(active=True).count(),
         "asset_count": scoped_qs(ctx, InventoryAsset).count(),
         "sites": sites[:8],
         "suppliers": suppliers,
@@ -216,7 +226,12 @@ def inventory_request_create(request: HttpRequest) -> HttpResponse:
     if not _can_any_project(ctx, Capability.REQUEST):
         raise PermissionDenied
 
-    form = InventoryMaterialRequestForm(ctx, request.POST or None)
+    # Con un proyecto en el selector, el formulario lo trae propuesto (solo si puede pedir ahí:
+    # el campo ofrece únicamente esos proyectos).
+    chosen = selected_project(request, ctx)
+    form = InventoryMaterialRequestForm(
+        ctx, request.POST or None, initial={"project": chosen.pk} if chosen else None
+    )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data.copy()
         project = data.pop("project")
