@@ -2,7 +2,7 @@
 {% block title %}Materiales{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><h1>Catálogo de materiales</h1><p>Lo comparten todos los proyectos de la organización.</p></div>
+  <div><h1>Catálogo de materiales</h1><p>Lo comparten todos los proyectos de la organización.{% if materials_project %} <a class="text-link" href="{% url 'materials:inventory' materials_project.pk %}" data-project-materials>Inventario, compras y salidas de {{ materials_project.name }}</a>{% endif %}</p></div>
 </section>
 <section class="pj-panel">
   <form method="get" class="pj-filters" aria-label="Filtros del catálogo">
