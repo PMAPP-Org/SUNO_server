@@ -14,7 +14,7 @@ docker compose exec api python manage.py seed_portfolio_demo --allow-production 
 - Con `DEBUG=False` (producción) hay que pasar `--allow-production`; sin él, el comando se niega.
 - Si la demo ya existe y no se pasa `--reset`, se detiene sin cambiar nada.
 - Si ya hay una organización **sin la marca** con ese nombre, o algún usuario `demo-*` en otra organización, no crea nada. Con `--org-name "<otro nombre>"` se usa otro nombre (y hay que repetirlo en `--reset` y `--delete`).
-- Tarda alrededor de un minuto y medio. Todo va en una transacción: si algo falla, no queda una demo a medias.
+- Tarda menos de un minuto (unos 25 s en la prueba). Todo va en una transacción: si algo falla, no queda una demo a medias.
 
 ## Qué crea
 

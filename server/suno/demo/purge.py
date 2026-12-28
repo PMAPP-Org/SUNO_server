@@ -173,7 +173,9 @@ def purge(org: Organization, *, name: str) -> PurgeResult:
                 result.rows += _delete(model._meta.db_table, column, users)
             result.users = _delete(AppUser._meta.db_table, "org_id", [locked.pk])
         result.rows += _delete(Organization._meta.db_table, "id", [locked.pk]) + result.users
-        orphans = sorted(shas - _still_used(shas))
+        # Solo los que son filas de `blob` (un `sha256` suelto puede ser de una capa o un correo).
+        unused = shas - _still_used(shas)
+        orphans = sorted(Blob.objects.filter(pk__in=unused).values_list("sha256", flat=True))
         if orphans:
             _delete(Blob._meta.db_table, "sha256", orphans)
         # Las FK diferidas se comprueban aquí: si algo de fuera apuntaba a la demo, falla y la
