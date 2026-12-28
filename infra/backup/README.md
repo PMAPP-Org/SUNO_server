@@ -29,7 +29,7 @@ El contenedor corre sin root (UID 999), con el sistema de archivos de solo lectu
    - La línea `# public key: age1…` va a `BACKUP_AGE_RECIPIENT` en el `.env` del servidor.
    - La línea `AGE-SECRET-KEY-1…` es la **llave privada**. Guárdala en el gestor de secretos del equipo **y** en una copia offline (papel o USB cifrado en lugar seguro). **Si se pierde, los backups son irrecuperables.** No la copies al servidor.
 
-2. **Crear un bucket de R2 solo para backups**, distinto del de adjuntos, con un token de API limitado a ese bucket (*Object Read & Write*). Rellena `BACKUP_S3_*`. Recomendado: una regla de *bucket lock* en R2 con un plazo igual o mayor que `BACKUP_RETENTION_DAYS`, para que ni un atacante con las credenciales del servidor pueda borrar los backups antes de tiempo. Con el lock activo, `rclone delete` no borra lo que sigue protegido, y es lo esperado.
+2. **Crear un bucket de R2 solo para backups**, distinto del de adjuntos, con un token de API limitado a ese bucket (*Object Read & Write*). Rellena `BACKUP_S3_*`. Recomendado: una regla de *bucket lock* en R2 con un plazo **menor** que `BACKUP_RETENTION_DAYS` (29 días con la retención de 30), para que ni un atacante con las credenciales del servidor pueda borrar los backups recientes. Con un plazo igual o mayor, la rotación intenta borrar volcados aún protegidos, R2 lo rechaza y `backup.sh` termina con error sin actualizar la métrica.
 
 3. Definir `BACKUP_BLOBS_SOURCE`: `blobs:<bucket-de-adjuntos>` con `STORAGE_BACKEND=s3`, o `/blobs` con `localfs`.
 
@@ -61,6 +61,6 @@ Los adjuntos restaurados están en `blobs/` del bucket de backups. Se copian de 
 3. **Borra toda la BD** y comprueba que una llave equivocada no restaura.
 4. Restaura con `restore.sh latest` y exige que la huella coincida byte a byte.
 
-En CI el destino es un directorio local (`infra/ci/docker-compose.backup-drill.yml`). La conexión real con R2 se comprueba en el primer despliegue: ejecuta `docker compose run --rm backup backup.sh` y revisa que el objeto aparece en el bucket.
+En CI el destino es un directorio local (`infra/ci/docker-compose.backup-drill.yml`). Un paso aparte sube un archivo a un S3 que imita a R2 (`infra/ci/fake_r2.py`): devuelve un id de versión y responde 501 a `versionId`. La conexión real con R2 se comprueba en el primer despliegue: ejecuta `docker compose run --rm backup backup.sh` y revisa que el objeto aparece en el bucket.
 
 **Recomendado en producción:** un simulacro de restauración trimestral sobre una BD de prueba, anotado en el registro de operación (A.5.37).
