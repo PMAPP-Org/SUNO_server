@@ -70,6 +70,12 @@ def _key(scope: str, identity: str) -> str:
     return f"{scope}:{digest}"
 
 
+def user_keys(user_id: str) -> list[str]:
+    """Las claves de los ámbitos por usuario (`…:user`) de `user_id`, para borrar sus ventanas
+    cuando se borra la cuenta (la demo de portafolio, ADR-0055)."""
+    return [_key(scope, user_id) for scope in settings.RATE_LIMITS if scope.endswith(":user")]
+
+
 def _window_start(now: datetime, window: timedelta) -> datetime:
     seconds = window.total_seconds()
     return datetime.fromtimestamp(math.floor(now.timestamp() / seconds) * seconds, tz=now.tzinfo)

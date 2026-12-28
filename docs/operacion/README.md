@@ -9,6 +9,7 @@ Procedimientos documentados de operación (ISO/IEC 27001:2022 A.5.37). Cada runb
 | [`restauracion.md`](restauracion.md) | Hay que restaurar la BD desde un backup; registro de simulacros |
 | [`microsoft-entra.md`](microsoft-entra.md) | Registrar la app de SUNO en Microsoft para leer correo de Microsoft 365 y Outlook, renovar su secreto y qué hacer con cada estado |
 | [`mapas-base.md`](mapas-base.md) | Importar o retirar un mapa base offline (MBTiles) para una organización |
+| [`demo.md`](demo.md) | Crear, regenerar o borrar la demo de portafolio («SUNO Demo», tres obras ficticias y un usuario por rol) |
 
 Referencias:
 - Backups: [`infra/backup/README.md`](../../infra/backup/README.md).
