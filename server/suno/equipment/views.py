@@ -38,6 +38,7 @@ from suno.core.models import (
     Project,
 )
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import selected_project as chosen_project
 from suno.core.scoping import get_organization, scoped_qs
 from suno.equipment.charts import (
     CURRENCY,
@@ -134,6 +135,15 @@ def _render(
     )
 
 
+def _project_param(request: HttpRequest, ctx: RequestContext) -> str:
+    """El filtro de proyecto de la página: el de la URL (`?project=`) o, si no trae, el del
+    selector global (ADR-0056). Así el filtro de la página muestra lo elegido y lo respeta."""
+    if "project" in request.GET:
+        return request.GET.get("project", "")
+    chosen = chosen_project(request, ctx)
+    return str(chosen.pk) if chosen is not None else ""
+
+
 def _message_validation(request: HttpRequest, exc: ValidationError) -> None:
     messages.error(request, " ".join(exc.messages))
 
@@ -197,7 +207,7 @@ def equipment_list(request: HttpRequest) -> HttpResponse:
     query = request.GET.get("q", "").strip()
     selected_type = request.GET.get("type", "")
     selected_status = request.GET.get("status", "")
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     if query:
         queryset = queryset.filter(
             Q(code__icontains=query)
@@ -255,7 +265,7 @@ def usage_list(request: HttpRequest) -> HttpResponse:
     queryset = visible_usage(ctx).select_related("equipment", "project", "operator")
     date_from = request.GET.get("date_from", "")
     date_to = request.GET.get("date_to", "")
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     selected_equipment = request.GET.get("equipment", "")
     selected_operator = request.GET.get("operator", "")
     selected_status = request.GET.get("status", "")
@@ -894,7 +904,7 @@ def equipment_costs(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
     if not can_view_costs(ctx):
         raise PermissionDenied
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     date_from = request.GET.get("date_from", "")
     date_to = request.GET.get("date_to", "")
     include_scheduled = request.GET.get("scheduled") == "1"

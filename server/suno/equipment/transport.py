@@ -397,8 +397,10 @@ def trip_report(
     contractor_id: UUID | None = None,
     material_id: UUID | None = None,
     settled: bool | None = None,
+    project_id: UUID | None = None,
 ) -> TripReport:
-    """Viajes con sus filtros (zona, contratista, material, estado de liquidación) y totales."""
+    """Viajes con sus filtros (zona, contratista, material, estado de liquidación y el proyecto
+    del selector global, ADR-0056) y totales."""
 
     trips = visible_trips(ctx).select_related(
         "route", "material", "equipment", "vehicle__contractor"
@@ -413,6 +415,8 @@ def trip_report(
         trips = trips.filter(vehicle__contractor_id=contractor_id)
     if material_id:
         trips = trips.filter(material_id=material_id)
+    if project_id:
+        trips = trips.filter(project_id=project_id)
     if settled is True:
         trips = trips.filter(settlement__isnull=False)
     elif settled is False:

@@ -28,6 +28,7 @@ from suno.core.models import (
     FuelStore,
     LiquidationStatus,
 )
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 from suno.equipment.forms import (
     FuelConfirmForm,
@@ -81,7 +82,14 @@ def _require_manage(ctx: RequestContext) -> None:
 @require_http_methods(["GET"])
 def fuel_panel(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
-    fills = visible_fills(ctx).select_related("equipment", "station__supplier", "store")
+    # Selector global (ADR-0056): tanqueos del proyecto y sus tanques más los sin proyecto.
+    project = selected_project(request, ctx)
+    project_fills = visible_fills(ctx)
+    store_rows = scoped_qs(ctx, FuelStore).filter(active=True)
+    if project is not None:
+        project_fills = project_fills.filter(project=project)
+        store_rows = store_rows.filter(Q(project__isnull=True) | Q(project=project))
+    fills = project_fills.select_related("equipment", "station__supplier", "store")
     source = request.GET.get("source", "")
     if source in FuelSource.values:
         fills = fills.filter(source=source)
@@ -96,11 +104,11 @@ def fuel_panel(request: HttpRequest) -> HttpResponse:
     show_costs = can_view_costs(ctx)
     stores = [
         (store, store_stock(ctx, store))
-        for store in scoped_qs(ctx, FuelStore).filter(active=True).order_by("name")
+        for store in store_rows.order_by("name")
     ]
     month_start = date.today().replace(day=1)
     month = (
-        visible_fills(ctx)
+        project_fills
         .filter(filled_at__date__gte=month_start)
         .aggregate(gallons=Sum("gallons"), cost=Sum("cost"))
     )

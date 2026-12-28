@@ -21,6 +21,7 @@ from suno.core.models import (
     InspectionStatus,
     PreoperationalItem,
 )
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 from suno.equipment.inspections import (
     checklist_for,
@@ -41,7 +42,12 @@ PAGE_SIZE = 50
 @require_http_methods(["GET"])
 def inspection_list(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
-    queryset = visible_inspections(ctx).select_related("equipment", "operator", "reviewed_by")
+    inspections = visible_inspections(ctx)
+    project = selected_project(request, ctx)
+    if project is not None:
+        # Selector global (ADR-0056): los preoperacionales hechos en ese proyecto.
+        inspections = inspections.filter(project=project)
+    queryset = inspections.select_related("equipment", "operator", "reviewed_by")
     status = request.GET.get("status", "")
     if status in InspectionStatus.values:
         queryset = queryset.filter(status=status)
@@ -50,8 +56,11 @@ def inspection_list(request: HttpRequest) -> HttpResponse:
         queryset = queryset.filter(
             Q(equipment__code__icontains=needle) | Q(equipment__name__icontains=needle)
         )
-    pending = visible_inspections(ctx).filter(status=InspectionStatus.SUBMITTED).count()
-    with_faults = visible_faults(ctx).filter(status="open").aggregate(n=Count("id"))["n"]
+    pending = inspections.filter(status=InspectionStatus.SUBMITTED).count()
+    faults = visible_faults(ctx)
+    if project is not None:
+        faults = faults.filter(inspection__project=project)
+    with_faults = faults.filter(status="open").aggregate(n=Count("id"))["n"]
     page = Paginator(queryset, PAGE_SIZE).get_page(request.GET.get("page"))
     return _render(
         request,
