@@ -105,6 +105,9 @@ def create_users(
             is_superuser=False,
         )
         password = generate_password(user)
+        # Ya validada en `generate_password`; se repite aquí, junto a `set_password`, porque
+        # es donde la busca la regla `unvalidated-password` de Semgrep (y no cuesta nada).
+        validate_password(password, user)
         user.set_password(password)
         user.save(update_fields=["password"])
         Membership.objects.create(org=org, user=user, role=spec.role)

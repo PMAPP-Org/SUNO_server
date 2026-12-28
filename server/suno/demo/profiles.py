@@ -275,7 +275,7 @@ VIAL = PortfolioProfile(
             (),
             "",
             "1250000",
-            "Viáticos de la visita de la interventoría",
+            "Viáticos del recorrido de la interventoría",
             "",
             DOC.RECEIPT,
         ),  # fmt: skip
