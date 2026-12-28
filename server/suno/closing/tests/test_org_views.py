@@ -17,6 +17,7 @@ from suno.core.tests.dbsupport import (
     setup_test_database,
     teardown_test_database,
 )
+from suno.core.tests.project_selector_support import without_topbar
 from suno.costs.tests.factories import entry, grant_costs
 
 from ..services import close_period
@@ -120,14 +121,14 @@ class OrgClosingTests(TestCase):
         self.client.force_login(scoped)
         response = self.client.get(URL)
         self.assertContains(response, "Obra bloqueada")
-        self.assertNotContains(response, self.cw.project.name)
+        self.assertNotIn(self.cw.project.name, without_topbar(response))
         # IDOR: la obra de la misma organización que no lee se ignora al cerrar.
         response = self.client.post(
             URL + "cerrar/", {"mes": "2026-04", "obras": [str(self.cw.project.pk)]}
         )
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(self._april(self.cw.project))
-        self.assertNotContains(response, self.cw.project.name)
+        self.assertNotIn(self.cw.project.name, without_topbar(response))
 
     def test_without_costs_404_and_viewer_cannot_post(self) -> None:
         self.client.force_login(self.cw.world.agent)

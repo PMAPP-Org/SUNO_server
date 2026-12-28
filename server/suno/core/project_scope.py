@@ -117,7 +117,8 @@ def _resolve(request: HttpRequest, ctx: RequestContext) -> ProjectChoice:
     if ids is not None and not ids:
         _remember(request, None)
         return EMPTY
-    projects = scoped_qs(ctx, Project).order_by("name")
+    # Solo lo que la barra y los filtros usan: el calendario de la obra puede ser grande.
+    projects = scoped_qs(ctx, Project).only("id", "org", "name").order_by("name")
     if ids is not None:
         projects = projects.filter(pk__in=ids)
     found = tuple(projects)

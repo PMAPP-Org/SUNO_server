@@ -13,6 +13,7 @@ y hereda las cinco comprobaciones de la especificación por módulo.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from suno.core.project_scope import SESSION_KEY
@@ -60,3 +61,13 @@ class SelectorContract:
         session.save()
         self.assert_marks(self.page(), self.alpha_marks + self.beta_marks, ())
         self.assertNotIn(SESSION_KEY, self.client.session)  # type: ignore[attr-defined]
+
+
+_TOPBAR = re.compile(r'<header class="workspace-topbar">.*?</header>', re.S)
+
+
+def without_topbar(response: Any) -> str:
+    """El HTML sin la barra superior. El selector lista por nombre todos los proyectos que la
+    persona puede elegir (por ejemplo, quien tiene Proyectos en toda la organización), así que
+    una prueba de que un módulo no muestra una obra debe mirar el contenido, no la barra."""
+    return _TOPBAR.sub("", response.content.decode())
