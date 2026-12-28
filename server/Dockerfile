@@ -6,7 +6,7 @@
 #
 # La imagen base va fijada por digest (ISO 27001 A.8.9): el tag solo es
 # legible para humanos; Dependabot (ecosistema docker) propone el digest nuevo.
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS build
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS build
 
 WORKDIR /usr/src/app
 
@@ -23,7 +23,7 @@ RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirement
 ##########################
 # WEBSERVER RUNTIME      #
 ##########################
-FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS webserver_runtime
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS webserver_runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
