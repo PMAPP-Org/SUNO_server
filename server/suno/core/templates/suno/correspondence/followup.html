@@ -2,7 +2,7 @@
 {% block title %}Mis pendientes de correspondencia{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><p class="editorial-label">Correspondencia</p><h1>Mis pendientes</h1><p>Las respuestas y los entregables que vencen o ya vencieron en las obras que ves, al {{ today|date:"d/m/Y" }}.</p>
+  <div><h1>Mis pendientes</h1><p>Las respuestas y los entregables que vencen o ya vencieron en las obras que ves, al {{ today|date:"d/m/Y" }}.</p>
   {% include "suno/correspondence/_org_nav.html" with org_sub="followup" %}</div>
 </section>
 {% for section, rows in sections %}

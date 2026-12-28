@@ -11,7 +11,7 @@
 </section>
 
 {% if preview %}
-<div class="eq-section-head"><div><p class="editorial-label">Vista previa</p><h2>Volumen y tramos por vehículo</h2></div></div>
+<div class="eq-section-head"><div><h2>Volumen y tramos por vehículo</h2></div></div>
 {% for block in preview.vehicles %}
 <div class="eq-section-head"><div><h3>{{ block.vehicle.plate }}</h3></div><strong>{{ block.m3|floatformat:"-2g" }} m³ · ${{ block.amount|floatformat:"2g" }}</strong></div>
 <div class="eq-records">
@@ -35,7 +35,7 @@
   <div><dt>Saldo a pagar</dt><dd>${{ settlement.net_payable|floatformat:"2g" }}</dd></div>
   <div><dt>Confirmada</dt><dd>{{ settlement.confirmed_at|date:"d/m/Y H:i" }}</dd></div>
 </dl>
-<div class="eq-section-head"><div><p class="editorial-label">Detalle</p><h2>Viajes liquidados</h2></div></div>
+<div class="eq-section-head"><div><h2>Viajes liquidados</h2></div></div>
 <div class="eq-records">
   {% for trip in trips %}<article><div><strong>{{ trip.code }} · {{ trip.vehicle.plate }}</strong><span>{{ trip.route.origin }} → {{ trip.route.destination }} · {{ trip.material.name }} · {{ trip.recorded_at|date:"d/m/Y H:i" }}</span></div><div><strong>{{ trip.volume_m3|floatformat:"-2g" }} m³</strong><span>${{ trip.amount|floatformat:"2g" }}</span></div></article>{% endfor %}
 </div>

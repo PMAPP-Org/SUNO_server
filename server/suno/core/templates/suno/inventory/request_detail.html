@@ -5,7 +5,6 @@
 <article class="eq-form-shell inv-request-detail">
   <header class="inv-request-head">
     <div>
-      <p class="editorial-label">Solicitud de insumos</p>
       <h1>{{ material_request.reference }}</h1>
       <p>{{ material_request.project.name }}{% if material_request.task %} · {{ material_request.task.wbs|default:material_request.task.outline_number }} {{ material_request.task.name }}{% endif %}</p>
     </div>

@@ -41,7 +41,7 @@ Inter 4.1, incluida localmente con su licencia SIL OFL. Fuente: https://rsms.me/
 
 SUNO se compone como palabra tipográfica en mayúsculas, acompañada del emblema original. El trazo de pincel pertenece al símbolo; se mantiene una tipografía legible en títulos y controles. No se presenta la fuente sans-serif Sora como si fuera la escritura de pincel del mockup.
 
-Ritmo de 4/8 px, márgenes de 24 px en móvil, botones de al menos 48 dp y esquinas de 6–8 px. Sin degradados de interfaz, sombras decorativas, tarjetas anidadas o estadísticas inventadas. En web: composición editorial, separadores finos y bloques amplios; en administración: densidad adecuada para tablas y formularios.
+Ritmo de 4/8 px, márgenes de 24 px en móvil, botones de al menos 48 dp y esquinas de 6–8 px (en la web, 8 px en controles y 10–14 px en paneles). Sin degradados de interfaz, sombras decorativas, tarjetas anidadas o estadísticas inventadas. En web: composición editorial, separadores finos y bloques amplios; en administración: densidad adecuada para tablas y formularios.
 
 ## Iconografía
 
@@ -57,7 +57,9 @@ Iconos funcionales de línea y un significado estable por acción: persona (usua
 
 ## Alcance funcional
 
-La nueva portada pública está en `/`. El panel de trabajo sigue en `/admin/`, con los permisos y MFA existentes. Las restricciones de red de Caddy continúan aplicándose al panel. La portada no es una segunda aplicación autenticada ni un visor cartográfico nuevo.
+La portada pública está en `/`. Sigue la composición de dub.co (columna de 1080 px entre líneas, vitrinas y cierre oscuro) con los colores y el logo de SUNO, y presenta los servicios de ingeniería: seguimiento de proyectos, infraestructura vial y férrea (geotecnia, diseño geométrico y pavimentos) y consultoría en tránsito. Sus imágenes están en `server/suno/core/static/suno/landing/` y no llevan nombres de proyectos, clientes, contratos, coordenadas ni logos; toda imagen nueva cumple lo mismo y se publica con autorización de su dueño. `faarfield-pavimento.png` es un recorte de una presentación de la FAA de agosto de 2020 (https://www.faa.gov/sites/faa.gov/files/2022-05/508.FAARFIELD2_0Overview.pdf), retocado para quitar los rótulos del programa.
+
+La plataforma (`/plataforma/`) comparte ese estilo: barra lateral gris, contenido en un panel blanco con borde, pestañas con subrayado rojo y etiquetas de estado en tono suave. Lo común vive en `tokens.css` y `web.css`; cada módulo solo añade lo suyo. Las etiquetas (`.bg-label`) definen su color con `--tone`. El panel de trabajo sigue en `/admin/`, con los permisos y MFA existentes. Las restricciones de red de Caddy continúan aplicándose al panel. La portada no es una segunda aplicación autenticada ni un visor cartográfico nuevo.
 
 La app mantiene su arquitectura móvil nativa, almacenamiento sin conexión, contratos y nombres internos de paquetes. El nombre visible pasa a SUNO en Android, iOS, login e inicio. El tema se aplica también a captura, revisión, formularios y firma; el lienzo exportado de firma conserva tinta y papel constantes.
 

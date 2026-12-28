@@ -6,18 +6,27 @@ from django.test import SimpleTestCase, override_settings
 
 @override_settings(ALLOWED_HOSTS=["testserver"])
 class BrandingTests(SimpleTestCase):
-    def test_home_prioritizes_public_platform_and_keeps_admin_restricted(self):
+    def test_home_presents_services_and_keeps_admin_restricted(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "SUNO")
         self.assertContains(response, 'href="/plataforma/ingresar/"')
-        self.assertContains(response, 'href="/admin/"')
-        self.assertContains(response, "Administración")
+        self.assertNotContains(response, 'href="/admin/"')
+        self.assertNotContains(response, "Administración")
         self.assertNotContains(response, 'width="1280"')
         self.assertContains(response, 'lang="es"')
         self.assertContains(response, "suno/css/web.css")
-        self.assertContains(response, "topography/suno_banner_hero_derecha.svg")
-        self.assertContains(response, "topography/topografia_05_laderas_diagonales.svg")
+        self.assertContains(response, "suno/css/landing.css")
+        for service in (
+            "Seguimiento de proyectos",
+            "Geotecnia",
+            "Diseño geométrico",
+            "Pavimentos",
+            "Consultoría en tránsito",
+        ):
+            self.assertContains(response, service)
+        for phone in ("tel:+573202865259", "tel:+573221464106"):
+            self.assertContains(response, phone)
         self.assertNotContains(response, "suno/brand/topography.png")
         self.assertRedirects(
             self.client.get("/admin/"), "/admin/login/?next=/admin/", fetch_redirect_response=False
@@ -26,7 +35,7 @@ class BrandingTests(SimpleTestCase):
     def test_public_platform_has_its_own_login(self):
         response = self.client.get("/plataforma/ingresar/")
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "ACCESO A LA PLATAFORMA")
+        self.assertContains(response, "Ingresa a tu organización")
         self.assertContains(response, 'name="username"')
         self.assertContains(response, 'name="password"')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
@@ -57,12 +66,20 @@ class BrandingTests(SimpleTestCase):
         for asset in (
             "css/tokens.css",
             "css/web.css",
+            "css/landing.css",
             "css/admin.css",
             "fonts/InterVariable.woff2",
             "fonts/LICENSE.txt",
             "brand/Logo_Principal.png",
             "brand/Logo_CabezaSinCirculo.png",
             "brand/Icon_App.png",
+            "landing/portada-planta-perfil.webp",
+            "landing/movimiento-tierras.webp",
+            "landing/interseccion.svg",
+            "landing/curva-s.svg",
+            "landing/curva-s-movil.svg",
+            "landing/trazado-planta.webp",
+            "landing/faarfield-pavimento.png",
             "brand/topography/suno_banner_hero_derecha.svg",
             "brand/topography/suno_fondo_esquinas.svg",
             "brand/topography/topografia_01_relieve_organico.svg",

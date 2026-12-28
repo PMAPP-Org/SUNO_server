@@ -2,7 +2,7 @@
 {% load money_tags %}
 {% block title %}Conciliación de nómina{% endblock %}
 {% block content %}
-<section class="workspace-heading"><div><p class="editorial-label">Mano de obra</p><h1>Conciliación de nómina</h1><p>Compara lo tareado (costo estimado) con lo que pagó la nómina. SUNO no liquida nómina ni ajusta el libro con esto.</p></div></section>
+<section class="workspace-heading"><div><h1>Conciliación de nómina</h1><p>Compara lo tareado (costo estimado) con lo que pagó la nómina. SUNO no liquida nómina ni ajusta el libro con esto.</p></div></section>
 {% include "suno/labor/_registry_nav.html" with sub="payroll" %}
 {% if can_manage_registry %}
 <section class="pj-panel">

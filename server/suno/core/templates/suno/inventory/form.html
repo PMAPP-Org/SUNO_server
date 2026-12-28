@@ -3,7 +3,7 @@
 {% block content %}
 <a class="eq-back" href="{% url 'inventory:dashboard' %}">← Volver</a>
 <section class="eq-form-shell">
-  <header><p class="editorial-label">Inventario</p><h1>{{ title }}</h1><p>Define la identificación y las reglas de control del artículo.</p></header>
+  <header><h1>{{ title }}</h1><p>Define la identificación y las reglas de control del artículo.</p></header>
   <form method="post" class="eq-form inv-item-form">
     {{ form.non_field_errors }}
     {% for field in form %}

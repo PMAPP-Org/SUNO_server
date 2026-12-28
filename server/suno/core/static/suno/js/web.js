@@ -27,6 +27,12 @@
     form.addEventListener('change', () => form.requestSubmit());
   });
 
+  // En el teléfono las pestañas van en una fila que se desplaza: la actual queda a la vista.
+  document.querySelectorAll('nav > a[aria-current]').forEach((tab) => {
+    const nav = tab.parentElement;
+    if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - 16;
+  });
+
   const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
   const sidebar = document.querySelector('#workspace-sidebar');
   const closeSidebar = () => {

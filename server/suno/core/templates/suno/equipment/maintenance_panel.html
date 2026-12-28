@@ -9,7 +9,7 @@
   </div>
 </section>
 
-<div class="eq-section-head"><div><p class="editorial-label">Panel</p><h2>Preventivos por vencer</h2></div></div>
+<div class="eq-section-head"><div><h2>Preventivos por vencer</h2></div></div>
 <div class="eq-records">
   {% for alert in alerts %}
   <article>
@@ -31,7 +31,7 @@
   {% empty %}<p class="eq-empty-inline">No hay preventivos próximos a vencer.</p>{% endfor %}
 </div>
 
-<div class="eq-section-head"><div><p class="editorial-label">Órdenes</p><h2>Órdenes de trabajo</h2></div></div>
+<div class="eq-section-head"><div><h2>Órdenes de trabajo</h2></div></div>
 <form method="get" class="eq-form eq-filters">
   <label><span>Estado</span>
     <select name="status">
