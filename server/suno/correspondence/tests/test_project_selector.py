@@ -40,8 +40,8 @@ class CorrespondenceWorld:
             name="Obra Foránea",
             created_by=make_user(other, username="corr-ajeno", role=Role.ADMIN),
         )
-        self.alpha_marks = ("Asunto Alfazeta",)
-        self.beta_marks = ("Asunto Betaomega",)
+        self.alpha_marks: tuple[str, ...] = ("Asunto Alfazeta",)
+        self.beta_marks: tuple[str, ...] = ("Asunto Betaomega",)
 
 
 @skip_without_db

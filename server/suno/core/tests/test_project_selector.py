@@ -73,7 +73,8 @@ class ProjectSelectorTests(TestCase):
         self.assertContains(page, option(self.beta, selected=True))
         self.assertEqual(self.chosen(), str(self.beta.pk))
         # La elección se mantiene al navegar.
-        self.assertContains(self.client.get("/plataforma/inventario/"), option(self.beta, selected=True))
+        inventory = self.client.get("/plataforma/inventario/")
+        self.assertContains(inventory, option(self.beta, selected=True))
         # «Todos» la borra.
         page = self.client.get(HOME, {"proyecto": "todos"})
         self.assertContains(page, '<option value="todos" selected>Todos los proyectos</option>')

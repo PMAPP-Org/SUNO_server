@@ -102,15 +102,10 @@ def fuel_panel(request: HttpRequest) -> HttpResponse:
         )
     page = Paginator(fills, PAGE_SIZE).get_page(request.GET.get("page"))
     show_costs = can_view_costs(ctx)
-    stores = [
-        (store, store_stock(ctx, store))
-        for store in store_rows.order_by("name")
-    ]
+    stores = [(store, store_stock(ctx, store)) for store in store_rows.order_by("name")]
     month_start = date.today().replace(day=1)
-    month = (
-        project_fills
-        .filter(filled_at__date__gte=month_start)
-        .aggregate(gallons=Sum("gallons"), cost=Sum("cost"))
+    month = project_fills.filter(filled_at__date__gte=month_start).aggregate(
+        gallons=Sum("gallons"), cost=Sum("cost")
     )
     return _render(
         request,

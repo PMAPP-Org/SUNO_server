@@ -29,7 +29,6 @@ from suno.attachments.storage import get_blob_store
 from suno.core.context import Principal, RequestContext, resolve_request_context
 from suno.core.models import AppUser, BudgetVersion, BudgetVersionStatus
 from suno.core.navigation import platform_navigation
-from suno.core.project_scope import selected_project
 from suno.core.policies import (
     PolicyDenied,
     can_manage_basemaps,
@@ -37,6 +36,7 @@ from suno.core.policies import (
     can_read_basemaps,
     can_read_record,
 )
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 from suno.forms.definition import DSL_VERSION_2
 from suno.layers import services as layers

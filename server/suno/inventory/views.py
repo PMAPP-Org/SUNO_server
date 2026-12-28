@@ -135,8 +135,7 @@ def inventory_dashboard(request: HttpRequest) -> HttpResponse:
     ]
     suppliers = list(scoped_qs(ctx, InventorySupplier).order_by("name")[:8])
     material_requests = list(
-        request_rows
-        .select_related(
+        request_rows.select_related(
             "project",
             "source_site",
             "destination_site",
