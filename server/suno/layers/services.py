@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 
@@ -58,7 +59,9 @@ class LayerDownload:
     size: int
 
 
-def import_layer(ctx: RequestContext, *, path: str | Path, name: str) -> ReferenceLayer:
+def import_layer(
+    ctx: RequestContext, *, path: str | Path, name: str, ip: str | None = None
+) -> ReferenceLayer:
     """Valida el GeoJSON, lo sube al almacenamiento y lo ofrece a la organización."""
     check_manage_basemaps(ctx, ctx.org_id)
     source = Path(path)
@@ -67,26 +70,30 @@ def import_layer(ctx: RequestContext, *, path: str | Path, name: str) -> Referen
         raise InvalidLayer(f"Pesa {size} bytes; el máximo es {settings.LAYER_MAX_BYTES}.")
     info = inspect(source)
     sha256 = _sha256_of(source)
+    # Fuera de la transacción: el archivo va por su hash, así que uno que quede sin
+    # fila no estorba a nadie y se reutiliza si se vuelve a subir.
     get_blob_store().put_layer(sha256=sha256, path=str(source), size=size)
-    layer = scoped_qs(ctx, ReferenceLayer).create(
-        org_id=ctx.org_id,
-        name=name[:128],
-        sha256=sha256,
-        size=size,
-        feature_count=info.feature_count,
-        geometry_types=list(info.geometry_types),
-        west=info.west,
-        south=info.south,
-        east=info.east,
-        north=info.north,
-        uploaded_by_id=ctx.user_id,
-    )
-    record(
-        ctx,
-        action=AuditAction.LAYER_IMPORTED,
-        target=f"layer:{layer.pk}",
-        metadata={"sha256": sha256, "size": size, "features": info.feature_count},
-    )
+    with transaction.atomic():
+        layer = scoped_qs(ctx, ReferenceLayer).create(
+            org_id=ctx.org_id,
+            name=name[:128],
+            sha256=sha256,
+            size=size,
+            feature_count=info.feature_count,
+            geometry_types=list(info.geometry_types),
+            west=info.west,
+            south=info.south,
+            east=info.east,
+            north=info.north,
+            uploaded_by_id=ctx.user_id,
+        )
+        record(
+            ctx,
+            action=AuditAction.LAYER_IMPORTED,
+            target=f"layer:{layer.pk}",
+            metadata={"sha256": sha256, "size": size, "features": info.feature_count},
+            ip=ip,
+        )
     return layer
 
 
@@ -112,16 +119,23 @@ def download(ctx: RequestContext, layer_id: uuid.UUID) -> LayerDownload:
     return LayerDownload(url=url, expires_in=expires_in, sha256=layer.sha256, size=layer.size)
 
 
-def retire(ctx: RequestContext, layer_id: uuid.UUID) -> None:
+def retire(ctx: RequestContext, layer_id: uuid.UUID, *, ip: str | None = None) -> None:
     """Deja de ofrecerla; los teléfonos la borran al sincronizar. El archivo se
-    conserva, por la misma razón que en los mapas base."""
+    conserva, por la misma razón que en los mapas base. El cambio y su auditoría van
+    en la misma transacción: o quedan los dos o ninguno."""
     check_manage_basemaps(ctx, ctx.org_id)
-    layer = scoped_qs(ctx, ReferenceLayer).filter(pk=layer_id, deleted_at__isnull=True).first()
-    if layer is None:
-        raise LayerNotFound()
-    layer.deleted_at = timezone.now()
-    layer.save(update_fields=["deleted_at"])
-    record(ctx, action=AuditAction.LAYER_RETIRED, target=f"layer:{layer.pk}")
+    with transaction.atomic():
+        layer = (
+            scoped_qs(ctx, ReferenceLayer)
+            .select_for_update()
+            .filter(pk=layer_id, deleted_at__isnull=True)
+            .first()
+        )
+        if layer is None:
+            raise LayerNotFound()
+        layer.deleted_at = timezone.now()
+        layer.save(update_fields=["deleted_at"])
+        record(ctx, action=AuditAction.LAYER_RETIRED, target=f"layer:{layer.pk}", ip=ip)
 
 
 def _sha256_of(path: Path) -> str:

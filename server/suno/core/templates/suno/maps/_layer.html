@@ -1,0 +1,11 @@
+<li class="map-layer is-off" data-layer="{{ layer.id }}" data-start="{{ start }}">
+  <div class="layer-row">
+    <button class="layer-open" type="button" data-layer-open aria-expanded="false" title="Ver sus elementos"><span class="layer-mark"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#{{ layer.icon }}"></use></svg></span><span class="layer-name">{{ layer.name }}<span data-layer-count></span></span></button>
+    {% if layer.edit_url and can_edit_forms %}<a class="map-tool" href="{{ layer.edit_url }}" title="Editar formulario" aria-label="Editar formulario de {{ layer.name }}"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#pencil"></use></svg></a>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- edit_url la arma el servidor con reverse() a partir del id de la plantilla; no lleva texto de nadie, así que no puede ser javascript: ni data: #}
+    {% if layer.retire_url and can_manage_layers %}<form method="post" action="{{ layer.retire_url }}" data-confirm="¿Retirar «{{ layer.name }}»? Dejará de verse en la web y en los teléfonos."><button class="map-tool" type="submit" title="Retirar capa" aria-label="Retirar {{ layer.name }}"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#trash"></use></svg></button>{% csrf_token %}</form>{% endif %}
+    <button class="map-tool" type="button" data-layer-fit title="Acercar a esta capa" aria-label="Acercar a {{ layer.name }}"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#target"></use></svg></button>
+    <button class="map-tool" type="button" data-layer-toggle aria-pressed="false" aria-label="Mostrar {{ layer.name }}"><svg class="map-icon" aria-hidden="true"><use href="{{ icons }}#eye-off"></use></svg></button>
+  </div>
+  <small class="layer-status" data-layer-status role="status"></small>
+  <ul class="layer-items" data-layer-items hidden></ul>
+</li>

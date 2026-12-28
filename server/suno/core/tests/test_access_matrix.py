@@ -83,6 +83,53 @@ class AccessCatalogTests(SimpleTestCase):
             )
         )
 
+    def test_inventory_profiles_separate_field_duties(self) -> None:
+        self.assertEqual(
+            allowed_roles(Section.INVENTORY),
+            {
+                SectionRole.INVENTORY_MANAGER,
+                SectionRole.STOCK_KEEPER,
+                SectionRole.INVENTORY_REQUESTER,
+                SectionRole.INVENTORY_APPROVER,
+                SectionRole.INVENTORY_AUDITOR,
+            },
+        )
+        self.assertTrue(
+            role_has_capability(
+                Section.INVENTORY,
+                SectionRole.STOCK_KEEPER,
+                Capability.DISPATCH,
+            )
+        )
+        self.assertFalse(
+            role_has_capability(
+                Section.INVENTORY,
+                SectionRole.STOCK_KEEPER,
+                Capability.APPROVE,
+            )
+        )
+        self.assertTrue(
+            role_has_capability(
+                Section.INVENTORY,
+                SectionRole.INVENTORY_REQUESTER,
+                Capability.REQUEST,
+            )
+        )
+        self.assertFalse(
+            role_has_capability(
+                Section.INVENTORY,
+                SectionRole.INVENTORY_REQUESTER,
+                Capability.RECEIVE,
+            )
+        )
+        self.assertTrue(
+            role_has_capability(
+                Section.INVENTORY,
+                SectionRole.INVENTORY_AUDITOR,
+                Capability.EXPORT,
+            )
+        )
+
     def test_scope_values_are_explicit(self) -> None:
         self.assertEqual(set(AccessScope.values), {"organization", "projects"})
 

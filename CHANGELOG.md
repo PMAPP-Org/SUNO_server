@@ -4,6 +4,40 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.30.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.2...v0.30.0) (2026-12-27)
+
+
+### Agregado
+
+* **inventario:** catálogos, solicitudes y movimientos de material por proyecto ([#246](https://github.com/PMAPP-Org/SUNO_server/issues/246)) ([80c5610](https://github.com/PMAPP-Org/SUNO_server/commit/80c56105fbd145eb4334bec13a759baefe7b180d))
+* **mapa:** formularios como capas del mapa y cálculos en formularios ([#247](https://github.com/PMAPP-Org/SUNO_server/issues/247)) ([c20b80a](https://github.com/PMAPP-Org/SUNO_server/commit/c20b80af93c1990d9bf2ec6b8dfc311a6f774ff5))
+
+## [0.29.2](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.1...v0.29.2) (2026-12-27)
+
+
+### Documentación
+
+* **seguridad:** protección de master y datos personales de correspondencia ([#240](https://github.com/PMAPP-Org/SUNO_server/issues/240)) ([8a9180f](https://github.com/PMAPP-Org/SUNO_server/commit/8a9180f59d2be04c6e9bc556db0315b395ad9344))
+
+## [0.29.1](https://github.com/PMAPP-Org/SUNO_server/compare/v0.29.0...v0.29.1) (2026-12-27)
+
+
+### Documentación
+
+* **bugs:** versiones de las filas 63 y 66 del historial ([#248](https://github.com/PMAPP-Org/SUNO_server/issues/248)) ([8248152](https://github.com/PMAPP-Org/SUNO_server/commit/8248152109d037322a194f09db4a05c5d7ae0930))
+
+## [0.29.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.28.0...v0.29.0) (2026-12-27)
+
+
+### Agregado
+
+* **infra:** redes de Compose segregadas, con la BD en una red interna ([#243](https://github.com/PMAPP-Org/SUNO_server/issues/243)) ([76802ac](https://github.com/PMAPP-Org/SUNO_server/commit/76802ac5146cb69f60967667709b79a03fa29903))
+
+
+### Corregido
+
+* **infra:** sustituye MinIO por SeaweedFS en desarrollo y prueba S3 de punta a punta ([#242](https://github.com/PMAPP-Org/SUNO_server/issues/242)) ([08ac201](https://github.com/PMAPP-Org/SUNO_server/commit/08ac201a07ea189c7963a15cec645430dca3ec9c))
+
 ## [0.28.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.27.0...v0.28.0) (2026-12-27)
 
 

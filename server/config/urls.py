@@ -19,11 +19,13 @@ urlpatterns = [
     path("plataforma/salir/", platform_logout, name="platform_logout"),
     path("plataforma/accesos/", include("suno.core.access_urls")),
     path("plataforma/organizacion/", include("suno.core.organization_urls")),
+    path("plataforma/mapa/", include("suno.maps.urls")),
     path("plataforma/equipos/", include("suno.equipment.urls")),
     path("plataforma/materiales/", include("suno.materials.catalog_urls")),
     path("plataforma/cierres/", include("suno.closing.org_urls")),
     path("plataforma/trabajadores/", include("suno.labor.registry_urls")),
     path("plataforma/correspondencia/", include("suno.correspondence.org_urls")),
+    path("plataforma/inventario/", include("suno.inventory.urls")),
     path("plataforma/proyectos/", include("suno.projects.urls")),
     path(
         "plataforma/proyectos/<uuid:project_id>/presupuestos/",

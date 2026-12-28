@@ -54,12 +54,15 @@ flowchart TB
         closing["closing<br/>pieza 7a (cierre mensual, EAC)"]
         cashflow["cashflow<br/>pieza 7b (flujo de caja)"]
     end
+    subgraph inv["Módulo de inventario"]
+        inventory["inventory<br/>catálogos, solicitudes y despacho"]
+    end
     subgraph corresp["Módulo de correspondencia"]
         correspondence["correspondence<br/>piezas C1 (registro y directorio), C2 (ingesta IMAP), C3 (Microsoft Graph) y C4a (seguimiento)"]
     end
 
     ninja --> authn & sync & attachments & privacy & geo & equip & projects & jobs & serverinfo
-    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & cashflow & correspondence & equip & core
+    web --> projects & budgets & matrix & control & costs & contracts & materials & labor & closing & cashflow & correspondence & inventory & equip & core
     adm --> bo
     wk --> jobs
     sync --> forms & projects
@@ -73,7 +76,7 @@ flowchart TB
     closing --> control & costs & materials & matrix & projects & budgets & equip & bo & cashflow
     cashflow --> control & closing & costs & projects & budgets & equip & bo
     correspondence --> projects & attachments & materials & bo
-    campo & costos & corresp --> core
+    campo & costos & corresp & inv --> core
 ```
 
 Las flechas son importaciones reales entre paquetes (sin contar pruebas). Todos dependen de `core`. `closing` usa los cargadores del control para la foto, `lock_project` de `materials` y el acceso a la obra de `costs`; los caminos que escriben en el libro (`costs`, `contracts`, `materials`, `labor`) lo llaman para la guardia de fechas, y `control` para el rango de EAC y el enlace a la foto oficial. `cashflow` (7b) reutiliza los cargadores del control, los meses y el EAC de `closing` y el acceso a la obra de `costs`; `closing.services` lo llama al cerrar para guardar el flujo en la foto (a nivel de paquete es un ciclo, no entre módulos: `cashflow` no importa `closing.services`).
@@ -139,6 +142,14 @@ Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`p
 - `deliverable_forms.py` y `deliverable_views.py`: la web.
 
 `followup_queries` suma los entregables a "Mis pendientes", al contador y a la lista de todas las obras. Importa `deliverable_queries`, que no importa servicios; así `core.navigation` no arrastra ningún servicio.
+
+## Módulo de inventario
+
+Inventario de obra por proyecto ([ADR-0054](../adr/0054-inventario-por-proyecto.md)). Usa la sección **Inventario** de la matriz de acceso, con rol propio en cada proyecto ([ADR-0047](../adr/0047-rol-por-proyecto-en-los-accesos.md)). `inventory` solo depende de `core`. Los catálogos se editan en el Admin (`core/admin.py`, `InventoryCatalogAdmin`: sin borrado físico, cada cambio auditado) y en `/plataforma/inventario/`.
+
+| Paquete | Responsabilidad |
+|---|---|
+| `inventory` (`services.py`, `forms.py`, `views.py`) | Catálogos (unidades, categorías, artículos, proveedores, lugares, unidades serializadas) y solicitudes de insumos: solicitar, aprobar o rechazar, despachar y recibir, con bloqueo de la fila, capacidad por proyecto y auditoría. Despachar graba el único asiento del libro (`InventoryMovement`, solo inserción). Entradas, conteos, reversas y saldos llegan en una fase posterior. |
 
 ## Pruebas y guardias de arquitectura
 

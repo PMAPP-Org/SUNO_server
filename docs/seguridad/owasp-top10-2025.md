@@ -89,7 +89,7 @@ Las decisiones de diseño (RD-01…RD-16, ADR-001…013) están en [`docs/08-arq
 - **Controles**: releases con atestación de procedencia SLSA y SBOM firmadas con Sigstore (`release.yml`); APK firmado con llave de subida fuera del repo; adjuntos inmutables direccionados por contenido con checksum certificado por el object storage (RD-08, ADR-007); sync con CAS por versión.
 - **Pruebas automatizadas**: job `android-release` (firma no debug); tests de presign/commit con checksum incorrecto; tests de idempotencia y conflicto del `SyncEngine`.
 - **Verificación manual de un artefacto**: `gh attestation verify oci://ghcr.io/<owner>/suno-api:<versión> --repo PMAPP-Org/SUNO_server`.
-- **Pendiente**: protección de rama en `master` (revisión obligatoria + checks requeridos).
+- **Hecho (2026-12-26)**: ruleset «master protegido» con 1 aprobación, checks requeridos, solo squash y sin force-push. **Pendiente**: que la aprobación la dé siempre otra persona; hoy los admins pueden saltarla (EXC-002).
 
 ### A09:2025 Security Logging and Alerting Failures
 
@@ -109,7 +109,7 @@ Las decisiones de diseño (RD-01…RD-16, ADR-001…013) están en [`docs/08-arq
 |---|---|
 | A.5.15 Control de acceso | `scoped_qs`, políticas puras, environment `release` para secretos de firma |
 | A.5.32 Derechos de propiedad intelectual | Dependency Review con licencias copyleft denegadas |
-| A.8.4 Acceso al código fuente | gitleaks; `.github/CODEOWNERS`; pendiente: protección de rama que lo haga obligatorio |
+| A.8.4 Acceso al código fuente | gitleaks; `.github/CODEOWNERS`; protección de `master` desde el 2026-12-26, con bypass de admin (EXC-002) |
 | A.8.8 Gestión de vulnerabilidades técnicas | pip-audit, osv-scanner, grype, Dependency Review, Dependabot (espera de 7 días), escaneos semanales; excepciones con caducidad en [`excepciones.md`](excepciones.md) |
 | A.8.9 Gestión de la configuración | lockfiles con hashes, digests, SHA de actions, `check --deploy` |
 | A.8.10 Eliminación de información | Periódico `security.purge_logs`, [`retencion.md`](retencion.md) |
@@ -124,7 +124,7 @@ Las decisiones de diseño (RD-01…RD-16, ADR-001…013) están en [`docs/08-arq
 | A.8.28 Codificación segura | Bandit, Semgrep, CodeQL, zizmor, hadolint, ruff/mypy, `dart analyze`; plantilla de PR con checklist de seguridad |
 | A.8.29 Pruebas de seguridad en desarrollo y aceptación | tests de seguridad, DAST (Schemathesis + ZAP), cobertura mínima |
 | A.8.31 Separación de entornos | settings dev/prod; DAST con secretos efímeros; `.env` fuera de git |
-| A.8.32 Gestión de cambios | PR + CI obligatorio, Conventional Commits, release-please con CHANGELOG; pendiente: revisión por una persona distinta del autor exigida por protección de rama |
+| A.8.32 Gestión de cambios | PR + CI obligatorio, Conventional Commits, release-please con CHANGELOG; la protección de rama exige 1 aprobación desde el 2026-12-26; pendiente: que no se salte con el bypass de admin (EXC-002) |
 
 ## Repositorios
 

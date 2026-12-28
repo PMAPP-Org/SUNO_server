@@ -14,7 +14,7 @@
 | 🏢 | Organizacional: aplica, pero se cumple fuera del repositorio (procesos, personas, contratos) y lo debe documentar la organización |
 | ➖ | No aplica (con justificación) |
 
-**Resumen:** de 93 controles, 29 implementados, 31 parciales, 1 pendiente, 29 organizacionales y 3 que no aplican. El código y el CI cubren bien la familia 8 (tecnológicos). Lo que más falta para certificar está en las familias 5 a 7, que son procesos y personas.
+**Resumen:** de 93 controles, 30 implementados, 30 parciales, 1 pendiente, 29 organizacionales y 3 que no aplican. El código y el CI cubren bien la familia 8 (tecnológicos). Lo que más falta para certificar está en las familias 5 a 7, que son procesos y personas.
 
 ## 5. Controles organizacionales
 
@@ -99,7 +99,7 @@ El software corre en un VPS de un proveedor de nube: la seguridad física del ce
 | 8.1 Dispositivos finales de usuario | Sí | 🟡 | App: BD cifrada, tokens en almacenamiento seguro, TLS estricto, sin backup ni tráfico en claro. Falta MDM y bloqueo de pantalla obligatorio |
 | 8.2 Derechos de acceso privilegiado | Sí | 🟡 | El Admin exige MFA (TOTP + códigos de respaldo, `OtpAdminConfig`), con alta solo desde el servidor (`enroll_admin_totp`) y auditada; acceso SSH al VPS solo con llave. Falta un inventario de cuentas privilegiadas y su revisión trimestral |
 | 8.3 Restricción del acceso a la información | Sí | ✅ | `scoped_qs` + test de arquitectura (RD-11); `404` para recursos de otra organización (ADR-013) |
-| 8.4 Acceso al código fuente | Sí | 🟡 | CODEOWNERS y gitleaks en todo el historial. Falta la protección de rama (issue #7) y decidir si el repo público debe pasar a privado |
+| 8.4 Acceso al código fuente | Sí | 🟡 | CODEOWNERS y gitleaks en todo el historial. Protección de `master` aplicada el 2026-12-26 (con bypass de admin, EXC-002). Falta decidir si el repo público debe pasar a privado |
 | 8.5 Autenticación segura | Sí | ✅ | Bloqueo tras 5 fallos (django-axes); rate limiting por IP, token y usuario en login, refresh y presign; `401` genérico y el mismo trabajo de hash con usuario inexistente o contraseña incorrecta; JWT EdDSA corto; rotación con `SELECT FOR UPDATE` y revocación de la familia ante reuso (RD-10, Paso 15); MFA obligatorio en el Admin |
 | 8.6 Gestión de la capacidad | Sí | 🟡 | Alertas de CPU, memoria y disco (incluida la proyección a 24 h) en `infra/monitoring/`. Falta desplegarlas |
 | 8.7 Protección contra el malware | Sí | 🟡 | Imágenes escaneadas con grype; contenedores sin privilegios y con código de solo lectura. Endpoints del personal a cargo de la organización |
@@ -117,7 +117,7 @@ El software corre en un VPS de un proveedor de nube: la seguridad física del ce
 | 8.19 Instalación de software en sistemas operativos | Sí | ✅ | Servidor: paquetes mínimos y Docker del repositorio oficial con la llave verificada por huella (`provision.sh`), actualizaciones de seguridad automáticas. Aplicación: solo imágenes fijadas por digest con procedencia verificada antes de desplegar (`deploy.yml`) |
 | 8.20 Seguridad de las redes | Sí | ✅ | Solo Caddy publica 80 y 443; PostgreSQL sin puertos expuestos; paneles en `127.0.0.1`. Firewall del host (ufw: entrada denegada salvo 22, 80, 443), SSH solo con llave y sin root, fail2ban (`provision.sh`, verificado en CI) |
 | 8.21 Seguridad de los servicios de red | Sí | ✅ | TLS automático con HSTS y preload, cabeceras de seguridad verificadas por DAST, redirección HTTPS |
-| 8.22 Segregación de redes | Sí | 🟡 | Red interna de Compose sin exposición; pendiente separar en redes frontend y backend |
+| 8.22 Segregación de redes | Sí | ✅ | Redes de Compose separadas ([ADR-0050](../adr/0050-redes-segregadas-en-compose.md)): `frontend` (Caddy, API), `backend` interna sin salida a Internet (BD, API, worker, backup), `egress` (worker, backup) y, en el monitoreo, `monitoring` interna. Caddy no alcanza la BD y la BD no sale a Internet; lo verifica `check_network_segregation.sh` en `dast.yml` y `monitoring.yml` |
 | 8.23 Filtrado web | Sí | 🏢 | Para los equipos del personal |
 | 8.24 Uso de criptografía | Sí | ✅ | Argon2id, EdDSA, SHA-256, SQLCipher, TLS 1.2+, age; gestión de llaves en [`politicas.md`](politicas.md) §5 |
 | 8.25 Ciclo de vida de desarrollo seguro | Sí | ✅ | CONTRIBUTING, plantilla de PR, gates de CI, [`owasp-top10-2025.md`](owasp-top10-2025.md) |
@@ -127,6 +127,6 @@ El software corre en un VPS de un proveedor de nube: la seguridad física del ce
 | 8.29 Pruebas de seguridad en desarrollo y aceptación | Sí | ✅ | Tests de seguridad, DAST (Schemathesis + ZAP) contra el stack de producción, simulacros de backup y alertas |
 | 8.30 Desarrollo externalizado | Sí | 🟡 | Se usan asistentes de IA para programar: todo cambio pasa por los mismos gates y por revisión humana (pendiente de exigir, 5.3). Reuso de código de terceros solo con licencia compatible (qfieldcloud, MIT) |
 | 8.31 Separación de los entornos | Sí | ✅ | Settings dev y prod separados; el CI usa secretos efímeros de un solo uso; `.env` fuera de git |
-| 8.32 Gestión de cambios | Sí | 🟡 | PR, CI obligatorio, Conventional Commits, CHANGELOG y releases trazables con procedencia firmada; despliegue solo de releases, con la procedencia verificada, backup previo y rollback automático probado en CI (`deploy.yml`, `deploy.sh`). Falta la aprobación independiente obligatoria (issue #7) |
+| 8.32 Gestión de cambios | Sí | 🟡 | PR, CI obligatorio, Conventional Commits, CHANGELOG y releases trazables con procedencia firmada; despliegue solo de releases, con la procedencia verificada, backup previo y rollback automático probado en CI (`deploy.yml`, `deploy.sh`). La protección de `master` exige 1 aprobación desde el 2026-12-26; falta que la aprobación independiente no se salte (EXC-002) y exigir revisores en el environment `production` (issue #7) |
 | 8.33 Información de prueba | Sí | ✅ | Los tests y el CI usan datos sintéticos; nunca datos de producción |
 | 8.34 Protección durante las pruebas de auditoría | Sí | ✅ | El DAST y los escaneos activos corren contra un stack efímero de CI, nunca contra producción |

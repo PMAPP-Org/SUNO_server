@@ -41,6 +41,7 @@ class Section(models.TextChoices):
     CORRESPONDENCE = "CORRESPONDENCE", "Correspondencia"
     FORMS = "FORMS", "Formularios"
     EQUIPMENT = "EQUIPMENT", "Equipos"
+    INVENTORY = "INVENTORY", "Inventario"
     GIS = "GIS", "Mapas y capas GIS"
     REPORTS = "REPORTS", "Reportes"
     USERS_ACCESS = "USERS_ACCESS", "Usuarios y accesos"
@@ -54,6 +55,11 @@ class SectionRole(models.TextChoices):
     VIEWER = "VIEWER", "Consulta"
     EQUIPMENT_OPERATOR = "EQUIPMENT_OPERATOR", "Operador de equipo"
     SST_AUDITOR = "SST_AUDITOR", "Auditor SST"
+    INVENTORY_MANAGER = "INVENTORY_MANAGER", "Gestor de inventario"
+    STOCK_KEEPER = "STOCK_KEEPER", "Almacenista"
+    INVENTORY_REQUESTER = "INVENTORY_REQUESTER", "Solicitante de inventario"
+    INVENTORY_APPROVER = "INVENTORY_APPROVER", "Aprobador de inventario"
+    INVENTORY_AUDITOR = "INVENTORY_AUDITOR", "Auditor de inventario"
     ACCESS_ADMIN = "ACCESS_ADMIN", "Administrador de accesos"
 
 
@@ -82,6 +88,10 @@ class Capability(StrEnum):
     PUBLISH = "publish"
     EXPORT = "export"
     SCHEDULE = "schedule"
+    REQUEST = "request"
+    RECEIVE = "receive"
+    DISPATCH = "dispatch"
+    COUNT = "count"
     MANAGE_ACCESS = "manage_access"
 
 
@@ -283,6 +293,44 @@ CAPABILITY_MATRIX: dict[Any, dict[Any, frozenset[Capability]]] = {
         SectionRole.SST_AUDITOR: _caps(Capability.READ, Capability.EXPORT),
         SectionRole.VIEWER: _caps(Capability.READ),
     },
+    Section.INVENTORY: {
+        SectionRole.INVENTORY_MANAGER: _caps(
+            Capability.CREATE,
+            Capability.READ,
+            Capability.UPDATE,
+            Capability.DELETE,
+            Capability.REVIEW,
+            Capability.APPROVE,
+            Capability.REJECT,
+            Capability.IMPORT,
+            Capability.EXPORT,
+            Capability.REQUEST,
+            Capability.RECEIVE,
+            Capability.DISPATCH,
+            Capability.COUNT,
+            Capability.REVERSE,
+        ),
+        SectionRole.STOCK_KEEPER: _caps(
+            Capability.READ,
+            Capability.RECEIVE,
+            Capability.DISPATCH,
+            Capability.COUNT,
+        ),
+        SectionRole.INVENTORY_REQUESTER: _caps(
+            Capability.READ,
+            Capability.REQUEST,
+        ),
+        SectionRole.INVENTORY_APPROVER: _caps(
+            Capability.READ,
+            Capability.REVIEW,
+            Capability.APPROVE,
+            Capability.REJECT,
+        ),
+        SectionRole.INVENTORY_AUDITOR: _caps(
+            Capability.READ,
+            Capability.EXPORT,
+        ),
+    },
     Section.GIS: {
         SectionRole.MANAGER: _caps(
             Capability.CREATE,
@@ -326,13 +374,20 @@ PROJECT_SCOPED_SECTIONS: tuple[Any, ...] = (
     Section.LABOR,
     Section.CORRESPONDENCE,
     Section.EQUIPMENT,
+    Section.INVENTORY,
     Section.USERS_ACCESS,
 )
 
 #: Secciones que admiten un rol distinto en cada proyecto. Equipos queda fuera: "el operador
 #: solo ve lo suyo" se decide con un único rol, y mezclarlos mostraría registros ajenos.
 PROJECT_ROLE_SECTIONS: frozenset[Any] = frozenset(
-    {Section.PROJECTS, Section.COSTS, Section.LABOR, Section.CORRESPONDENCE}
+    {
+        Section.PROJECTS,
+        Section.COSTS,
+        Section.LABOR,
+        Section.CORRESPONDENCE,
+        Section.INVENTORY,
+    }
 )
 
 

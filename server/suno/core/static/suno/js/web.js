@@ -63,53 +63,33 @@
   });
 
   const mapData = document.querySelector('#platform-map-data');
-  const markerLayer = document.querySelector('[data-map-markers]');
-  const mapStage = document.querySelector('[data-map-stage]');
-  if (mapData && markerLayer && mapStage) {
+  const mapElement = document.querySelector('[data-platform-map]');
+  if (mapData && mapElement && window.SunoMap) {
     const points = JSON.parse(mapData.textContent || '[]');
     const panel = document.querySelector('[data-record-panel]');
-    const values = (key) => points.map((point) => Number(point[key]));
-    const lats = values('lat');
-    const lons = values('lon');
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLon = Math.min(...lons);
-    const maxLon = Math.max(...lons);
-    const latSpan = Math.max(maxLat - minLat, 0.0001);
-    const lonSpan = Math.max(maxLon - minLon, 0.0001);
     const formatter = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
-
-    points.forEach((point) => {
-      const marker = document.createElement('button');
-      marker.type = 'button';
-      marker.className = 'data-map-marker';
-      marker.style.left = `${10 + ((Number(point.lon) - minLon) / lonSpan) * 80}%`;
-      marker.style.top = `${90 - ((Number(point.lat) - minLat) / latSpan) * 80}%`;
-      marker.setAttribute('aria-label', `Abrir ${point.title}`);
-      marker.title = point.title;
-      marker.addEventListener('click', () => {
+    const map = window.SunoMap.create(mapElement, {
+      label: 'Mapa de registros recientes',
+      onSelect: (hit) => {
         if (!panel) return;
-        panel.hidden = false;
+        panel.hidden = !hit;
+        if (!hit) return;
+        const point = hit.feature.properties;
         panel.querySelector('[data-record-title]').textContent = point.title;
         panel.querySelector('[data-record-author]').textContent = point.author;
         panel.querySelector('[data-record-date]').textContent = formatter.format(new Date(point.captured_at));
         panel.querySelector('[data-record-coordinates]').textContent = `${Number(point.lat).toFixed(5)}, ${Number(point.lon).toFixed(5)}`;
-      });
-      markerLayer.appendChild(marker);
+      },
     });
-
-    panel?.querySelector('[data-record-close]')?.addEventListener('click', () => { panel.hidden = true; });
-    let zoom = 1;
-    document.querySelectorAll('[data-map-zoom]').forEach((control) => {
-      control.addEventListener('click', () => {
-        zoom = control.dataset.mapZoom === 'in' ? Math.min(1.6, zoom + 0.15) : Math.max(1, zoom - 0.15);
-        mapStage.style.transform = `scale(${zoom})`;
-      });
+    map.setLayer('records', {
+      color: getComputedStyle(document.documentElement).getPropertyValue('--suno-red').trim(),
+      features: points.map((point) => ({
+        type: 'Feature',
+        properties: point,
+        geometry: { type: 'Point', coordinates: [Number(point.lon), Number(point.lat)] },
+      })),
     });
-    document.querySelector('[data-map-layer]')?.addEventListener('click', (event) => {
-      const button = event.currentTarget;
-      const visible = !mapStage.classList.toggle('without-topography');
-      button.setAttribute('aria-pressed', String(visible));
-    });
+    map.fit(['records']);
+    panel?.querySelector('[data-record-close]')?.addEventListener('click', () => { panel.hidden = true; map.clearSelection(); });
   }
 })();
