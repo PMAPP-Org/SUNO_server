@@ -25,6 +25,7 @@ Determinista respecto de la fecha de hoy. Si el proyecto ya existe, se detiene.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, NamedTuple
@@ -85,7 +86,7 @@ from suno.core.models import (
     Role,
     StockBalance,
     Task,
-    Timesheet,
+    TimesheetLine,
     TransportContractor,
     TransportMaterial,
     TransportRoute,
@@ -244,6 +245,83 @@ MATERIALS = [
 ]
 
 
+class ContractSpec(NamedTuple):
+    """Objeto, contratista y precios unitarios (en el orden de sus líneas) de un contrato."""
+
+    purpose: str
+    contractor: str
+    prices: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ControlProfile:
+    """Lo que cambia de una obra de ejemplo a otra (demo de portafolio, ⚑7 del plan).
+
+    Los valores por defecto son los de este comando. Las diez hojas del cronograma se usan por
+    **posición** (la 0 es el replanteo, la 3 y la 4 las del ítem 2.1, la 6 y la 7 las del
+    capítulo 3, la 8 la del 4.1 y la 9 la del 4.2, sin línea base), igual que los códigos de los
+    ítems (`1.1` … `4.2`): un perfil cambia nombres, unidades y cifras, no la forma."""
+
+    project_code: str = "CTL"
+    budget_name: str = BUDGET_NAME
+    level: str = "Frente"
+    chapters: list[tuple[str, str, list[tuple[str, str, str, str, str]]]] = field(
+        default_factory=lambda: CHAPTERS
+    )
+    stages: list[str] = field(default_factory=lambda: STAGES)
+    leaves: list[Leaf] = field(default_factory=lambda: LEAVES)
+    costs: list[Cost] = field(default_factory=lambda: COSTS)
+    payroll: Cost = Cost(0, K.PAYROLL, S.INDIRECT, (), "", "9200000",
+                         "Nómina de dirección de obra", "Nómina interna", DOC.PAYROLL)  # fmt: skip
+    duplicate: Cost = Cost(90, K.MATERIALS, S.ITEM, ("2.2",), "", "7200000",
+                           "Material de relleno (factura duplicada)", "Agregados del Río",
+                           DOC.INVOICE)  # fmt: skip
+    draft: Cost = Cost(0, K.MATERIALS, S.ITEM, ("4.1",), "", "6400000", "Accesorios de tubería",
+                       "Tuberías y Accesorios SAS", DOC.INVOICE, "Tubería principal")  # fmt: skip
+    rejected: Cost = Cost(0, K.OTHER, S.INDIRECT, (), "", "850000",
+                          "Viáticos de la inspección técnica", "", DOC.RECEIPT)  # fmt: skip
+    materials: list[tuple[str, str, str, str]] = field(default_factory=lambda: MATERIALS)
+    supplier: tuple[str, str] = ("Ferretería El Constructor", "900123456")
+    warehouses: tuple[str, str] = ("Almacén principal", "Frente norte")
+    workers: tuple[tuple[str, str, str, str], ...] = WORKERS
+    #: Semanas de tareo aprobadas (la siguiente queda en borrador).
+    timesheet_weeks: int = 1
+    #: (código del tipo, nombre del tipo, código, nombre, actividad) del equipo propio.
+    equipment: tuple[str, str, str, str, str] = (
+        "RET-DEMO", "Retroexcavadora (ejemplo)", "RE-DEMO-01", "Retroexcavadora de ejemplo",
+        "Excavación mecánica",
+    )  # fmt: skip
+    #: (material, origen, destino, transportador, placa) de los viajes de terceros.
+    trip: tuple[str, str, str, str, str] = (
+        "Gravas (ejemplo)", "Cantera La Esperanza", "Obra de ejemplo", "Transportes de ejemplo",
+        "DEMO01",
+    )  # fmt: skip
+    earthworks: ContractSpec = ContractSpec(
+        "Movimiento de tierras: excavación y rellenos", "Excavaciones Andinas SAS",
+        ("26000", "42000"),
+    )  # fmt: skip
+    amendment: str = "Mayor volumen de excavación en el frente sur"
+    piecework: ContractSpec = ContractSpec(
+        "Armado de acero de zapatas", "Cuadrilla Pérez", ("1200",)
+    )
+    networks: ContractSpec = ContractSpec(
+        "Tubería principal", "Tuberías y Accesorios SAS", ("70000",)
+    )
+    pending: ContractSpec = ContractSpec(
+        "Cámaras de inspección", "Redes del Valle SAS", ("2300000",)
+    )
+
+    @property
+    def names(self) -> list[str]:
+        return [leaf.name for leaf in self.leaves]
+
+    def quantity(self, code: str) -> str:
+        return next(q for _, _, rows in self.chapters for c, _, _, q, _ in rows if c == code)
+
+
+DEFAULT_PROFILE = ControlProfile()
+
+
 def _row(item: BudgetItem, quantity: Decimal, note: str = "") -> dict[str, Any]:
     return {
         "item_id": str(item.pk),
@@ -254,10 +332,25 @@ def _row(item: BudgetItem, quantity: Decimal, note: str = "") -> dict[str, Any]:
 
 
 class _Seeder:
-    def __init__(self, org: Organization, admin: AppUser, today: date) -> None:
+    def __init__(
+        self,
+        org: Organization,
+        admin: AppUser,
+        today: date,
+        profile: ControlProfile = DEFAULT_PROFILE,
+        *,
+        resident: AppUser | None = None,
+        operator: AppUser | None = None,
+    ) -> None:
         self.org = org
         self.admin = admin
         self.today = today
+        self.profile = profile
+        self.names = profile.names
+        #: Quien registra (no aprueba lo suyo); sin él, `_resident` crea uno de ejemplo.
+        self.resident_user = resident
+        #: Quien captura los registros de avance (por defecto, el administrador).
+        self.operator = operator or admin
         self.ctx = resolve_request_context(Principal(user_id=admin.pk, org_id=org.pk))
         self.seq = highest_change_seq(self.ctx)
         self.uid = 0
@@ -273,9 +366,13 @@ class _Seeder:
         start = self.today - timedelta(days=182)
         start -= timedelta(days=start.weekday())
         project = Project.objects.create(
-            org=self.org, name=name, code="CTL", created_by=self.admin, status_date=self.today
+            org=self.org,
+            name=name,
+            code=self.profile.project_code,
+            created_by=self.admin,
+            status_date=self.today,
         )
-        save_levels(self.ctx, project, [LevelSpec("Frente")])
+        save_levels(self.ctx, project, [LevelSpec(self.profile.level)])
         items = self._budget(project)
         template, _ = FormTemplate.objects.get_or_create(org=self.org, name=FORM_NAME)
         self.version, _ = FormTemplateVersion.objects.get_or_create(
@@ -292,35 +389,45 @@ class _Seeder:
         self.device = Device.objects.create(
             id=uuid.uuid4(),
             org=self.org,
-            owner=self.admin,
+            owner=self.operator,
             platform="android",
             app_version="0.16.0",
         )
         tasks = self._schedule(project, start, items)
         # Los casos de los avisos.
         self._approved(
-            tasks["Rellenos"],
+            tasks[self.names[5]],
             start + timedelta(days=100),
             [_row(items["2.2"], Decimal("-15"), "Ajuste por recálculo de topografía")],
         )
         self._approved(
-            tasks["Excavación frente norte"],
+            tasks[self.names[3]],
             start + timedelta(days=44),
             [_row(items["2.2"], Decimal("40"), "Relleno puntual no planeado")],
         )
-        self._record(tasks["Zapatas eje A"], self.today, [_row(items["3.1"], Decimal("5"))])
+        self._record(tasks[self.names[6]], self.today, [_row(items["3.1"], Decimal("5"))])
         self._costs(project, start, items, tasks)
         self._contracts(project, start, items, tasks)
         self._materials(project, start, items, tasks)
         self._labor(project, start, items, tasks)
+        # Para quien siembra encima (la demo de portafolio).
+        self.start, self.items, self.tasks = start, items, tasks
         return project
 
     def _budget(self, project: Project) -> dict[str, BudgetItem]:
         budget = Budget.objects.create(
-            org=self.org, project=project, name=BUDGET_NAME, code="CTL", created_by=self.admin
+            org=self.org,
+            project=project,
+            name=self.profile.budget_name,
+            code=self.profile.project_code,
+            created_by=self.admin,
         )
         direct = sum(
-            (Decimal(q) * Decimal(p) for _, _, rows in CHAPTERS for _, _, _, q, p in rows),
+            (
+                Decimal(q) * Decimal(p)
+                for _, _, rows in self.profile.chapters
+                for _, _, _, q, p in rows
+            ),
             Decimal(0),
         )
         charges = compute_charges(money(direct), CHARGES)
@@ -355,7 +462,7 @@ class _Seeder:
         budget.save(update_fields=["contractual_version"])
         items: dict[str, BudgetItem] = {}
         values: list[BudgetItemVersion] = []
-        for code, description, rows in CHAPTERS:
+        for code, description, rows in self.profile.chapters:
             chapter = BudgetItem.objects.create(org=self.org, budget=budget, code=code)
             self.chapters[code] = chapter
             values.append(
@@ -435,8 +542,8 @@ class _Seeder:
         levels = project_levels(self.ctx, project)
         tasks: dict[str, Task] = {}
         end = start
-        for index, stage_name in enumerate(STAGES):
-            own = [leaf for leaf in LEAVES if leaf.stage == index]
+        for index, stage_name in enumerate(self.profile.stages):
+            own = [leaf for leaf in self.profile.leaves if leaf.stage == index]
             stage = self._task(
                 project,
                 str(index + 1),
@@ -472,7 +579,12 @@ class _Seeder:
                 self._progress(task, leaf, items, begin, finish)
                 tasks[leaf.name] = task
         self._task(
-            project, str(len(STAGES) + 1), "Entrega de obra", start=end, finish=end, milestone=True
+            project,
+            str(len(self.profile.stages) + 1),
+            "Entrega de obra",
+            start=end,
+            finish=end,
+            milestone=True,
         )
         return tasks
 
@@ -513,7 +625,7 @@ class _Seeder:
             answers={},
             captured_at=timezone.make_aware(datetime.combine(day, time(10))),
             device=self.device,
-            created_by=self.admin,
+            created_by=self.operator,
             task=task,
             progress_pct=pct,
             quantities=rows,
@@ -531,6 +643,8 @@ class _Seeder:
 
     def _resident(self) -> AppUser:
         """Quien registra los costos de ejemplo: nadie aprueba lo suyo."""
+        if self.resident_user is not None:
+            return self.resident_user
         username = f"residente-{self.org.pk.hex[:8]}"
         user = AppUser.objects.filter(username=username).first()
         if user is None:
@@ -599,23 +713,21 @@ class _Seeder:
         support = store_upload(
             SimpleUploadedFile("factura-ejemplo.pdf", DEMO_PDF, content_type="application/pdf")
         )
-        for cost in COSTS:
+        for cost in self.profile.costs:
             self._cost(
                 project, items, tasks, cost, start + timedelta(days=cost.offset),
                 author=resident, support=support,
             )  # fmt: skip
-        payroll = Cost(0, K.PAYROLL, S.INDIRECT, (), "", "9200000",
-                       "Nómina de dirección de obra", "Nómina interna", DOC.PAYROLL)  # fmt: skip
+        payroll = self.profile.payroll
         day = start + timedelta(days=27)
         while day <= self.today:
             self._cost(project, items, tasks, payroll, day, author=resident, support=support)
             day += timedelta(days=30)
         # Un reverso: factura registrada dos veces.
+        twice = self.profile.duplicate
         duplicate = self._cost(
-            project, items, tasks,
-            Cost(90, K.MATERIALS, S.ITEM, ("2.2",), "", "7200000",
-                 "Material de relleno (factura duplicada)", "Agregados del Río", DOC.INVOICE),
-            start + timedelta(days=90), author=resident, support=support,
+            project, items, tasks, twice, start + timedelta(days=twice.offset), author=resident,
+            support=support,
         )  # fmt: skip
         reversal = CostEntry.objects.create(
             org=self.org,
@@ -637,20 +749,16 @@ class _Seeder:
             decision_note="Factura registrada dos veces",
             reverses=duplicate,
         )
-        CostEntryItem.objects.create(org=self.org, entry=reversal, item=items["2.2"])
+        for code in twice.codes:
+            CostEntryItem.objects.create(org=self.org, entry=reversal, item=items[code])
         # Uno por aprobar (sin soporte) y uno rechazado.
         self._cost(
-            project, items, tasks,
-            Cost(0, K.MATERIALS, S.ITEM, ("4.1",), "", "6400000", "Accesorios de tubería",
-                 "Tuberías y Accesorios SAS", DOC.INVOICE, "Tubería principal"),
-            self.today - timedelta(days=3), author=resident, status=CostStatus.DRAFT,
+            project, items, tasks, self.profile.draft, self.today - timedelta(days=3),
+            author=resident, status=CostStatus.DRAFT,
         )  # fmt: skip
         self._cost(
-            project, items, tasks,
-            Cost(0, K.OTHER, S.INDIRECT, (), "", "850000", "Viáticos de la inspección técnica",
-                 "", DOC.RECEIPT),
-            self.today - timedelta(days=5), author=resident, status=CostStatus.REJECTED,
-            note="Falta la factura",
+            project, items, tasks, self.profile.rejected, self.today - timedelta(days=5),
+            author=resident, status=CostStatus.REJECTED, note="Falta la factura",
         )  # fmt: skip
         self._equipment(project, start, items)
         self._trips(project, start, resident)
@@ -658,14 +766,15 @@ class _Seeder:
     def _equipment(self, project: Project, start: date, items: dict[str, BudgetItem]) -> None:
         """Una retroexcavadora propia: 8 h por semana en la excavación; una de cada tres
         jornadas sin ítem (va a "sin asignar")."""
+        type_code, type_name, code, name, activity = self.profile.equipment
         kind, _ = EquipmentType.objects.get_or_create(
-            org=self.org, code="RET-DEMO", defaults={"name": "Retroexcavadora (ejemplo)"}
+            org=self.org, code=type_code, defaults={"name": type_name}
         )
         machine, _ = Equipment.objects.get_or_create(
             org=self.org,
-            code="RE-DEMO-01",
+            code=code,
             defaults={
-                "name": "Retroexcavadora de ejemplo",
+                "name": name,
                 "equipment_type": kind,
                 "ownership": EquipmentOwnership.OWN,
                 "created_by": self.admin,
@@ -686,7 +795,7 @@ class _Seeder:
                 usage_date=day,
                 start_time=begin,
                 end_time=end,
-                activity="Excavación mecánica",
+                activity=activity,
                 status=EquipmentUsageStatus.COMPLETED,
                 budget_item=None if week % 3 == 2 else items["2.1"],
                 billable_hours=hours,
@@ -698,18 +807,17 @@ class _Seeder:
 
     def _trips(self, project: Project, start: date, resident: AppUser) -> None:
         """Tres viajes de gravas de un transportador (transporte de terceros)."""
-        material, _ = TransportMaterial.objects.get_or_create(org=self.org, name="Gravas (ejemplo)")
+        name, origin, destination, carrier, plate = self.profile.trip
+        material, _ = TransportMaterial.objects.get_or_create(org=self.org, name=name)
         route, _ = TransportRoute.objects.get_or_create(
             org=self.org,
-            origin="Cantera La Esperanza",
-            destination="Obra de ejemplo",
+            origin=origin,
+            destination=destination,
             defaults={"distance_km": Decimal("12.5")},
         )
-        contractor, _ = TransportContractor.objects.get_or_create(
-            org=self.org, name="Transportes de ejemplo"
-        )
+        contractor, _ = TransportContractor.objects.get_or_create(org=self.org, name=carrier)
         vehicle, _ = TransportVehicle.objects.get_or_create(
-            org=self.org, plate="DEMO01", defaults={"contractor": contractor}
+            org=self.org, plate=plate, defaults={"contractor": contractor}
         )
         volume = Decimal("14")
         for offset in (40, 55, 70):
@@ -806,17 +914,17 @@ class _Seeder:
         def day(offset: int) -> date:
             return start + timedelta(days=offset)
 
+        p, n = self.profile, self.names
         # SC-001: movimiento de tierras, con un otrosí y tres actas (la tercera, anulada).
         earthworks = contract(
             ContractData(
                 kind=str(ContractKind.SUBCONTRACT), number="SC-001",
-                purpose="Movimiento de tierras: excavación y rellenos",
-                contractor="Excavaciones Andinas SAS", starts_on=day(30), ends_on=day(150),
+                purpose=p.earthworks.purpose,
+                contractor=p.earthworks.contractor, starts_on=day(30), ends_on=day(150),
                 advance_pct=Decimal("20"), retention_pct=Decimal("5"),
                 lines=(
-                    line("2.1", "2600", "26000", "Excavación frente norte",
-                         "Excavación frente sur"),
-                    line("2.2", "1800", "42000", "Rellenos"),
+                    line("2.1", p.quantity("2.1"), p.earthworks.prices[0], n[3], n[4]),
+                    line("2.2", p.quantity("2.2"), p.earthworks.prices[1], n[5]),
                 ),
                 charges=aiu, deductions=withholdings,
             )
@@ -826,7 +934,7 @@ class _Seeder:
         ).get(item=items["2.1"])
         amendment = contract_services.create_amendment(
             office, project, earthworks.pk,
-            AmendmentData(day(80), "Mayor volumen de excavación en el frente sur", day(200),
+            AmendmentData(day(80), p.amendment, day(200),
                           (IncreaseData(excavation.pk, Decimal("200")),)),
         )  # fmt: skip
         contract_services.approve_amendment(admin, project, earthworks.pk, amendment.pk)
@@ -844,20 +952,20 @@ class _Seeder:
         steel = contract(
             ContractData(
                 kind=str(ContractKind.PIECEWORK), number="DT-001",
-                purpose="Armado de acero de zapatas",
-                contractor="Cuadrilla Pérez", starts_on=day(98), ends_on=day(170),
+                purpose=p.piecework.purpose,
+                contractor=p.piecework.contractor, starts_on=day(98), ends_on=day(170),
                 advance_pct=Decimal("0"), retention_pct=Decimal("0"),
-                lines=(line("3.2", "21000", "1200", "Zapatas eje A", "Zapatas eje B"),),
+                lines=(line("3.2", p.quantity("3.2"), p.piecework.prices[0], n[6], n[7]),),
             )
         )  # fmt: skip
         self._certificate(project, steel.pk, day(98), day(160), author=office, approver=admin)
         # SC-002: redes, con un acta y la liquidación (la prepara el Gestor y aprueba otro).
         networks = contract(
             ContractData(
-                kind=str(ContractKind.SUBCONTRACT), number="SC-002", purpose="Tubería principal",
-                contractor="Tuberías y Accesorios SAS", starts_on=day(150), ends_on=day(260),
+                kind=str(ContractKind.SUBCONTRACT), number="SC-002", purpose=p.networks.purpose,
+                contractor=p.networks.contractor, starts_on=day(150), ends_on=day(260),
                 advance_pct=Decimal("0"), retention_pct=Decimal("5"),
-                lines=(line("4.1", "900", "70000", "Tubería principal"),),
+                lines=(line("4.1", p.quantity("4.1"), p.networks.prices[0], n[8]),),
                 charges=(ChargeSpec(1, "IVA", Decimal("19"), BASE_DIRECT),),
             )
         )  # fmt: skip
@@ -870,10 +978,10 @@ class _Seeder:
         contract(
             ContractData(
                 kind=str(ContractKind.SUBCONTRACT), number="SC-003",
-                purpose="Cámaras de inspección",
-                contractor="Redes del Valle SAS", starts_on=day(196), ends_on=day(256),
+                purpose=p.pending.purpose,
+                contractor=p.pending.contractor, starts_on=day(196), ends_on=day(256),
                 advance_pct=Decimal("10"), retention_pct=Decimal("5"),
-                lines=(line("4.2", "18", "2300000", "Cámaras de inspección"),),
+                lines=(line("4.2", p.quantity("4.2"), p.pending.prices[0], n[9]),),
                 charges=(ChargeSpec(1, "IVA", Decimal("19"), BASE_DIRECT),),
             ),
             approve=False,
@@ -895,10 +1003,12 @@ class _Seeder:
             code: Material.objects.get_or_create(
                 org=self.org, code=code, defaults={"name": name, "unit": unit, "category": cat}
             )[0]
-            for code, name, unit, cat in MATERIALS
+            for code, name, unit, cat in self.profile.materials
         }
-        main = create_warehouse(office, project, "Almacén principal")
-        north = create_warehouse(office, project, "Frente norte")
+        main = create_warehouse(office, project, self.profile.warehouses[0])
+        cement, sand, steel = (code for code, *_ in self.profile.materials[:3])
+        first, second = self.names[6], self.names[7]
+        north = create_warehouse(office, project, self.profile.warehouses[1])
 
         def day(offset: int) -> date:
             return start + timedelta(days=offset)
@@ -909,7 +1019,7 @@ class _Seeder:
         def purchase(kind: Any, warehouse: Any, number: str, offset: int, *lines: Any,
                      approve: bool = True) -> Any:  # fmt: skip
             data = PurchaseData(str(kind), warehouse.pk if warehouse else None,
-                                "Ferretería El Constructor", "900123456", "invoice", number,
+                                *self.profile.supplier, "invoice", number,
                                 day(offset) if offset >= 0 else self.today + timedelta(offset),
                                 tuple(lines))  # fmt: skip
             created = material_purchases.create_purchase(
@@ -929,25 +1039,25 @@ class _Seeder:
             ))  # fmt: skip
 
         W, DIRECT = PurchaseKind.WAREHOUSE, PurchaseKind.DIRECT
-        purchase(W, main, "FE-2001", 95, line("CEM-01", "400", "32000"),
-                 line("ACE-12", "12000", "4100"))  # fmt: skip
-        purchase(W, main, "FE-2002", 120, line("CEM-01", "300", "33500"))
+        purchase(W, main, "FE-2001", 95, line(cement, "400", "32000"),
+                 line(steel, "12000", "4100"))  # fmt: skip
+        purchase(W, main, "FE-2002", 120, line(cement, "300", "33500"))
         purchase(DIRECT, None, "FA-0077", 100,
-                 line("ARE-01", "30", "95000", to_item("3.1", "Zapatas eje A")))  # fmt: skip
-        footing = issue(main, day(100), to_item("3.1", "Zapatas eje A"), "CEM-01", "120")
-        issue(main, day(105), to_item("3.2", "Zapatas eje A"), "ACE-12", "4000")
-        issue(main, day(130), to_item("3.1", "Zapatas eje B"), "CEM-01", "150")
+                 line(sand, "30", "95000", to_item("3.1", first)))  # fmt: skip
+        footing = issue(main, day(100), to_item("3.1", first), cement, "120")
+        issue(main, day(105), to_item("3.2", first), steel, "4000")
+        issue(main, day(130), to_item("3.1", second), cement, "150")
         returned = MaterialIssueLine.objects.get(issue=footing)
         material_movements.create_return(office, project, footing.pk, ReturnData(
             day(110), (ReturnLineData(returned.pk, Decimal("10")),)))  # fmt: skip
-        moved = (IssueLineData(stock["CEM-01"].pk, Decimal("40")),)
+        moved = (IssueLineData(stock[cement].pk, Decimal("40")),)
         material_movements.create_transfer(
             office, project, TransferData(main.pk, north.pk, day(112), moved)
         )
-        expected = StockBalance.objects.get(warehouse=main, material=stock["CEM-01"]).quantity
+        expected = StockBalance.objects.get(warehouse=main, material=stock[cement]).quantity
         adjustment = material_adjustments.create_adjustment(office, project, AdjustmentData(
             main.pk, day(140), INDIRECT,
-            (AdjustmentLineData(stock["CEM-01"].pk, expected - Decimal("2")),)))  # fmt: skip
+            (AdjustmentLineData(stock[cement].pk, expected - Decimal("2")),)))  # fmt: skip
         material_adjustments.attach_count(office, project, adjustment.pk, self._upload(),
                                           "acta-de-conteo.pdf")  # fmt: skip
         material_adjustments.approve_adjustment(admin, project, adjustment.pk)
@@ -956,8 +1066,8 @@ class _Seeder:
                                            "reporte-firmado.pdf")  # fmt: skip
         material_cuts.approve_cut(admin, project, cut.pk)
         # Después del corte: una salida sin cortar vieja (aviso) y una compra por aprobar.
-        issue(north, self.today - timedelta(days=35), INDIRECT, "CEM-01", "5")
-        purchase(W, main, "FE-2003", -2, line("ACE-12", "2000", "4200"), approve=False)
+        issue(north, self.today - timedelta(days=35), INDIRECT, cement, "5")
+        purchase(W, main, "FE-2003", -2, line(steel, "2000", "4200"), approve=False)
 
     def _labor(
         self,
@@ -985,7 +1095,7 @@ class _Seeder:
                 "Prestaciones, seguridad social, parafiscales y dotación",
             )
         crew = []
-        for number, name, position, wage in WORKERS:
+        for number, name, position, wage in self.profile.workers:
             worker = Worker.objects.filter(org=self.org, document_type="CC",
                                            document_number=number).first()  # fmt: skip
             if worker is None:
@@ -995,39 +1105,45 @@ class _Seeder:
             labor_assignments.create_assignment(office, project,
                                                 AssignmentData(worker.pk, hired, None))  # fmt: skip
             crew.append(worker)
-        if Timesheet.objects.filter(org=self.org).exists():
-            # Otro proyecto de ejemplo en la misma organización: el registro ya tiene tareo esos
+        if TimesheetLine.objects.filter(org=self.org, worker__in=crew).exists():
+            # Otro proyecto de ejemplo con la misma cuadrilla: el registro ya tiene tareo esos
             # días y el tope de 1,5 jornales (entre obras) rechazaría una planilla igual.
             return
         monday = start + timedelta(days=98)
-        week = (monday, monday + timedelta(days=6))
         footing = DestinationData(str(CostScope.ITEM), (items["3.1"].pk,),
-                                  task_id=tasks["Zapatas eje A"].pk)  # fmt: skip
-        approved = labor_timesheets.create_timesheet(office, project, *week)
-        days = [monday + timedelta(days=n) for n in range(6)]  # lunes a sábado
-        lines = [
-            TareoLineData(worker.pk, day, footing if n % 2 == 0 else INDIRECT,
-                     Decimal("1") if day.weekday() < 5 else Decimal("0.5"))
-            for n, worker in enumerate(crew)
-            for day in days
-        ]  # fmt: skip
-        labor_timesheets.save_lines(office, project, approved.pk, lines, days)
-        labor_timesheets.attach_signed(office, project, approved.pk, self._upload(),
-                                       "planilla-firmada.pdf")  # fmt: skip
-        labor_approval.approve_timesheet(admin, project, approved.pk)
+                                  task_id=tasks[self.names[6]].pk)  # fmt: skip
+        for number in range(self.profile.timesheet_weeks):
+            begin = monday + timedelta(days=7 * number)
+            approved = labor_timesheets.create_timesheet(
+                office, project, begin, begin + timedelta(days=6)
+            )
+            days = [begin + timedelta(days=n) for n in range(6)]  # lunes a sábado
+            lines = [
+                TareoLineData(worker.pk, day, footing if n % 2 == 0 else INDIRECT,
+                         Decimal("1") if day.weekday() < 5 else Decimal("0.5"))
+                for n, worker in enumerate(crew)
+                for day in days
+            ]  # fmt: skip
+            labor_timesheets.save_lines(office, project, approved.pk, lines, days)
+            labor_timesheets.attach_signed(office, project, approved.pk, self._upload(),
+                                           "planilla-firmada.pdf")  # fmt: skip
+            labor_approval.approve_timesheet(admin, project, approved.pk)
         # La semana siguiente, en borrador (sin firmar).
-        following = (week[0] + timedelta(days=7), week[1] + timedelta(days=7))
-        draft = labor_timesheets.create_timesheet(office, project, *following)
+        following = monday + timedelta(days=7 * self.profile.timesheet_weeks)
+        draft = labor_timesheets.create_timesheet(
+            office, project, following, following + timedelta(days=6)
+        )
         labor_timesheets.save_lines(
             office, project, draft.pk,
-            [TareoLineData(crew[0].pk, following[0], INDIRECT, Decimal("1"))], [following[0]],
+            [TareoLineData(crew[0].pk, following, INDIRECT, Decimal("1"))], [following],
         )  # fmt: skip
         # La nómina del mes de la planilla aprobada (pagado un poco más que lo tareado).
         month_start = monday.replace(day=1)
         month_end = (month_start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
         book = to_xlsx_book([("Nómina", ["Tipo de documento", "Número de documento",
                                          "Total pagado"],
-                              [["CC", number, "800000"] for number, *_ in WORKERS])])  # fmt: skip
+                              [["CC", number, "800000"]
+                               for number, *_ in self.profile.workers])])  # fmt: skip
         preview = labor_payroll.preview(admin, book, month_start, month_end, "nomina-ejemplo.xlsx")
         labor_payroll.apply(admin, preview.token)
 
