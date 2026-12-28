@@ -42,10 +42,10 @@ docs/operacion/demo.md, docs/adr/0055-marca-de-organizacion-de-demo.md
   las FK `DEFERRABLE INITIALLY DEFERRED`, así que la integridad se verifica al confirmar), luego
   las tablas m2m de los usuarios de la demo, `app_user` y `organization`. Si algo de **fuera** de
   la demo apunta a una fila borrada, el `COMMIT` falla y no se borra nada (la BD es la red).
-  Los dos disparadores de inmutabilidad de `period_snapshot*` (cierre mensual) se desactivan con
-  `ALTER TABLE … DISABLE TRIGGER <nombre>` y se reactivan **en la misma transacción** (nadie más
-  los ve apagados: la tabla queda bloqueada hasta el commit). No se usa
-  `session_replication_role` porque apagaría también las FK.
+  Las fotos del cierre (`period_snapshot*`) siguen inmutables: tras la revisión (I2) ya **no** se
+  apagan sus disparadores con `ALTER TABLE` (bloqueo exclusivo de una tabla compartida). La
+  migración 0046 solo admite el `DELETE` de la org que la purga nombra con
+  `SET LOCAL suno.purge_org`; con `lock_timeout` de 5 s la purga se rinde y pide reintentar.
   La auditoría de la org se borra con ella (es de la org); el comando informa en consola.
 - **⚑4 Blobs:** antes de borrar se reúnen los `sha256` que la demo referencia (todas las FK a
   `Blob` desde tablas con `org_id`); tras borrar, los que ya nadie referencia se borran de `blob` y
@@ -103,3 +103,15 @@ docs/operacion/demo.md, docs/adr/0055-marca-de-organizacion-de-demo.md
    seguridad del borrado, negativa sin `--allow-production`, humo de páginas por rol.
 8. Docs `docs/operacion/demo.md` (+ enlace en `despliegue.md` y `README.md` de operación).
 9. ruff, mypy, pruebas de los sembradores, suite completa y una corrida real.
+
+## Revisión de código (2026-12-28)
+
+- **I1:** la prueba de aislamiento siembra una segunda copia **completa y sin marca** (otro nombre y
+  otro prefijo de usuarios) y compara tabla por tabla (filas y hash del contenido) antes y después
+  de un `--delete` fallido y de uno exitoso; sus fotos de cierre siguen protegidas.
+- **I2:** sin DDL (ver ⚑3): migración 0046, `SET LOCAL suno.purge_org` y `lock_timeout`.
+- **M1–M6:** blobs recientes conservados y candidatos bloqueados `FOR UPDATE`; fallos del almacén
+  contados sin romper; `--reset` valida nombres antes de borrar; purga en el log; axes y
+  `rate_limit_bucket` de los usuarios de la demo; comentario del modo de las constraints al anidar.
+- **M7 (para la descripción del PR):** por decisión del coordinador se deja como está; hay que
+  mencionarlo en la descripción del PR.

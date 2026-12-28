@@ -3,38 +3,50 @@
 Solo una organización con `is_demo=True` y el nombre pedido. Se borra por introspección: cada tabla
 con `org_id`, las tablas m2m de sus usuarios, `app_user` y `organization`, con `DELETE` crudo y en
 una sola transacción. En PostgreSQL las FK de Django son `DEFERRABLE INITIALLY DEFERRED`: el orden
-no importa y la integridad se comprueba al confirmar. Si algo **fuera** de la demo apunta a una fila
-borrada, el `COMMIT` falla y no se borra nada.
+no importa y la integridad se comprueba al final. Si algo **fuera** de la demo apunta a una fila
+borrada, falla y no se borra nada.
 
-Los dos disparadores que hacen inmutable la foto del cierre mensual se apagan y se vuelven a
-encender dentro de la misma transacción (`ALTER TABLE` bloquea la tabla hasta el commit: nadie más
-los ve apagados). Los blobs que solo usaba la demo se borran de `blob` y, tras confirmar, del
-almacén configurado.
+Las fotos del cierre mensual son inmutables (disparadores de 0033): la migración 0046 solo deja
+borrar las filas de la organización que la transacción nombra en `suno.purge_org` (`SET LOCAL`).
+Sin DDL: no se bloquea ninguna tabla compartida. También se borran los intentos de acceso (axes) y
+las ventanas de rate limiting de sus usuarios, y los blobs que solo usaba la demo (de `blob` y,
+tras confirmar, del almacén), salvo los recientes.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from axes.models import AccessAttempt, AccessFailureLog, AccessLog
 from django.apps import apps
-from django.db import connection, models, transaction
+from django.conf import settings
+from django.db import OperationalError, connection, models, transaction
+from django.utils import timezone
 
 from suno.attachments.storage import get_blob_store
-from suno.core.models import AppUser, Blob, Organization
+from suno.core import ratelimit
+from suno.core.models import AppUser, Blob, Organization, RateLimitBucket
 
-__all__ = ["DemoRefused", "PurgeResult", "find_demo", "org_tables", "purge"]
+__all__ = ["DemoBusy", "DemoRefused", "PurgeResult", "find_demo", "org_tables", "purge"]
 
-#: (tabla, disparador) de inmutabilidad que impiden borrar las fotos del cierre (0033_closing).
-IMMUTABLE_TRIGGERS = (
-    ("period_snapshot", "period_snapshot_immutable"),
-    ("period_snapshot_budget_version", "period_snapshot_budget_version_immutable"),
-)
+logger = logging.getLogger(__name__)
+
+#: Cuánto espera un bloqueo antes de rendirse (una fila de la demo en uso por otra sesión).
+LOCK_TIMEOUT = "5s"
+#: Código de PostgreSQL de `lock_timeout` (lock_not_available).
+LOCK_NOT_AVAILABLE = "55P03"
 
 
 class DemoRefused(Exception):
     """La organización no es la demo (sin marca, otro nombre) o no se puede tocar."""
+
+
+class DemoBusy(Exception):
+    """Otra sesión tiene bloqueada alguna fila de la demo: no se borró nada; reintentar."""
 
 
 @dataclass
@@ -43,6 +55,10 @@ class PurgeResult:
     tables: int = 0
     users: int = 0
     blobs: list[str] = field(default_factory=list)
+    #: Blobs huérfanos que no se borran por recientes (los podría estar reusando una subida).
+    recent: int = 0
+    #: Archivos que el almacén no pudo borrar (se informa; el borrado en la BD ya quedó).
+    store_failures: int = 0
 
 
 def find_demo(name: str) -> Organization | None:
@@ -138,62 +154,103 @@ def _delete(table: str, column: str, values: list[Any]) -> int:
         return int(cursor.rowcount)
 
 
-def _triggers(action: str) -> None:
+def _execute(sql: str, params: list[Any] | None = None) -> None:
     with connection.cursor() as cursor:
-        for table, trigger in IMMUTABLE_TRIGGERS:
-            cursor.execute(
-                f"ALTER TABLE {connection.ops.quote_name(table)} {action} TRIGGER "
-                f"{connection.ops.quote_name(trigger)}"
-            )
+        cursor.execute(sql, params)
+
+
+def _blob_margin() -> timedelta:
+    """El mismo margen que el GC de adjuntos: un blob más nuevo puede estar en plena subida."""
+    return timedelta(hours=int(settings.ATTACHMENT_UNCONFIRMED_MAX_AGE_HOURS))
 
 
 def purge(org: Organization, *, name: str) -> PurgeResult:
     """Borra la organización de demo `org` entera. Se niega si no lleva la marca o si el nombre no
-    coincide (las dos cosas se vuelven a leer bajo bloqueo)."""
+    coincide (las dos cosas se vuelven a leer bajo bloqueo). `DemoBusy` si un bloqueo no llega
+    en `LOCK_TIMEOUT`: no se borró nada."""
+    try:
+        return _purge(org, name=name)
+    except OperationalError as exc:
+        if getattr(exc.__cause__, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+            raise DemoBusy(
+                "Otra sesión está usando filas de la demo y no se liberaron a tiempo; no se borró "
+                "nada. Reintenta en unos minutos."
+            ) from exc
+        raise
+
+
+def _purge(org: Organization, *, name: str) -> PurgeResult:
     result = PurgeResult()
     with transaction.atomic():
+        # Todo `SET LOCAL`: vale hasta el fin de la transacción exterior (si esta va anidada, la
+        # de quien llama) y nunca sale de ella.
+        _execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
         locked = Organization.objects.select_for_update().filter(pk=org.pk).first()
         if locked is None or not locked.is_demo or locked.name != name:
             raise DemoRefused(
                 f"«{name}» no es una organización de demo creada por seed_portfolio_demo."
             )
-        users = list(AppUser.objects.filter(org=locked).values_list("pk", flat=True))
+        # Los disparadores de las fotos del cierre (0046) solo dejan borrar las de esta org.
+        _execute("SELECT set_config('suno.purge_org', %s, true)", [str(locked.pk)])
+        users = list(AppUser.objects.filter(org=locked).values_list("pk", "username"))
         shas = _demo_blobs(locked.pk)
-        # `ALTER TABLE` no admite comprobaciones de FK pendientes en la tabla: se disparan antes
-        # (inmediatas) y se vuelven a diferir para borrar en cualquier orden.
-        _constraints("IMMEDIATE")
-        _triggers("DISABLE")
-        _constraints("DEFERRED")
+        # Las FK de Django ya son diferidas; esto también difiere las que alguien hubiera puesto
+        # inmediatas antes en la misma transacción. Al anidar, el modo que se deja al final
+        # (`DEFERRED`, el de siempre) es también el de la transacción de quien llama.
+        _execute("SET CONSTRAINTS ALL DEFERRED")
         for model, column in org_tables():
             deleted = _delete(model._meta.db_table, column, [locked.pk])
             result.rows += deleted
             result.tables += 1 if deleted else 0
         if users:
+            ids = [pk for pk, _ in users]
+            names = [username for _, username in users]
             for model, column in _user_link_tables():
-                result.rows += _delete(model._meta.db_table, column, users)
+                result.rows += _delete(model._meta.db_table, column, ids)
+            for log in (AccessAttempt, AccessLog, AccessFailureLog):
+                result.rows += log.objects.filter(username__in=names).delete()[0]
+            keys = [key for pk in ids for key in ratelimit.user_keys(str(pk))]
+            result.rows += RateLimitBucket.objects.filter(key__in=keys).delete()[0]
             result.users = _delete(AppUser._meta.db_table, "org_id", [locked.pk])
         result.rows += _delete(Organization._meta.db_table, "id", [locked.pk]) + result.users
-        # Solo los que son filas de `blob` (un `sha256` suelto puede ser de una capa o un correo).
-        unused = shas - _still_used(shas)
-        orphans = sorted(Blob.objects.filter(pk__in=unused).values_list("sha256", flat=True))
+        # Solo filas de `blob` (un `sha256` suelto puede ser de una capa o un correo), bloqueadas
+        # antes de mirar si alguien más las usa, y sin las recientes.
+        candidates = set(
+            Blob.objects.select_for_update().filter(pk__in=shas).values_list("sha256", flat=True)
+        )
+        unused = candidates - _still_used(candidates)
+        threshold = timezone.now() - _blob_margin()
+        orphans = sorted(
+            Blob.objects.filter(pk__in=unused, created_at__lte=threshold).values_list(
+                "sha256", flat=True
+            )
+        )
+        result.recent = len(unused) - len(orphans)
         if orphans:
             _delete(Blob._meta.db_table, "sha256", orphans)
         # Las FK diferidas se comprueban aquí: si algo de fuera apuntaba a la demo, falla y la
-        # transacción entera se revierte.
-        _constraints("IMMEDIATE")
-        _triggers("ENABLE")
-        _constraints("DEFERRED")
+        # transacción entera se revierte. Luego se vuelve al modo de siempre (ver arriba).
+        _execute("SET CONSTRAINTS ALL IMMEDIATE")
+        _execute("SET CONSTRAINTS ALL DEFERRED")
         result.blobs = orphans
+        logger.warning(
+            "Demo de portafolio borrada: org=%s filas=%s usuarios=%s blobs=%s recientes=%s",
+            locked.pk, result.rows, result.users, len(orphans), result.recent,
+        )  # fmt: skip
 
         def drop_bytes() -> None:
-            store = get_blob_store()
+            try:
+                store = get_blob_store()
+            except Exception:  # sin almacén no se borra nada, pero la BD ya quedó limpia
+                result.store_failures = len(orphans)
+                logger.warning("No se pudo abrir el almacén para borrar los blobs de la demo")
+                return
             for sha in orphans:
-                store.delete(sha)
+                try:
+                    store.delete(sha)
+                except Exception:  # un archivo que no se borra no detiene nada
+                    result.store_failures += 1
+                    logger.warning("No se pudo borrar del almacén el blob %s de la demo", sha)
 
         transaction.on_commit(drop_bytes)
     return result
-
-
-def _constraints(mode: str) -> None:
-    with connection.cursor() as cursor:
-        cursor.execute(f"SET CONSTRAINTS ALL {mode}")

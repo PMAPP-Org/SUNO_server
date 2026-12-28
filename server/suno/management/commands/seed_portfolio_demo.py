@@ -17,7 +17,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import IntegrityError
 
 from suno.core.models import Organization
-from suno.demo.purge import DemoRefused, find_demo, purge
+from suno.demo.purge import DemoBusy, DemoRefused, find_demo, purge
 from suno.demo.seeder import DEMO_NAME, NameTaken, check_free, create_demo
 from suno.demo.users import USERS
 
@@ -51,6 +51,9 @@ class Command(BaseCommand):
                     f"No hay una organización de demo «{name}» (con la marca de demo): no se "
                     "borra nada."
                 )
+            if options["reset"]:
+                # Antes de borrar: si no se podría volver a crear, no se borra.
+                self._check_free(name, exclude=demo)
             self._purge(demo, name)
             if options["delete"]:
                 return
@@ -67,7 +70,7 @@ class Command(BaseCommand):
             raise CommandError(
                 f"Algo fuera de la demo apunta a sus filas; no se borró nada. Detalle: {exc}"
             ) from exc
-        except DemoRefused as exc:
+        except (DemoRefused, DemoBusy) as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(
             self.style.SUCCESS(
@@ -75,10 +78,22 @@ class Command(BaseCommand):
                 f"{result.users} usuarios y {len(result.blobs)} archivos."
             )
         )
+        if result.recent:
+            self.stdout.write(
+                f"  {result.recent} archivos recientes se conservan (los recoge el GC si nadie "
+                "los usa)."
+            )
+        if result.store_failures:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  {result.store_failures} archivos no se pudieron borrar del almacenamiento "
+                    "(la base de datos ya está limpia); ver el log."
+                )
+            )
 
-    def _check_free(self, name: str) -> None:
+    def _check_free(self, name: str, exclude: Organization | None = None) -> None:
         try:
-            check_free(name)
+            check_free(name, exclude=exclude)
         except NameTaken as exc:
             raise CommandError(str(exc)) from exc
 

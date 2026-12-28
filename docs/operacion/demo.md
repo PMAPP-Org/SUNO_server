@@ -46,9 +46,9 @@ Uno por rol. **Las contraseñas se imprimen una sola vez** en la consola y no se
 
 `--delete` (y `--reset`) borran la organización de demo **entera**: usuarios, obras, adjuntos, auditoría y todo lo que cuelga de ella. Solo una organización con la **marca de demo** (que pone este comando) **y** el nombre pedido; una organización normal, aunque se llame igual, no se toca nunca. Si algo de otra organización apuntara a una fila de la demo, la base de datos lo detecta al confirmar y no se borra nada.
 
-Los archivos (fotos y PDF) que solo usaba la demo se borran también del almacenamiento configurado (disco o S3/R2). Las capas GeoJSON quedan en el almacenamiento (el puerto no las borra), pero su contenido es fijo: al regenerar se reutiliza el mismo archivo.
+Los archivos (fotos y PDF) que solo usaba la demo se borran también del almacenamiento configurado (disco o S3/R2), salvo los subidos hace menos de 24 h (el mismo margen del recolector de adjuntos; si nadie los usa, los recoge él). Si el almacenamiento falla al borrar un archivo, el comando lo informa y sigue: la base de datos ya quedó limpia. Las capas GeoJSON quedan en el almacenamiento (el puerto no las borra), pero su contenido es fijo: al regenerar se reutiliza el mismo archivo.
 
-Para borrar, el usuario de la base de datos debe ser dueño de las tablas (es el que corre las migraciones): el comando apaga y vuelve a encender, dentro de la misma transacción, los dos disparadores que hacen inmutable la foto del cierre mensual.
+Las fotos del cierre mensual de la demo se pueden borrar porque la purga se identifica dentro de su transacción (`suno.purge_org`, migración 0046); las de cualquier otra organización siguen inmutables. El borrado no bloquea tablas compartidas: si alguna fila de la demo está en uso por otra sesión más de 5 s, se rinde sin borrar nada y dice que se reintente. Queda en el log del contenedor `api` (nivel `WARNING`, sin contraseñas).
 
 ## Datos ficticios
 

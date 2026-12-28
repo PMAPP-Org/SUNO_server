@@ -54,7 +54,7 @@ from suno.core.models import (
 )
 from suno.demo import closing, correspondence, equipment, fieldwork, inventory, schedule
 from suno.demo.profiles import PROFILES, PortfolioProfile
-from suno.demo.users import USERS, create_users, grant_roles
+from suno.demo.users import DEFAULT_PREFIX, create_users, grant_roles, usernames
 from suno.management.commands.seed_control_demo import ControlSeeder
 from suno.sync.changeseq import acquire_org_lock
 
@@ -86,19 +86,23 @@ class NameTaken(Exception):
     """El nombre o algún usuario `demo-*` ya existen fuera de la demo (⚑2 del plan)."""
 
 
-def check_free(name: str) -> None:
+def check_free(
+    name: str, *, prefix: str = DEFAULT_PREFIX, exclude: Organization | None = None
+) -> None:
     """Antes de escribir nada: ni una organización con ese nombre (con o sin marca) ni los
-    usuarios de la demo en otra parte."""
-    if Organization.objects.filter(name=name).exists():
+    usuarios de la demo en otra parte. `exclude`: la demo que se va a regenerar (`--reset` lo
+    comprueba antes de borrarla, para no quedarse sin demo por un nombre ocupado)."""
+    others = Organization.objects.filter(name=name)
+    users = AppUser.objects.filter(username__in=usernames(prefix))
+    if exclude is not None:
+        others = others.exclude(pk=exclude.pk)
+        users = users.exclude(org=exclude)
+    if others.exists():
         raise NameTaken(
             f"Ya existe una organización «{name}» que no es la demo. No se crea otra con el "
             "mismo nombre: usa --org-name."
         )
-    taken = sorted(
-        AppUser.objects.filter(username__in=[spec.username for spec in USERS]).values_list(
-            "username", flat=True
-        )
-    )
+    taken = sorted(users.values_list("username", flat=True))
     if taken:
         raise NameTaken(
             f"Ya existen los usuarios {', '.join(taken)} fuera de la demo; no se tocan."
@@ -152,13 +156,18 @@ def _leaves(seeder: ControlSeeder) -> list[Task]:
     return [task for task in seeder.tasks.values() if not task.is_summary]
 
 
-def create_demo(name: str = DEMO_NAME) -> DemoResult:
-    """Crea la demo completa. Quien llama ya comprobó que no exista (ni con ni sin marca)."""
+def create_demo(
+    name: str = DEMO_NAME, *, prefix: str = DEFAULT_PREFIX, is_demo: bool = True
+) -> DemoResult:
+    """Crea la demo completa. Quien llama ya comprobó que no exista (ni con ni sin marca).
+
+    `prefix` e `is_demo=False` solo los usan las pruebas: una copia completa *sin marca* que el
+    borrado nunca debe tocar."""
     started = clock.monotonic()
     rng = random.Random(SEED)  # nosec B311 - datos de muestra, no secretos
     with transaction.atomic():
-        org = Organization.objects.create(name=name, is_demo=True)
-        users, passwords = create_users(org)
+        org = Organization.objects.create(name=name, is_demo=is_demo)
+        users, passwords = create_users(org, prefix)
         acquire_org_lock(org.pk)
         owner = users["owner"]
         seeders: list[tuple[PortfolioProfile, ControlSeeder, Project]] = []

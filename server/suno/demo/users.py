@@ -20,7 +20,16 @@ from suno.core.access_services import set_project_roles, set_section_grant
 from suno.core.context import RequestContext
 from suno.core.models import AppUser, Membership, Organization, Project, Role
 
-__all__ = ["DEMO_DOMAIN", "USERS", "DemoUser", "generate_password", "create_users", "grant_roles"]
+__all__ = [
+    "DEFAULT_PREFIX",
+    "DEMO_DOMAIN",
+    "USERS",
+    "DemoUser",
+    "create_users",
+    "generate_password",
+    "grant_roles",
+    "usernames",
+]
 
 #: Dominio reservado (RFC 2606): ningún correo de la demo puede llegar a nadie.
 DEMO_DOMAIN = "demo.suno.invalid"
@@ -33,6 +42,18 @@ class DemoUser:
     display_name: str
     role: Any
     label: str
+
+    def name_with(self, prefix: str) -> str:
+        """El usuario con otro prefijo (`demo-gestor` → `<prefijo>-gestor`)."""
+        return f"{prefix}-{self.username.split('-', 1)[1]}"
+
+
+#: Prefijo de los usuarios de la demo; las pruebas siembran otra copia con otro.
+DEFAULT_PREFIX = "demo"
+
+
+def usernames(prefix: str = DEFAULT_PREFIX) -> list[str]:
+    return [spec.name_with(prefix) for spec in USERS]
 
 
 USERS = (
@@ -66,15 +87,17 @@ def generate_password(user: AppUser | None = None, length: int = 20) -> str:
         return candidate
 
 
-def create_users(org: Organization) -> tuple[dict[str, AppUser], dict[str, str]]:
+def create_users(
+    org: Organization, prefix: str = DEFAULT_PREFIX
+) -> tuple[dict[str, AppUser], dict[str, str]]:
     """Crea los usuarios y sus membresías. Devuelve los usuarios por clave y las contraseñas por
     usuario (solo en memoria: el comando las imprime una vez)."""
     users: dict[str, AppUser] = {}
     passwords: dict[str, str] = {}
     for spec in USERS:
         user = AppUser.objects.create_user(
-            username=spec.username,
-            email=f"{spec.username}@{DEMO_DOMAIN}",
+            username=spec.name_with(prefix),
+            email=f"{spec.name_with(prefix)}@{DEMO_DOMAIN}",
             password=None,
             org=org,
             display_name=spec.display_name,
@@ -86,7 +109,7 @@ def create_users(org: Organization) -> tuple[dict[str, AppUser], dict[str, str]]
         user.save(update_fields=["password"])
         Membership.objects.create(org=org, user=user, role=spec.role)
         users[spec.key] = user
-        passwords[spec.username] = password
+        passwords[spec.name_with(prefix)] = password
     return users, passwords
 
 

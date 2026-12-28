@@ -2,22 +2,27 @@
 
 from __future__ import annotations
 
+import importlib
 import tempfile
 import unittest
 import unittest.mock as mock
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from typing import Any
 
+from axes.models import AccessAttempt
 from django.contrib.auth.password_validation import validate_password
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import connection
+from django.db import DatabaseError, connection, transaction
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from suno.authn.tests.factories import make_org, make_user
+from suno.core import ratelimit
 from suno.core.models import (
     AppUser,
+    AuditEvent,
     Blob,
     BudgetVersion,
     CostEntry,
@@ -25,13 +30,15 @@ from suno.core.models import (
     InventoryMaterialRequest,
     Organization,
     Project,
+    RateLimitBucket,
     Record,
+    RecordAttachment,
     RecordReview,
     Role,
 )
 from suno.core.tests.dbsupport import SKIP_REASON, setup_test_database, teardown_test_database
-from suno.demo.purge import org_tables
-from suno.demo.seeder import DEMO_NAME, count_by_module
+from suno.demo.purge import org_tables, purge
+from suno.demo.seeder import DEMO_NAME, count_by_module, create_demo
 from suno.demo.users import DEMO_DOMAIN, USERS
 
 setUpModule = setup_test_database
@@ -269,21 +276,36 @@ class PortfolioDemoLifecycleTests(_Fixed):
             seed()
         self.assertFalse(Organization.objects.filter(name=DEMO_NAME).exists())
 
-    def test_reset_and_delete_leave_nothing_and_spare_the_rest(self) -> None:
-        other = make_org("Constructora real (prueba)")
-        admin = make_user(other, username="admin-otra", role=Role.ADMIN)
-        call_command(
-            "seed_control_demo", "--org-name=Constructora real (prueba)", "--allow-production",
-            stdout=StringIO(),
-        )  # fmt: skip
-        other_rows = rows_of(other.pk)
-        blobs_of_other = set(Blob.objects.values_list("sha256", flat=True))
+    def test_reset_checks_the_names_before_deleting(self) -> None:
+        """M3: si después no se podría volver a crear, `--reset` no borra la demo."""
+        seed()
+        demo = Organization.objects.get(name=DEMO_NAME, is_demo=True)
+        before = fingerprint(demo.pk)
+        AppUser.objects.filter(username="demo-lector").update(username="demo-lector-tmp")
+        other = make_org("Otra organización")
+        make_user(other, username="demo-lector", role=Role.VIEWER)
+        with self.assertRaises(CommandError):
+            seed("--reset")
+        self.assertEqual(fingerprint(demo.pk), before)
 
+    def test_reset_gives_the_same_demo_and_cleans_logins_and_limits(self) -> None:
         seed()
         first = Organization.objects.get(name=DEMO_NAME, is_demo=True)
         counts = count_by_module(first)
-        demo_blobs = set(Blob.objects.values_list("sha256", flat=True)) - blobs_of_other
-        self.assertTrue(demo_blobs)
+        reader = AppUser.objects.get(username="demo-lector")
+        AccessAttempt.objects.create(
+            username="demo-lector", ip_address="192.0.2.1", user_agent="prueba",
+            failures_since_start=2,
+        )  # fmt: skip
+        keys = ratelimit.user_keys(str(reader.pk))
+        now = timezone.now()
+        RateLimitBucket.objects.bulk_create(
+            RateLimitBucket(key=key, window_start=now, hits=1) for key in keys
+        )
+        outsider = AccessAttempt.objects.create(
+            username="alguien-real", ip_address="192.0.2.2", user_agent="prueba",
+            failures_since_start=1,
+        )  # fmt: skip
 
         output = seed("--reset")
         self.assertIn("borrada", output)
@@ -295,32 +317,165 @@ class PortfolioDemoLifecycleTests(_Fixed):
             {k: v for k, v in recounted.items() if k != "auditoría"},
             {k: v for k, v in counts.items() if k != "auditoría"},
         )
+        # M5: sin intentos de acceso ni ventanas de rate limiting de la demo; los demás, intactos.
+        self.assertFalse(AccessAttempt.objects.filter(username="demo-lector").exists())
+        self.assertFalse(RateLimitBucket.objects.filter(key__in=keys).exists())
+        self.assertTrue(AccessAttempt.objects.filter(pk=outsider.pk).exists())
 
-        # Si algo de fuera apunta a la demo, la BD lo detecta y no se borra nada.
-        from suno.core.models import AuditEvent
+    def test_blobs_only_the_old_ones_and_store_failures_do_not_stop(self) -> None:
+        """M1 y M2: los blobs recientes se quedan; si el almacén falla, se informa y sigue."""
+        seed()
+        demo = Organization.objects.get(name=DEMO_NAME, is_demo=True)
+        shas = set(RecordAttachment.objects.filter(org=demo).values_list("blob_id", flat=True))
+        self.assertTrue(shas)
+        output = seed("--reset")
+        self.assertIn("archivos recientes se conservan", output)
+        self.assertEqual(set(Blob.objects.filter(pk__in=shas).values_list("pk", flat=True)), shas)
 
+        # Viejos: se borran de la BD; si el almacén falla, se cuenta sin romper nada.
+        demo = Organization.objects.get(name=DEMO_NAME, is_demo=True)
+        Blob.objects.filter(pk__in=shas).update(created_at=timezone.now() - timedelta(days=3))
+        failing = mock.Mock()
+        failing.delete.side_effect = OSError("almacén caído")
+        with mock.patch("suno.demo.purge.get_blob_store", return_value=failing):
+            with self.captureOnCommitCallbacks() as callbacks:
+                result = purge(demo, name=DEMO_NAME)
+            # La lista se llena al salir del bloque: se ejecutan con el almacén que falla.
+            for callback in callbacks:
+                callback()
+        self.assertFalse(Blob.objects.filter(pk__in=shas).exists())
+        self.assertTrue(shas <= set(result.blobs))
+        self.assertEqual(result.store_failures, len(result.blobs))
+        self.assertEqual(failing.delete.call_count, len(result.blobs))
+
+    def test_delete_spares_a_full_unmarked_copy_table_by_table(self) -> None:
+        """I1: otra organización con datos en todas partes (cierres, correspondencia, inventario,
+        registros con fotos, preoperacionales, capas) queda idéntica, tabla por tabla, tras un
+        borrado fallido y uno exitoso, y sus fotos de cierre siguen protegidas."""
+        other = create_demo(OTHER_NAME, prefix="real", is_demo=False).org
+        other_counts = count_by_module(other)
+        for label in ("meses cerrados", "comunicaciones", "solicitudes de inventario",
+                      "fotos", "preoperacionales", "capas"):  # fmt: skip
+            self.assertGreater(other_counts[label], 0, label)
+        blobs_of_other = set(
+            RecordAttachment.objects.filter(org=other).values_list("blob_id", flat=True)
+        )
+        seed()
+        demo = Organization.objects.get(name=DEMO_NAME, is_demo=True)
+        before = fingerprint(other.pk)
+        other_users = fingerprint_users(other.pk)
+
+        # La migración 0046: con la variable de la purga puesta a la demo, una foto de OTRA
+        # organización sigue sin poder borrarse; sin variable, tampoco; con la suya, sí.
+        self.assert_snapshot_delete_fails(other.pk, purge_org=demo.pk)
+        self.assert_snapshot_delete_fails(other.pk, purge_org=None)
+        with transaction.atomic():
+            set_purge_org(demo.pk)
+            with connection.cursor() as cursor:
+                cursor.execute("DELETE FROM period_snapshot_budget_version WHERE org_id = %s",
+                               [demo.pk])  # fmt: skip
+                cursor.execute("DELETE FROM period_snapshot WHERE org_id = %s", [demo.pk])
+                self.assertGreater(cursor.rowcount, 0)
+            transaction.set_rollback(True)
+
+        # Un borrado fallido (algo de fuera apunta a la demo) no toca nada.
         outsider = AuditEvent.objects.create(
             org=other, actor=AppUser.objects.get(username="demo-lector"), action="prueba",
             target="demo",
         )  # fmt: skip
-        kept = rows_of(second.pk)
+        kept = fingerprint(demo.pk)
         with self.assertRaises(CommandError):
             seed("--delete")
-        self.assertEqual(rows_of(second.pk), kept)
+        self.assertEqual(fingerprint(demo.pk), kept)
         outsider.delete()
+        self.assertEqual(fingerprint(other.pk), before)
 
-        with self.captureOnCommitCallbacks(execute=True):
-            seed("--delete")
-        self.assertFalse(Organization.objects.filter(pk=second.pk).exists())
-        self.assertEqual(rows_of(second.pk), {})
+        seed("--delete")
+        self.assertFalse(Organization.objects.filter(pk=demo.pk).exists())
+        self.assertEqual(rows_of(demo.pk), {})
         self.assertFalse(AppUser.objects.filter(username__startswith="demo-").exists())
-        # Los blobs que solo usaba la demo se van; los de la otra organización (el PDF de ejemplo
-        # es el mismo contenido) se quedan.
-        remaining = set(Blob.objects.values_list("sha256", flat=True))
-        self.assertEqual(remaining & demo_blobs, set())
-        self.assertTrue(blobs_of_other <= remaining)
-        # La otra organización, intacta.
-        self.assertEqual(rows_of(other.pk), other_rows)
-        self.assertTrue(AppUser.objects.filter(pk=admin.pk).exists())
+        self.assertEqual(fingerprint(other.pk), before)
+        self.assertEqual(fingerprint_users(other.pk), other_users)
+        self.assertTrue(blobs_of_other <= set(Blob.objects.values_list("sha256", flat=True)))
+        self.assert_snapshot_delete_fails(other.pk, purge_org=None)
         with self.assertRaises(CommandError):
             seed("--delete")
+
+    def assert_snapshot_delete_fails(self, org_id: Any, *, purge_org: Any) -> None:
+        for table in ("period_snapshot", "period_snapshot_budget_version"):
+            with self.subTest(table=table, purge_org=purge_org):
+                with self.assertRaises(DatabaseError), transaction.atomic():
+                    if purge_org is not None:
+                        set_purge_org(purge_org)
+                    with connection.cursor() as cursor:
+                        cursor.execute(f"DELETE FROM {table} WHERE org_id = %s", [org_id])
+                        # Sin filas no habría disparo: la prueba no valdría.
+                        if cursor.rowcount == 0:
+                            self.fail(f"{table} no tiene filas de {org_id}")
+
+
+@skip_without_db
+class SnapshotTriggerMigrationTests(TestCase):
+    """El reverse de 0046 deja las funciones exactamente como las dejó 0033."""
+
+    def test_reverse_restores_the_original_functions(self) -> None:
+        closing = importlib.import_module("suno.core.migrations.0033_closing")
+        purge_mig = importlib.import_module("suno.core.migrations.0046_period_snapshot_purge_demo")
+
+        def body(function: str) -> str:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT prosrc FROM pg_proc WHERE proname = %s", [function])
+                return " ".join(cursor.fetchone()[0].split())
+
+        def original(sql: str) -> str:
+            return " ".join(sql.split("AS $$", 1)[1].split("$$", 1)[0].split())
+
+        names = ("period_snapshot_immutable", "period_snapshot_budget_version_immutable")
+        sources = (closing.IMMUTABLE_SNAPSHOT, closing.IMMUTABLE_SNAPSHOT_BUDGET_VERSION)
+        for name in names:
+            self.assertIn("suno.purge_org", body(name))
+        with transaction.atomic():
+            with connection.cursor() as cursor:
+                for operation in purge_mig.Migration.operations:
+                    cursor.execute(operation.reverse_sql)
+            for name, sql in zip(names, sources, strict=True):
+                self.assertEqual(body(name), original(sql))
+                self.assertNotIn("suno.purge_org", body(name))
+            transaction.set_rollback(True)
+        for name in names:
+            self.assertIn("suno.purge_org", body(name))
+
+
+OTHER_NAME = "Constructora real (prueba)"
+
+
+def set_purge_org(org_id: Any) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('suno.purge_org', %s, true)", [str(org_id)])
+
+
+def fingerprint(org_id: Any) -> dict[str, tuple[int, str]]:
+    """Por tabla con `org_id`: cuántas filas y un hash de su contenido completo."""
+    found = {}
+    with connection.cursor() as cursor:
+        for model, column in org_tables():
+            table = connection.ops.quote_name(model._meta.db_table)
+            cursor.execute(
+                f"SELECT count(*), coalesce(md5(string_agg(t::text, '|' ORDER BY t::text)), '') "
+                f"FROM {table} t WHERE {connection.ops.quote_name(column)} = %s",
+                [org_id],
+            )
+            count, digest = cursor.fetchone()
+            if count:
+                found[model._meta.db_table] = (count, digest)
+    return found
+
+
+def fingerprint_users(org_id: Any) -> str:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT md5(string_agg(u::text, '|' ORDER BY u::text)) FROM app_user u "
+            "WHERE org_id = %s",
+            [org_id],
+        )
+        return str(cursor.fetchone()[0])
