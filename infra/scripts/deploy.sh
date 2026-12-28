@@ -138,6 +138,11 @@ export VISITACAMPO_API_IMAGE="$image"
 
 checkout "$version"
 
+# `compose up` solo construye una imagen local si falta: sin esto, un cambio en
+# infra/backup/ nunca llegaría a un servidor que ya la tiene. Sin cambios sale
+# de la caché. Si falla, se sigue con la que hay: el backup previo la prueba.
+compose build --quiet backup || log "AVISO: no se pudo reconstruir la imagen de backup; se usa la anterior"
+
 if [ "${SKIP_BACKUP:-0}" != 1 ]; then
 	if grep -qE '^BACKUP_AGE_RECIPIENT=.+' "$ENV_FILE"; then
 		log "backup previo"

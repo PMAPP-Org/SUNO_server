@@ -63,6 +63,22 @@ jobs:
           # El contenedor corre como UID 999: la llave de CI tiene que poder leerse.
           chmod 644 age-identity.txt wrong-identity.txt
 
+      # El simulacro usa un directorio local; esto cubre la subida a R2.
+      - name: rclone sube a un S3 que se comporta como R2
+        run: |
+          python3 infra/ci/fake_r2.py 2> /dev/null &
+          server=$!
+          docker run --rm --network host \
+            -e RCLONE_CONFIG_BACKUP_TYPE=s3 -e RCLONE_CONFIG_BACKUP_PROVIDER=Cloudflare \
+            -e RCLONE_CONFIG_BACKUP_ENDPOINT=http://127.0.0.1:9000 -e RCLONE_CONFIG_BACKUP_REGION=auto \
+            -e RCLONE_CONFIG_BACKUP_ACCESS_KEY_ID=ci -e RCLONE_CONFIG_BACKUP_SECRET_ACCESS_KEY=ci \
+            -e RCLONE_S3_NO_CHECK_BUCKET=true -e RCLONE_CONFIG=/tmp/rclone.conf \
+            suno-backup:local bash -euc '
+              for _ in $(seq 20); do (exec 3<>/dev/tcp/127.0.0.1/9000) 2>/dev/null && break; sleep 0.5; done
+              echo prueba > /tmp/f
+              rclone copyto --retries 1 --low-level-retries 1 /tmp/f backup:b/f'
+          kill "$server"
+
       - name: BD con datos (migraciones + siembra)
         run: |
           $COMPOSE up -d --build --wait db api
