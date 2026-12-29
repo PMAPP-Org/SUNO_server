@@ -3,7 +3,9 @@
 General · Planificación · Costos · Operación · ⚙ Configuración. Las herramientas de obra son
 entradas de primer nivel: con un proyecto elegido en la barra (ADR-0056) abren la herramienta de
 ese proyecto; con «Todos», su vista de la organización si existe o el **elegidor de obra**
-(`/plataforma/elegir-obra/<herramienta>/`), y directo a la obra si hay una sola posible.
+(`/plataforma/elegir-obra/<herramienta>/`), y directo a la obra si hay una sola posible. Con una
+sola obra elegible (la barra la nombra sin filtrar, ⚑4 de ADR-0056) la herramienta abre la de esa
+obra aunque tenga vista de la organización (decisión del usuario del 2026-12-29).
 
 Como `core/settings_nav.py` (ADR-0057), cada herramienta repite **la misma cadena de
 comprobaciones de la vista que abre**, con las funciones de `core/policies.py` y la visibilidad
@@ -249,16 +251,27 @@ def projects_for(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> list
     return [project for project in choice.projects if tool.opens_in(ctx, project)]
 
 
+def only_project(choice: ProjectChoice) -> Project | None:
+    """La obra elegible cuando es la única (⚑4: la barra la nombra pero `selected` es `None`)."""
+    return choice.shown if choice.selected is None else None
+
+
 def destination(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> str | None:
     """A dónde lleva la entrada, o `None` si no se pinta (⚑3 del plan).
 
     - Con una obra elegida: la herramienta de esa obra si abre ahí; las de organización pura, su
       página de siempre (ya filtrada por la barra).
+    - Con una sola obra elegible (la barra no filtra, ⚑4 de ADR-0056): la herramienta de esa
+      obra si abre ahí, antes que su vista de la organización (Correspondencia, Cierres,
+      Materiales); si no, lo de «Todos».
     - Con «Todos»: la vista de la organización si abre; si no, la única obra posible o el
       elegidor."""
     selected = choice.selected
     if selected is not None and tool.project_check is not None:
         return tool.project_url(selected) if tool.opens_in(ctx, selected) else None
+    only = only_project(choice)
+    if only is not None and tool.opens_in(ctx, only):
+        return tool.project_url(only)
     if tool.opens_in_org(ctx):
         return tool.org_url()
     if tool.project_check is None:

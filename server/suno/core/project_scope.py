@@ -14,7 +14,8 @@ Reglas que no se negocian:
   elegir vuelve en silencio a «Todos» (sin 4xx, sin fugas). Lo mismo con un proyecto guardado
   en la sesión que la persona ya no puede ver.
 - Con un solo proyecto elegible la barra lo muestra como texto, pero `selected` es `None`: los
-  módulos quedan como hoy (⚑4 del plan).
+  módulos quedan como hoy (⚑4 del plan). Solo el menú lo usa para abrir la herramienta de esa
+  obra (ADR-0058, decisión 9).
 
 `project_choice(request, ctx)` es el único camino: se resuelve una vez por request y lo
 comparten el módulo que filtra y la barra que lo pinta (`context_processors.project_selector`).
@@ -220,11 +221,12 @@ def _back(request: HttpRequest, choice: ProjectChoice) -> str:
 
 def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
     """Desde una página de obra (ADR-0058 ⚑7): la misma herramienta en la obra elegida si abre
-    ahí; si no, su ficha (o Inicio si la obra no se ve en Proyectos). Con «Todos», la vista de
-    la organización de la herramienta si abre; si no, su elegidor de obra si abre en alguna, y
-    si no, la lista de proyectos."""
+    ahí; si no, su ficha (o Inicio si la obra no se ve en Proyectos). Con una sola obra
+    elegible, la herramienta de esa obra si abre ahí, como el menú. Con «Todos», la vista de la
+    organización de la herramienta si abre; si no, su elegidor de obra si abre en alguna, y si
+    no, la lista de proyectos."""
     # Import diferido: `core.menu` usa `ProjectChoice` de este módulo.
-    from suno.core.menu import pick_url, projects_for, tool_for_route, visible
+    from suno.core.menu import only_project, pick_url, projects_for, tool_for_route, visible
 
     try:
         match = resolve(urlsplit(back).path)
@@ -239,6 +241,9 @@ def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
         if visible(ctx, selected):
             return reverse("projects:overview", args=[selected.pk])
         return reverse("platform_home")
+    only = only_project(choice)
+    if tool is not None and only is not None and tool.opens_in(ctx, only):
+        return tool.project_url(only)
     if tool is not None and tool.opens_in_org(ctx):
         return tool.org_url()
     if tool is not None and projects_for(ctx, choice, tool):
