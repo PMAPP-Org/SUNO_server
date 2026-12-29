@@ -316,6 +316,31 @@ def system_context(org_id: UUID) -> RequestContext:
     return RequestContext(user_id=SYSTEM_USER_ID, org_id=org_id, roles=frozenset())
 
 
+#: Atributo de la request web (sesión de Django) donde se memoriza su contexto.
+_WEB_CONTEXT_ATTR = "_suno_web_context"
+
+
+def web_request_context(request: Any) -> RequestContext:
+    """El contexto de quien usa la web con sesión, resuelto **una vez** por request (RD-16).
+
+    Las vistas de la plataforma lo piden al empezar y la barra superior (el selector de
+    proyecto, ADR-0056) lo reutiliza al pintar: sin esto, cada página pagaría dos veces las
+    consultas de membresía y accesos. Solo vale para el mismo usuario y organización; si no,
+    se resuelve de nuevo.
+    """
+    user = request.user
+    cached = getattr(request, _WEB_CONTEXT_ATTR, None)
+    if (
+        isinstance(cached, RequestContext)
+        and cached.user_id == user.pk
+        and cached.org_id == user.org_id
+    ):
+        return cached
+    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    setattr(request, _WEB_CONTEXT_ATTR, ctx)
+    return ctx
+
+
 def get_request_context(request: Any) -> RequestContext:
     """Devuelve el contexto que la dependencia dejó en la request.
 

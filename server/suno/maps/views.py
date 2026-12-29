@@ -26,7 +26,10 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from suno.attachments.blobstore import BlobStoreError
 from suno.attachments.storage import get_blob_store
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.models import AppUser, BudgetVersion, BudgetVersionStatus
 from suno.core.navigation import platform_navigation
 from suno.core.policies import (
@@ -59,8 +62,7 @@ def _map_view(view: Callable[..., HttpResponse]) -> Any:
 
     @wraps(view)
     def wrapped(request: HttpRequest, **kwargs: Any) -> HttpResponse:
-        user = cast(AppUser, request.user)
-        ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+        ctx = web_request_context(request)
         if not can_read_basemaps(ctx, ctx.org_id):
             raise PermissionDenied
         try:

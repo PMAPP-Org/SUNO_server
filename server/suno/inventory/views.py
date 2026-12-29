@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from typing import cast
 from uuid import UUID
 
 from django.contrib import messages
@@ -14,9 +13,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from suno.core.access import AccessScope, Capability, Section, SectionRole
-from suno.core.context import Principal, resolve_request_context
+from suno.core.context import web_request_context
 from suno.core.models import (
-    AppUser,
     InventoryAsset,
     InventoryCategory,
     InventoryItem,
@@ -62,8 +60,7 @@ def _request_or_404(ctx, request_id) -> InventoryMaterialRequest:
 
 
 def _inventory_context(request: HttpRequest):
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not ctx.has_section_access(Section.INVENTORY):
         raise PermissionDenied
     return ctx

@@ -196,9 +196,6 @@ class TimesheetListStaleTests(TestCase):
 
     def listed(self) -> tuple[set[UUID], int]:
         self.client.force_login(self.lw.contributor)
-        # La primera visita a una página de la obra la guarda en la sesión (selector global,
-        # ADR-0056): una escritura única que no depende del tamaño de la página.
-        self.client.get(self.url)
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)

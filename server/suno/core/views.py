@@ -19,7 +19,12 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
 from suno.core.access import Section
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    Principal,
+    RequestContext,
+    resolve_request_context,
+    web_request_context,
+)
 from suno.core.models import AppUser, Assignment, Membership, Record
 from suno.core.navigation import platform_navigation
 from suno.core.project_scope import selected_project
@@ -58,7 +63,7 @@ def platform_home(request: HttpRequest) -> HttpResponse:
     """Authenticated operational overview backed only by tenant-scoped data."""
 
     user = cast(AppUser, request.user)
-    request_context = _context_for(user)
+    request_context = web_request_context(request)
     if not request_context.is_member:
         auth_logout(request)
         return redirect("platform_login")

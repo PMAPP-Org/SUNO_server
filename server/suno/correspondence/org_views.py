@@ -8,7 +8,7 @@ Gestor de toda la organización (403).
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -22,9 +22,11 @@ from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods
 
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.models import (
-    AppUser,
     CommunicationType,
     CorrespondenceContact,
     CorrespondenceEntity,
@@ -54,8 +56,7 @@ PAGE = 100
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not can_read_correspondence_directory(ctx, ctx.org_id):
         raise Http404
     return ctx

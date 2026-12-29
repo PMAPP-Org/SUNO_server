@@ -7,15 +7,17 @@
 
 from __future__ import annotations
 
-from typing import cast
 from uuid import UUID
 
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest
 
 from suno.core.access import Section
-from suno.core.context import Principal, RequestContext, resolve_request_context
-from suno.core.models import AppUser, PayrollImport, Project, Timesheet, Worker
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
+from suno.core.models import PayrollImport, Project, Timesheet, Worker
 from suno.core.policies import (
     can_manage_labor_registry,
     can_read_labor,
@@ -49,8 +51,7 @@ def get_timesheet(
 
 
 def registry_ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not can_read_labor_registry(ctx, ctx.org_id):
         raise Http404
     return ctx
