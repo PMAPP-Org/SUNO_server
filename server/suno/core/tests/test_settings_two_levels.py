@@ -11,7 +11,7 @@ import unittest
 import uuid
 from typing import Any
 
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.urls import URLPattern, URLResolver, get_resolver, resolve, reverse
 
 from suno.authn.tests.factories import make_user
@@ -195,6 +195,18 @@ class OldRoutesRedirectTests(TestCase):
                     response = self.client.post(old, {"x": "1"})
                     self.assertEqual(response.status_code, 308)
                     self.assertEqual(response["Location"], new)
+
+    def test_a_post_to_an_old_route_checks_csrf(self) -> None:
+        """La redirección no está exenta de CSRF: sin token, 403; con token, 308."""
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.w.admin)
+        old = "/plataforma/organizacion/"
+        self.assertEqual(client.post(old, {"payment_days": "45"}).status_code, 403)
+        client.get(ORG_GENERAL)
+        token = client.cookies["csrftoken"].value
+        response = client.post(old, {"payment_days": "45", "csrfmiddlewaretoken": token})
+        self.assertEqual(response.status_code, 308)
+        self.assertEqual(response["Location"], ORG_GENERAL)
 
     def test_microsoft_routes_stay(self) -> None:
         """⚑6: registradas en Microsoft Entra."""

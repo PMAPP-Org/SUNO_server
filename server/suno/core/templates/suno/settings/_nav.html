@@ -1,11 +1,11 @@
 <p class="editorial-label"><a href="{% url 'settings:home' %}">Configuración</a></p>
 <nav class="pj-tabs" aria-label="Nivel de la configuración">
-  {% if project_url %}<a href="{{ project_url }}" {% if level == "project" %}aria-current="page"{% endif %}>Del proyecto{% if project %} · {{ project.name }}{% endif %}</a>{% endif %}
-  {% if org_url %}<a href="{{ org_url }}" {% if level == "org" %}aria-current="page"{% endif %}>De la organización</a>{% endif %}
+  {% if project_url %}<a href="{{ project_url }}" {% if level == "project" %}aria-current="page"{% endif %}>Del proyecto{% if project %} · {{ project.name }}{% endif %}</a>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  {% if org_url %}<a href="{{ org_url }}" {% if level == "org" %}aria-current="page"{% endif %}>De la organización</a>{% endif %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
 </nav>
 {% if tabs %}<nav class="co-subnav" aria-label="{% if level == 'project' %}Configuración del proyecto{% else %}Configuración de la organización{% endif %}">
-  {% for t in tabs %}<a href="{{ t.url }}" {% if t.key == tab %}aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}
+  {% for t in tabs %}<a href="{{ t.url }}" {% if t.key == tab %}aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
 </nav>{% endif %}
 {% if subtabs %}<nav class="co-subnav" aria-label="Configuración de correspondencia">
-  {% for t in subtabs %}<a href="{{ t.url }}" {% if t.key == sub %}aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}
+  {% for t in subtabs %}<a href="{{ t.url }}" {% if t.key == sub %}aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
 </nav>{% endif %}

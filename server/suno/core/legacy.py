@@ -7,7 +7,8 @@ repite en la ruta nueva en vez de perderse.
 
 La redirección no consulta nada ni mira permisos: no revela si un proyecto o una fila existe.
 Quien decide el acceso es la ruta nueva (con su `login_required`, su CSRF y sus políticas), igual
-que antes. Por eso está exenta de CSRF: no cambia nada.
+que antes. No está exenta de CSRF: un formulario viejo ya trae su token (el navegador lo repite
+con el 308) y la ruta nueva lo vuelve a comprobar.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from typing import Any
 from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 from django.http.response import HttpResponseRedirectBase
 from django.urls import reverse
-from django.views.decorators.csrf import csrf_exempt
 
 SAFE_METHODS = frozenset({"GET", "HEAD"})
 #: Atributo de la vista con el nombre de la ruta nueva (lo leen las pruebas de rutas).
@@ -41,7 +41,6 @@ def target(name: str, request: HttpRequest, kwargs: dict[str, Any]) -> str:
 def moved(name: str) -> Callable[..., HttpResponse]:
     """Vista para la ruta vieja de `name`."""
 
-    @csrf_exempt
     def view(request: HttpRequest, **kwargs: Any) -> HttpResponse:
         url = target(name, request, kwargs)
         if request.method in SAFE_METHODS:
