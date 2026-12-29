@@ -207,6 +207,25 @@ class ProjectSelectorTests(TestCase):
         self.assertRedirects(response, "/plataforma/proyectos/", fetch_redirect_response=False)
         self.assertIsNone(self.chosen())
 
+    def test_selector_route_from_project_settings_stays_in_settings(self) -> None:
+        """⚙ Configuración (ADR-0057): del proyecto elegido, o la portada con «Todos»."""
+        self.client.force_login(self.admin)
+        for back in (
+            f"/plataforma/proyectos/{self.alpha.pk}/configuracion/general/",
+            f"/plataforma/proyectos/{self.alpha.pk}/configuracion/",
+        ):
+            with self.subTest(back=back):
+                response = self.client.get(SELECT, {"proyecto": str(self.beta.pk), "volver": back})
+                self.assertRedirects(
+                    response,
+                    f"/plataforma/proyectos/{self.beta.pk}/configuracion/",
+                    fetch_redirect_response=False,
+                )
+                response = self.client.get(SELECT, {"proyecto": "todos", "volver": back})
+                self.assertRedirects(
+                    response, "/plataforma/configuracion/", fetch_redirect_response=False
+                )
+
     def test_selector_route_requires_a_session(self) -> None:
         response = self.client.get(SELECT, {"proyecto": "todos", "volver": HOME})
         self.assertEqual(response.status_code, 302)
