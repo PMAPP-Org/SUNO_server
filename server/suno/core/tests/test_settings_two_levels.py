@@ -6,24 +6,34 @@ las rutas viejas redirigen (GET 301 con la query, POST 308) y guardar sigue audi
 
 from __future__ import annotations
 
+import re
 import unittest
 import uuid
 from typing import Any
 
 from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.urls import URLPattern, URLResolver, get_resolver, resolve, reverse
 
+from suno.authn.tests.factories import make_user
 from suno.core.access import AccessScope, Section, SectionRole
-from suno.core.access_services import set_section_grant
+from suno.core.access_services import set_project_roles, set_section_grant
 from suno.core.audit import AuditAction
-from suno.core.legacy import moved
-from suno.core.models import AuditEvent, Organization, Project
+from suno.core.legacy import moved, moved_target
+from suno.core.models import AuditEvent, Organization, Project, Role
 from suno.core.project_scope import SESSION_KEY
-from suno.core.settings_nav import correspondence_tabs, has_settings, org_tabs, project_tabs
+from suno.core.settings_nav import (
+    correspondence_tabs,
+    has_settings,
+    org_tabs,
+    project_tabs,
+    settings_projects,
+)
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
     teardown_test_database,
 )
+from suno.correspondence.ms_config import ADMIN_PATH, CALLBACK_PATH
 from suno.correspondence.tests.factories import corr_world, grant_correspondence
 from suno.projects.tests.factories import make_field_world
 
@@ -56,6 +66,42 @@ def project_corr(project: Project) -> str:
 
 def keys(tabs: list[Any]) -> list[str]:
     return [tab.key for tab in tabs]
+
+
+#: Las rutas nuevas de verdad (no tenían página antes): no llevan ruta vieja.
+NEW_ROUTES = {"settings:home", "settings:project", "settings:correspondence"}
+CONVERTER = re.compile(r"<(?:\w+:)?(\w+)>")
+
+
+def _walk(patterns: Any, prefix: str, namespace: str | None) -> Any:
+    for pattern in patterns:
+        if isinstance(pattern, URLResolver):
+            yield from _walk(
+                pattern.url_patterns, prefix + str(pattern.pattern), pattern.namespace or namespace
+            )
+        elif isinstance(pattern, URLPattern):
+            name = pattern.name and (f"{namespace}:{pattern.name}" if namespace else pattern.name)
+            yield prefix + str(pattern.pattern), name, pattern.callback
+
+
+def platform_routes() -> list[tuple[str, str | None, Any]]:
+    """(ruta, nombre con espacio de nombres, vista) de todo lo que cuelga de `plataforma/`."""
+    return [
+        row
+        for row in _walk(get_resolver().url_patterns, "", None)
+        if row[0].startswith("plataforma/")
+    ]
+
+
+def concrete(route: str, value: uuid.UUID) -> tuple[str, dict[str, Any]]:
+    """La ruta con cada convertidor sustituido por `value`, y sus argumentos."""
+    kwargs: dict[str, Any] = {}
+
+    def fill(match: re.Match[str]) -> str:
+        kwargs[match[1]] = value
+        return str(value)
+
+    return "/" + CONVERTER.sub(fill, route), kwargs
 
 
 class MovedViewTests(SimpleTestCase):
@@ -100,29 +146,42 @@ class OldRoutesRedirectTests(TestCase):
         self.any_id = uuid.uuid4()
 
     def pairs(self) -> list[tuple[str, str]]:
-        p = project_root(self.project)
-        i = self.any_id
-        old = "/plataforma/correspondencia/"
-        return [
-            ("/plataforma/organizacion/", ORG_GENERAL),
-            ("/plataforma/trabajadores/factor/", FACTORS),
-            (f"/plataforma/trabajadores/factor/{i}/", f"{FACTORS}{i}/"),
-            (old + "tipos/", TYPES),
-            (old + "tipos/nuevo/", TYPES + "nuevo/"),
-            (f"{old}tipos/{i}/editar/", f"{TYPES}{i}/editar/"),
-            (old + "cuentas/", ACCOUNTS),
-            (old + "cuentas/nueva/", ACCOUNTS + "nueva/"),
-            (f"{old}cuentas/{i}/", f"{ACCOUNTS}{i}/"),
-            (f"{old}cuentas/{i}/accion/", f"{ACCOUNTS}{i}/accion/"),
-            (f"{old}cuentas/{i}/conectar/", f"{ACCOUNTS}{i}/conectar/"),
-            (old + "reglas/", RULES),
-            (old + "reglas/nueva/", RULES + "nueva/"),
-            (f"{old}reglas/{i}/editar/", f"{RULES}{i}/editar/"),
-            (f"{old}reglas/{i}/mover/", f"{RULES}{i}/mover/"),
-            (old + "seguimiento/", FOLLOWUP),
-            (p + "matriz/niveles/", levels(self.project)),
-            (p + "correspondencia/configuracion/", project_corr(self.project)),
-        ]
+        """Las parejas salen de las mismas rutas que redirigen (`moved` en cada `urls.py`)."""
+        found = []
+        for route, _name, callback in platform_routes():
+            target = moved_target(callback)
+            if target is not None:
+                old, kwargs = concrete(route, self.any_id)
+                found.append((old, reverse(target, kwargs=kwargs)))
+        return found
+
+    def test_the_moved_routes_are_the_documented_ones(self) -> None:
+        """Las 18 del mapa de redirecciones del plan, todas hacia `configuracion/`."""
+        pairs = self.pairs()
+        self.assertEqual(len(pairs), 18)
+        for old, new in pairs:
+            with self.subTest(old=old):
+                self.assertIn("/configuracion/", new)
+                self.assertNotEqual(old, new)
+
+    def test_every_new_settings_route_has_its_old_route(self) -> None:
+        """Toda ruta con nombre bajo `configuracion/` tiene su ruta vieja que resuelve a `moved`,
+        salvo las entradas nuevas de `settings:` (no existían)."""
+        targets = {moved_target(callback) for _r, _n, callback in platform_routes()} - {None}
+        for route, name, callback in platform_routes():
+            if "configuracion/" not in route or name is None or moved_target(callback):
+                continue
+            if name in NEW_ROUTES:
+                continue
+            with self.subTest(name=name):
+                self.assertIn(name, targets)
+                old = next(r for r, _n, cb in platform_routes() if moved_target(cb) == name)
+                url, _kwargs = concrete(old, self.any_id)
+                self.assertEqual(moved_target(resolve(url).func), name)
+        self.assertEqual(
+            {name for _r, name, _c in platform_routes() if name and name.startswith("settings:")},
+            NEW_ROUTES,
+        )
 
     def test_get_with_query_and_post(self) -> None:
         for anonymous in (True, False):
@@ -139,6 +198,9 @@ class OldRoutesRedirectTests(TestCase):
 
     def test_microsoft_routes_stay(self) -> None:
         """⚑6: registradas en Microsoft Entra."""
+        for path in (CALLBACK_PATH, ADMIN_PATH, "/plataforma/correspondencia/microsoft/resultado/"):
+            with self.subTest(path=path):
+                self.assertIsNone(moved_target(resolve(path).func))
         self.client.force_login(self.w.admin)
         response = self.client.get("/plataforma/correspondencia/microsoft/resultado/")
         self.assertNotIn(response.status_code, (301, 308, 404))
@@ -300,6 +362,38 @@ class NoSettingsTests(TestCase):
         self.assertEqual(self.client.get(HOME).status_code, 403)
         self.assertEqual(self.client.get(levels(self.w.project)).status_code, 404)
 
+    def test_a_project_without_budgets_nor_correspondence_is_a_404(self) -> None:
+        """⚑4: si las dos pestañas darían 404, la entrada del proyecto también."""
+        user = make_user(self.w.org, username="solo-proyectos", role=Role.FIELD_AGENT)
+        set_section_grant(
+            self.w.ctx(),
+            user_id=user.pk,
+            section=Section.PROJECTS,
+            role=SectionRole.VIEWER,
+            scope=AccessScope.ORGANIZATION,
+        )
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(project_root(self.w.project)).status_code, 200)
+        for url in (
+            f"/plataforma/proyectos/{self.w.project.pk}/configuracion/",
+            levels(self.w.project),
+            project_corr(self.w.project),
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_no_queries_without_any_possible_tab(self) -> None:
+        """La entrada del menú no consulta nada si ninguna pestaña es posible."""
+        for user in (self.w.supervisor, self.w.agent):
+            ctx = self.w.ctx(user)
+            with self.subTest(user=user.username), self.assertNumQueries(0):
+                self.assertFalse(has_settings(ctx, access_page=False))
+
+    def test_the_projects_with_tabs_are_memoized_in_the_context(self) -> None:
+        ctx = self.w.ctx()
+        with self.assertNumQueries(1):
+            self.assertEqual(settings_projects(ctx), settings_projects(ctx))
+
     def test_anonymous_goes_to_login(self) -> None:
         self.client.logout()
         for url in (HOME, f"/plataforma/proyectos/{self.w.project.pk}/configuracion/", CORR):
@@ -401,3 +495,87 @@ class ProjectBudgetManagerTests(TestCase):
         page = self.client.get(HOME)
         self.assertContains(page, f'href="{levels(self.w.project)}"')
         self.assertContains(page, "No tienes configuración de la organización.")
+
+
+@skip_without_db
+class DriftInvariantTests(TestCase):
+    """Sin deriva en los dos sentidos: una pestaña se muestra **si y solo si** su URL abre (200)
+    para esa persona. Falla si alguien endurece o abre una vista sin tocar `settings_nav`, o al
+    revés."""
+
+    def setUp(self) -> None:
+        self.w = w = corr_world()
+        self.foreign = corr_world("Ajena").project
+        org = w.org
+
+        def user(name: str, role: str) -> Any:
+            return make_user(org, username=name, role=role)
+
+        supervisor = user("supervision", Role.SUPERVISOR)
+        agent = user("agente", Role.FIELD_AGENT)
+        reader = user("lector", Role.VIEWER)
+        corr_project = user("gestor-obra", Role.VIEWER)
+        grant_correspondence(
+            w, corr_project, SectionRole.MANAGER, scope=AccessScope.PROJECTS, projects=[w.project]
+        )
+        budgets = user("presupuestos", Role.SUPERVISOR)
+        set_section_grant(
+            w.ctx(), user_id=budgets.pk, section=Section.BUDGETS, role=SectionRole.MANAGER,
+            scope=AccessScope.ORGANIZATION,
+        )  # fmt: skip
+        one_project = user("una-obra", Role.FIELD_AGENT)
+        set_project_roles(
+            w.ctx(),
+            user_id=one_project.pk,
+            project_id=w.project.pk,
+            roles={
+                str(Section.PROJECTS): str(SectionRole.VIEWER),
+                str(Section.CORRESPONDENCE): str(SectionRole.MANAGER),
+            },
+        )
+        self.users = {
+            "admin": w.admin,
+            "supervision": supervisor,
+            "agente": agent,
+            "colaborador": w.contributor,
+            "consulta-correspondencia": w.viewer,
+            "gestor-por-obra": corr_project,
+            "gestor-presupuestos": budgets,
+            "lector": reader,
+            "una-obra": one_project,
+        }
+
+    def universe(self) -> list[str]:
+        urls = [ORG_GENERAL, ACCESS, FACTORS, TYPES, ACCOUNTS, RULES, FOLLOWUP]
+        for project in (self.w.project, self.w.other_project, self.foreign):
+            urls += [levels(project), project_corr(project)]
+        return urls
+
+    def shown(self, user: Any) -> set[str]:
+        ctx = self.w.ctx(user)
+        urls = {tab.url for tab in org_tabs(ctx)} | {tab.url for tab in correspondence_tabs(ctx)}
+        for project in (self.w.project, self.w.other_project, self.foreign):
+            urls |= {tab.url for tab in project_tabs(ctx, project)}
+        return urls
+
+    def test_shown_if_and_only_if_it_opens(self) -> None:
+        universe = self.universe()
+        for label, user in self.users.items():
+            shown = self.shown(user)
+            self.assertLessEqual(shown, set(universe), label)
+            self.client.force_login(user)
+            for url in universe:
+                with self.subTest(user=label, url=url):
+                    self.assertEqual(url in shown, self.client.get(url).status_code == 200)
+
+    def test_the_set_of_users_covers_both_outcomes(self) -> None:
+        """Que la prueba anterior no pase en vacío: alguien ve cada URL propia y alguien no."""
+        everything = set().union(*(self.shown(user) for user in self.users.values()))
+        own = set(self.universe()) - {levels(self.foreign), project_corr(self.foreign)}
+        self.assertEqual(everything, own)
+        self.assertEqual(self.shown(self.users["agente"]), set())
+        self.assertEqual(
+            self.shown(self.users["una-obra"])
+            & {levels(self.w.other_project), project_corr(self.w.other_project)},
+            set(),
+        )

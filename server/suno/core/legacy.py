@@ -21,6 +21,8 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+#: Atributo de la vista con el nombre de la ruta nueva (lo leen las pruebas de rutas).
+MOVED_TO = "moved_to"
 
 
 class HttpResponsePermanentRedirectKeepMethod(HttpResponseRedirectBase):
@@ -46,6 +48,13 @@ def moved(name: str) -> Callable[..., HttpResponse]:
             return HttpResponsePermanentRedirect(url)
         return HttpResponsePermanentRedirectKeepMethod(url)
 
+    setattr(view, MOVED_TO, name)
     view.__name__ = f"moved_{name.replace(':', '_')}"
     view.__doc__ = f"Ruta vieja: redirige a `{name}` (ADR-0057)."
     return view
+
+
+def moved_target(view: object) -> str | None:
+    """El nombre de la ruta nueva si `view` es una redirección de `moved`; si no, `None`."""
+    target_name = getattr(view, MOVED_TO, None)
+    return target_name if isinstance(target_name, str) else None
