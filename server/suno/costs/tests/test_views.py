@@ -62,9 +62,11 @@ class CostPagesTests(TestCase):
         return values
 
     def test_who_sees_the_tab(self) -> None:
-        self.assertContains(self.client.get(self.project_url), ">Costos</a>")
+        # La herramienta va en la ficha de la obra y en el menú (ADR-0058).
+        tab = f'href="{self.base}"'
+        self.assertContains(self.client.get(f"{self.project_url}ficha/"), tab)
         self.client.force_login(self.world.supervisor)  # sin la sección Costos
-        self.assertNotContains(self.client.get(self.project_url), ">Costos</a>")
+        self.assertNotContains(self.client.get(f"{self.project_url}ficha/"), tab)
         self.assertEqual(self.client.get(self.base).status_code, 404)
         self.client.force_login(self.world.agent)
         self.assertEqual(self.client.get(self.base).status_code, 404)

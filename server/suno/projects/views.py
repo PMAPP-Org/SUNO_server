@@ -33,6 +33,7 @@ from suno.core.context import (
     web_request_context,
 )
 from suno.core.download import ascii_filename
+from suno.core.menu import project_areas
 from suno.core.models import (
     Budget,
     BudgetItemVersion,
@@ -204,6 +205,31 @@ def _project_context(ctx: RequestContext, project: Project) -> dict[str, object]
         # Pestaña "Correspondencia" (pieza C1, ⚑D19): la sección en ese proyecto.
         "can_view_correspondence": can_read_correspondence(ctx, project),
     }
+
+
+@login_required(login_url="platform_login")
+def overview(request: HttpRequest, project_id: UUID) -> HttpResponse:
+    """Ficha de la obra (ADR-0058 ⚑6): el mismo acceso que el cronograma. Datos generales, el
+    avance del cronograma (el cálculo de la lista) y los accesos a las herramientas que la
+    persona puede abrir en esta obra, por área (`core/menu.project_areas`)."""
+    ctx = _ctx(request)
+    project = get_visible_project(ctx, project_id)
+    version = (
+        scoped_qs(ctx, ScheduleImport)
+        .filter(project=project, status=ScheduleImportStatus.APPLIED)
+        .aggregate(n=Max("number"))["n"]
+    )
+    return _render(
+        request,
+        ctx,
+        "suno/projects/overview.html",
+        {
+            **_project_context(ctx, project),
+            "total": build_schedule(ctx, project).total,
+            "version": version,
+            "areas": project_areas(ctx, project),
+        },
+    )
 
 
 @login_required(login_url="platform_login")

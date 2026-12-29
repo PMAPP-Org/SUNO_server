@@ -88,12 +88,14 @@ class ContractPagesTests(TestCase):
         self.client.force_login(self.world.admin)
 
     def test_who_sees_the_tab(self) -> None:
-        self.assertContains(self.client.get(self.project_url), ">Contratos</a>")
+        # La herramienta va en la ficha de la obra y en el menú (ADR-0058).
+        tab = f'href="{self.base}"'
+        self.assertContains(self.client.get(f"{self.project_url}ficha/"), tab)
         self.client.force_login(self.world.supervisor)  # Revisor de Costos: lee
         self.assertEqual(self.client.get(self.base).status_code, 200)
         plain = make_user(self.world.org, username="sin-costos", role=Role.SUPERVISOR)
         self.client.force_login(plain)  # sin la sección Costos
-        self.assertNotContains(self.client.get(self.project_url), ">Contratos</a>")
+        self.assertNotContains(self.client.get(f"{self.project_url}ficha/"), tab)
         self.assertEqual(self.client.get(self.base).status_code, 404)
         self.client.force_login(self.world.agent)
         self.assertEqual(self.client.get(self.base).status_code, 404)

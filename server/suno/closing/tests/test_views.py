@@ -51,10 +51,12 @@ class ClosingPageTests(TestCase):
 
     def test_the_tab_is_on_other_project_pages_only_for_costs_readers(self) -> None:
         tab = f'href="{self.base}"'
-        self.assertContains(self.client.get(f"/plataforma/proyectos/{self.cw.project.pk}/"), tab)
+        # La herramienta va en la ficha de la obra y en el menú (ADR-0058).
+        overview = f"/plataforma/proyectos/{self.cw.project.pk}/ficha/"
+        self.assertContains(self.client.get(overview), tab)
         reader = make_user(self.cw.world.org, username="sin-costos", role=Role.VIEWER)
         self.client.force_login(reader)  # ve el proyecto, no Costos
-        response = self.client.get(f"/plataforma/proyectos/{self.cw.project.pk}/")
+        response = self.client.get(overview)
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, tab)
         self.assertEqual(self.client.get(self.base).status_code, 404)

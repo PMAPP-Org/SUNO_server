@@ -45,11 +45,11 @@ class TabTests(TestCase):
                 self.assertEqual(self.client.get(self.base).status_code, status)
                 self.assertEqual(self.client.get(f"{self.base}{sheet.pk}/").status_code, status)
         self.client.force_login(self.lw.world.admin)
-        self.assertContains(self.client.get(f"/plataforma/proyectos/{self.lw.project.pk}/costos/"),
+        self.assertContains(self.client.get(f"/plataforma/proyectos/{self.lw.project.pk}/ficha/"),
                             f'href="{self.base}"', html=False)  # fmt: skip
         self.client.force_login(self.lw.accountant)
         self.assertNotContains(
-            self.client.get(f"/plataforma/proyectos/{self.lw.project.pk}/costos/"),
+            self.client.get(f"/plataforma/proyectos/{self.lw.project.pk}/ficha/"),
             f'href="{self.base}"',
             html=False,
         )

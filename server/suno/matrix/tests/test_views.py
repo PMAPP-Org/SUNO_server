@@ -56,7 +56,7 @@ class MatrixViewsTests(TestCase):
 
     def test_items_page_and_tab(self) -> None:
         response = self.client.get(self.base)
-        self.assertContains(response, ">Matriz</a>")
+        self.assertContains(response, 'aria-current="page">Matriz de homologación</a>')
         self.assertContains(response, "1.2 Descapote")
         self.assertContains(response, "Tramo 1")
         self.assertContains(response, "Con exceso")
