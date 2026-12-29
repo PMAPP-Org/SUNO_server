@@ -14,6 +14,7 @@ from django.views.decorators.http import require_GET
 
 from suno.core.context import web_request_context
 from suno.core.navigation import platform_navigation
+from suno.core.policies import can_read_correspondence_directory
 from suno.core.project_scope import project_choice
 from suno.core.scoping import get_organization
 from suno.core.settings_nav import (
@@ -77,8 +78,12 @@ def project(request: HttpRequest, project_id: UUID) -> HttpResponse:
 @require_GET
 def correspondence(request: HttpRequest) -> HttpResponse:
     """Entrada de Correspondencia de la organización: su primera subpestaña (404 sin un rol de la
-    sección, como `org_views._ctx`)."""
-    tabs = correspondence_tabs(web_request_context(request))
-    if not tabs:
-        raise Http404
-    return redirect(tabs[0].url)
+    sección, como `org_views._ctx`). Quien solo lee (sin subpestañas, ⚑9) sigue llegando a los
+    Tipos de comunicación en solo lectura, como antes: un enlace guardado no se rompe."""
+    ctx = web_request_context(request)
+    tabs = correspondence_tabs(ctx)
+    if tabs:
+        return redirect(tabs[0].url)
+    if can_read_correspondence_directory(ctx, ctx.org_id):
+        return redirect("correspondence_org:types")
+    raise Http404
