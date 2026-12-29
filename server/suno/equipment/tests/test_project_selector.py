@@ -59,6 +59,20 @@ class EquipmentWorld:
             org=org, origin="Cantera", destination="Frente", distance_km=Decimal("4")
         )
         FuelStore.objects.create(org=org, name="Tanque Generalísimo")
+        # Un equipo que estuvo en A y hoy está en B: su vínculo con A ya terminó.
+        moved = create_equipment(
+            ctx, equipment_type_id=etype.pk, code="EQ-MUD", name="Volqueta Trashumante",
+            primary_meter_unit="hours",
+        )  # fmt: skip
+        link_project(
+            ctx, equipment_id=moved.pk, project_id=self.alpha.pk,
+            started_on=date.today() - timedelta(days=60),
+            ended_on=date.today() - timedelta(days=10),
+        )  # fmt: skip
+        link_project(
+            ctx, equipment_id=moved.pk, project_id=self.beta.pk,
+            started_on=date.today() - timedelta(days=9),
+        )  # fmt: skip
         self.marks: dict[str, dict[str, str]] = {}
         for number, (project, tag) in enumerate(
             ((self.alpha, "Alfazeta"), (self.beta, "Betaomega")), start=1
@@ -118,6 +132,17 @@ class EquipmentListSelectorTests(EquipmentWorld, SelectorContract, TestCase):
         self.assert_marks(response, self.beta_marks, self.alpha_marks)
         response = self.page(project="")
         self.assert_marks(response, self.alpha_marks + self.beta_marks, ())
+        # Un valor que no es UUID se ignora (antes era un 500).
+        self.assert_marks(self.page(project="basura"), self.alpha_marks + self.beta_marks, ())
+
+    def test_only_current_assignments_count(self) -> None:
+        """Un equipo que pasó de A a B sale con B, no con A; igual con el filtro de la página."""
+        moved = "Volqueta Trashumante"
+        self.assertContains(self.page(), moved)
+        self.assertNotContains(self.page(proyecto=str(self.alpha.pk)), moved)
+        self.assertContains(self.page(proyecto=str(self.beta.pk)), moved)
+        self.assertNotContains(self.page(project=str(self.alpha.pk)), moved)
+        self.assertContains(self.page(project=str(self.beta.pk)), moved)
 
 
 @skip_without_db

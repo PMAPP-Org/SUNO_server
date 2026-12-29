@@ -4,7 +4,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from django.contrib import messages
@@ -22,9 +22,11 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from suno.core.access import Capability, Section, SectionRole
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.models import (
-    AppUser,
     AuditEvent,
     Equipment,
     EquipmentDocument,
@@ -111,8 +113,7 @@ from suno.equipment.services import (
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not ctx.has_section_access(Section.EQUIPMENT):
         raise PermissionDenied
     return ctx
@@ -133,6 +134,14 @@ def _render(
             **context,
         },
     )
+
+
+def _uuid_or_none(value: str) -> UUID | None:
+    """Un filtro de la URL que no es UUID se ignora (antes era un 500 al filtrar)."""
+    try:
+        return UUID(value) if value else None
+    except ValueError:
+        return None
 
 
 def _project_param(request: HttpRequest, ctx: RequestContext) -> str:
@@ -219,8 +228,14 @@ def equipment_list(request: HttpRequest) -> HttpResponse:
         queryset = queryset.filter(equipment_type_id=selected_type)
     if selected_status:
         queryset = queryset.filter(status=selected_status)
-    if selected_project:
-        queryset = queryset.filter(project_links__project_id=selected_project).distinct()
+    project_id = _uuid_or_none(selected_project)
+    if project_id is not None:
+        # Solo los asignados hoy (vínculo vigente, en el mismo `filter()` para que ambas
+        # condiciones sean del mismo vínculo): un equipo que pasó de A a B ya no es de A. Es la
+        # misma regla para el filtro de la página y para el selector global (ADR-0056).
+        queryset = queryset.filter(
+            project_links__project_id=project_id, project_links__ended_on__isnull=True
+        ).distinct()
 
     page = Paginator(_with_current_projects(ctx, queryset.order_by("code")), 25).get_page(
         request.GET.get("page")
