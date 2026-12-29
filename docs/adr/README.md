@@ -61,3 +61,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0054](0054-inventario-por-proyecto.md) | Inventario por proyecto: catálogos, solicitudes y un libro que por ahora solo graba despachos | Aceptada |
 | [0055](0055-marca-de-organizacion-de-demo.md) | Marca de organización de demo y borrado completo por introspección | Aceptada |
 | [0056](0056-selector-global-de-proyecto.md) | Selector global de proyecto, guardado en la sesión, que solo reduce lo que cada módulo ya muestra | Aceptada |
+| [0057](0057-configuracion-en-dos-niveles.md) | ⚙ Configuración en dos niveles, con las páginas de siempre en rutas nuevas y las viejas redirigidas | Aceptada |
