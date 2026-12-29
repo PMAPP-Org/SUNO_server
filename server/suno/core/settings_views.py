@@ -19,6 +19,7 @@ from suno.core.scoping import get_organization
 from suno.core.settings_nav import (
     correspondence_tabs,
     org_tabs,
+    project_denial,
     project_tabs,
     settings_projects,
 )
@@ -37,7 +38,7 @@ def home(request: HttpRequest) -> HttpResponse:
     organization_tabs = org_tabs(ctx)
     chosen = project_choice(request, ctx).shown
     tabs = project_tabs(ctx, chosen) if chosen is not None else []
-    choices = [] if tabs else settings_projects(ctx)
+    choices = () if tabs else settings_projects(ctx)
     if not organization_tabs and not tabs and not choices:
         raise PermissionDenied
     return render(
@@ -58,13 +59,16 @@ def home(request: HttpRequest) -> HttpResponse:
 @login_required(login_url="platform_login")
 @require_GET
 def project(request: HttpRequest, project_id: UUID) -> HttpResponse:
-    """Entrada del proyecto: su primera pestaña. Los códigos son los de sus páginas: 403 sin
-    Proyectos (`projects._ctx`), 404 si el proyecto es de otra organización o no lo ve, y 403 si
-    lo ve pero no tiene ninguna pestaña."""
+    """Entrada del proyecto: su primera pestaña. Los códigos son los de sus páginas (⚑4): 403
+    sin Proyectos (`projects._ctx`), 404 si el proyecto es de otra organización o no lo ve, y si
+    lo ve pero no tiene pestañas, 404 cuando las dos pestañas darían 404 y si no 403
+    (`project_denial`)."""
     ctx = projects_ctx(request)
     found = get_visible_project(ctx, project_id)
     tabs = project_tabs(ctx, found)
     if not tabs:
+        if project_denial(ctx, found) == 404:
+            raise Http404
         raise PermissionDenied
     return redirect(tabs[0].url)
 

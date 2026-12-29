@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from django.urls import reverse
 
-from suno.core.access import AccessScope, Section
+from suno.core.access import AccessScope, Capability, Section, role_has_capability
 from suno.core.context import RequestContext
 from suno.core.models import Project
 from suno.core.policies import (
@@ -111,12 +111,55 @@ def project_tabs(ctx: RequestContext, project: Project) -> list[Tab]:
     return _project_tabs(ctx, project)
 
 
-def settings_projects(ctx: RequestContext) -> list[Project]:
-    """Los proyectos donde la persona tiene alguna pestaña, por nombre (para elegir uno)."""
-    if not _project_pages(ctx):
-        return []
-    found = visible_projects(ctx).only("id", "org", "name").order_by("name")
-    return [project for project in found if _project_tabs(ctx, project)]
+def _may_open_levels(ctx: RequestContext) -> bool:
+    """`can_open_levels` sin el proyecto: todo lo que mira es de la organización."""
+    return (
+        _project_pages(ctx)
+        and ctx.has_section_access(Section.BUDGETS)
+        and can_view_budgets(ctx, ctx.org_id)
+        and can_manage_budgets(ctx, ctx.org_id)
+    )
+
+
+def _may_open_project_correspondence(ctx: RequestContext) -> bool:
+    """¿Puede `can_open_project_correspondence` ser cierta en **algún** proyecto? Con roles por
+    proyecto (ADR-0047) se miran todos los roles que ejerce (`effective_roles`), no solo el de la
+    sección: basta uno que lea y fije plazos."""
+    access = ctx.access_for(Section.CORRESPONDENCE)
+    return (
+        _project_pages(ctx)
+        and access is not None
+        and any(
+            role_has_capability(access.section, role, Capability.READ)
+            and role_has_capability(access.section, role, Capability.SCHEDULE)
+            for role in access.effective_roles
+        )
+    )
+
+
+def project_denial(ctx: RequestContext, project: Project) -> int:
+    """El código de la entrada de un proyecto visible sin pestañas (⚑4): 404 si las dos
+    pestañas darían 404 (sin la sección Presupuestos para ver, ni Correspondencia que lea ese
+    proyecto); si no, 403, como la pestaña que sí se abre hasta el permiso."""
+    levels_found = ctx.has_section_access(Section.BUDGETS) and can_view_budgets(ctx, ctx.org_id)
+    correspondence_found = ctx.has_section_access(
+        Section.CORRESPONDENCE
+    ) and can_read_correspondence(ctx, project)
+    return 403 if levels_found or correspondence_found else 404
+
+
+def settings_projects(ctx: RequestContext) -> tuple[Project, ...]:
+    """Los proyectos donde la persona tiene alguna pestaña, por nombre (para elegir uno).
+    Sin consultas si ninguna pestaña de proyecto es posible; memorizado en el contexto (que la
+    web memoriza por request)."""
+    if not _may_open_levels(ctx) and not _may_open_project_correspondence(ctx):
+        return ()
+
+    def load() -> tuple[Project, ...]:
+        found = visible_projects(ctx).only("id", "org", "name").order_by("name")
+        return tuple(project for project in found if _project_tabs(ctx, project))
+
+    return ctx.resolve_entity("settings_projects", load)
 
 
 # --- De la organización ---------------------------------------------------------------------
