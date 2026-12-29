@@ -188,7 +188,7 @@ El menú lateral agrupa las herramientas en **General · Planificación · Costo
 | `core/menu_views.py` (`platform_pick_project`) | El elegidor: solo las obras de la barra donde la herramienta abre; con una obra elegida que la abre o con una sola posible, redirige; sin ninguna, 404. Elegir abre la herramienta, y la página de la obra fija la barra. |
 | `core/templatetags/menu_tags.py` (`{% project_area_nav %}`) | La subnavegación del encabezado del proyecto: solo las herramientas del área de la página (`projects/_header.html`). |
 | `projects.views.overview` | La ficha: datos, avance del cronograma y accesos a las herramientas que abren, por área. La lista de Proyectos enlaza a ella. |
-| `core/project_scope.py` (`_back`, `follow_page_filter`) | Al cambiar de obra en la barra desde una herramienta de obra, la misma herramienta en la obra nueva (o su ficha); con «Todos», su vista de organización o la lista. El filtro propio de Equipos (`?project=`) y de los pendientes (`?obra=`) mueve la barra. |
+| `core/project_scope.py` (`_back`, `page_project_filter`) | Al cambiar de obra en la barra desde una herramienta de obra, la misma herramienta en la obra nueva (o su ficha); con «Todos», su vista de organización o la lista. El filtro propio de Equipos (`?project=`) y de los pendientes (`?obra=`) mueve la barra; un valor que no se puede elegir se ignora (`page_project_filter`). |
 
 `core/tests/test_menu_by_areas.py` exige, para ocho perfiles y tres elecciones, que cada entrada se pinte si y solo si su destino abre (200), y que el menú cueste una sola consulta (la insignia) con dos obras o con veinte.
 

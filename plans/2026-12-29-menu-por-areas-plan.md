@@ -28,7 +28,7 @@ de `core/policies.py` y la misma visibilidad de proyectos que `projects.access.v
 | Costos | Contratos | `contracts:list` | elegidor | ídem a Costos |
 | Operación | Registros | `platform_home#actividad` | igual | sección Registros de campo |
 | Operación | Correspondencia | `correspondence:list` | `correspondence_org:followup` | obra: páginas + sección + visible + `can_read_correspondence`; Todos: `can_read_correspondence_directory` (`org_views._ctx`) |
-| Operación | Tareo | `labor:timesheets` | `labor_registry:list` si lo lee; si no, elegidor | obra: páginas + sección Mano de obra + visible + `can_read_labor`; Todos: `can_read_labor_registry` |
+| Operación | Tareo | `labor:timesheets` | elegidor (revisión, ⚑14) | páginas + sección Mano de obra + visible + `can_read_labor` |
 | Operación | Equipos | `equipment:list` | igual | sección Equipos |
 | Operación | Inventario | `inventory:dashboard` | igual | sección Inventario |
 | Operación | Materiales | `materials:inventory` | `materials_catalog:list` | obra: ídem a Costos; Todos: `can_read_material_catalog` |
@@ -71,14 +71,15 @@ deshabilitadas «Reportes · Próximamente» y «Formularios» y el enlace a Adm
 - **⚑7 Cambiar de obra en la barra desde una página de obra** vuelve a la misma herramienta en la
   obra nueva si abre ahí; si no, a su ficha (o a Inicio si la obra no se ve en Proyectos). Con
   «Todos», a la vista de organización de la herramienta si existe; si no, a la lista de
-  Proyectos (como hoy). Configuración sigue como en ADR-0057.
+  Proyectos (como hoy; tras la revisión, el elegidor si la herramienta abre en alguna obra, ⚑14).
+  Configuración sigue como en ADR-0057.
 - **⚑8 Insignia de Correspondencia filtrada por la obra elegida**: `urgent_count(ctx, today,
   project_id=…)`; con «Todos», todas las obras que lee (como hoy). Sale de `platform_navigation`
   (solo la pinta el menú) y va al menú; sigue siendo una consulta con su punto de guardado.
 - **⚑9 Hallazgo 9: el filtro de la página sigue a la barra.** En Equipos (lista, usos, costos) y
   en la lista de pendientes de Correspondencia, un `?project=`/`?obra=` explícito **cambia la
   barra**: vacío = «Todos»; una obra elegible = esa obra. Un valor ajeno o ilegible no cambia la
-  barra (la página sigue recortando por acceso, como hoy). Así nunca se contradicen, sin quitar
+  barra y la página lo ignora (usa la de la barra, ⚑14). Así nunca se contradicen, sin quitar
   filtros que la gente usa ni romper enlaces. «Por clasificar» no filtra por la barra
   (ADR-0056 ⚑9) y no cambia.
 - **⚑10 Usuarios y accesos sale del menú** y queda bajo ⚙ Configuración (ya es su pestaña
@@ -90,6 +91,18 @@ deshabilitadas «Reportes · Próximamente» y «Formularios» y el enlace a Adm
   explícito sigue mandando (p. ej. Configuración).
 - **⚑12 Correspondencia de la obra** enlaza a «Mis pendientes» en su subnavegación, ya que con una
   obra elegida el menú lleva al registro de la obra.
+- **⚑14 Revisión de código (2026-12-29).**
+  - *Cierres de la organización con obra elegida*: el menú abre los cierres de la obra, así que
+    la página de cierres de la obra enlaza «Todas las obras» a `closing_org:matrix`, con la misma
+    regla que su entrada de organización (`menu.closing_org`).
+  - *Tareo con «Todos» va al elegidor* (decisión del coordinador), como las demás herramientas
+    que solo existen por obra; Trabajadores sigue enlazado desde `labor/_nav.html`. Con una obra
+    elegida, sin cambio.
+  - *Filtros de página (⚑9)*: un `?project=`/`?obra=` ilegible, ajeno o que no se puede elegir
+    en la barra **se ignora** y la página usa la obra de la barra; el desplegable de Equipos
+    ofrece las obras de la barra que Equipos ve. La exportación de pendientes no mueve la barra.
+  - Con «Todos», cambiar la barra desde una herramienta sin vista de organización lleva a su
+    elegidor si abre en alguna obra; si no, a la lista de Proyectos.
 - **⚑13 Sin migraciones, sin JS, sin CSS nuevo**: el menú usa las clases de siempre
   (`sidebar-nav`, `<p>` de grupo, `nav-count`), el encabezado `pj-tabs`, la ficha `pj-panel`.
 
