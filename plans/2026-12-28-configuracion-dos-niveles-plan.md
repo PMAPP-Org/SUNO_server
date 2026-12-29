@@ -97,7 +97,14 @@ abiertos antes del despliegue) → **308**, que conserva método y cuerpo (⚑3)
   alguna pestaña para que elija uno; con un solo proyecto elegible, ese), y «De la organización»
   con sus pestañas. `/plataforma/proyectos/<id>/configuracion/` lleva a la primera pestaña visible
   del proyecto; sin ninguna: 403 de `projects._ctx` sin la sección Proyectos, 404 si el proyecto es
-  de otra organización o no lo ve (`get_visible_project`, sin fugas), y si no 403.
+  de otra organización o no lo ve (`get_visible_project`, sin fugas). Si lo ve pero no tiene
+  pestañas, el código de sus pestañas (`settings_nav.project_denial`): **404** si las dos darían
+  404 (sin Presupuestos para ver, que exige `get_matrix_project`, ni Correspondencia que lea ese
+  proyecto, que exige `get_correspondence_project`), y **403** si alguna llega hasta su permiso
+  de gestión (como la pestaña). Así quien no tiene ninguna de las dos secciones recibe el mismo
+  404 que en cualquiera de las pestañas, y quien las ve sin gestionarlas el mismo 403. Al cambiar
+  de proyecto en la barra desde una página `…/proyectos/<id>/configuracion/…`, se vuelve a la
+  configuración del elegido (`settings:project`) o a la portada con «Todos».
   `/plataforma/configuracion/correspondencia/` lleva a la primera subpestaña visible (404 sin la
   sección, como `org_views._ctx`). La portada sin ninguna pestaña: 403 (como «Organización»).
 - **⚑5 Usuarios y accesos se enlaza, no se mueve.** La pestaña abre `/plataforma/accesos/` de
@@ -124,11 +131,22 @@ abiertos antes del despliegue) → **308**, que conserva método y cuerpo (⚑3)
   respuesta por defecto. Su pestaña se ve con `can_read_correspondence_directory` (como hoy) y
   solo el Gestor de la organización la edita (como hoy). Consecuencia: la entrada
   «⚙ Configuración» aparece para cualquier rol de Correspondencia.
+  **Pendiente de confirmar por el usuario** (decisión provisional del coordinador, 2026-12-28): se
+  mantiene así; si el usuario prefiere que solo la vea quien puede editarla, basta con exigir
+  `can_manage_correspondence_directory` en la pestaña y en `org_views.types`.
 - **⚑10 Menú lateral.** Entra «⚙ Configuración» (`navigation.SETTINGS`, icono `settings`) si hay
   al menos una pestaña visible, y sale «Organización» (su página es ahora una pestaña). El resto
   del menú no se toca. `navigation.SETTINGS` primero mira las pestañas de la organización (sin
-  consultas, solo el contexto) y solo si no hay ninguna consulta si existe algún proyecto con
-  pestaña.
+  consultas, solo el contexto) y solo si no hay ninguna busca proyectos con pestaña, y aun así
+  sin consultar si ninguna pestaña de proyecto es posible: General pide Presupuestos (ver y
+  gestionar) de toda la organización —Presupuestos no admite roles por proyecto— y
+  Correspondencia, algún rol efectivo (incluidos los por proyecto, ADR-0047) que lea y fije
+  plazos. La lista se memoriza en el contexto de la request (`resolve_entity`).
+- **⚑13 Pruebas contra la deriva.** Una prueba exige, para nueve perfiles y todas las URL de
+  pestaña (organización, subpestañas y dos proyectos propios más uno ajeno), que una pestaña se
+  muestre si y solo si su URL responde 200. Las parejas de redirección se sacan del resolver
+  (las vistas `moved` llevan `moved_to`), y otra prueba exige que toda ruta con nombre bajo
+  `configuracion/` tenga su ruta vieja, salvo las entradas nuevas `settings:*`.
 - **⚑11 Encabezados de módulo.** Salen de las pestañas de cada módulo los enlaces a lo que se
   movió: «Niveles de ubicación» de la matriz, «Configuración» de la correspondencia de la obra,
   «Factor prestacional» de Mano de obra, y «Tipos», «Cuentas», «Reglas», «Seguimiento» de
