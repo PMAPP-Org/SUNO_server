@@ -34,7 +34,7 @@ from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET
 
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import RequestContext, web_request_context
 from suno.core.models import Project
 from suno.core.policies import selectable_project_ids
 from suno.core.scoping import scoped_qs
@@ -127,11 +127,12 @@ def _resolve(request: HttpRequest, ctx: RequestContext) -> ProjectChoice:
     if not asked:
         session = getattr(request, "session", None)
         wanted = _uuid(session.get(SESSION_KEY)) if session is not None else None
+    if len(found) < 2:
+        # ⚑4: con un solo proyecto no se filtra ni se guarda nada (la barra lo nombra igual).
+        _remember(request, None)
+        return ProjectChoice(projects=found)
     project = eligible.get(wanted) if wanted is not None else None
     _remember(request, project)
-    if len(found) < 2:
-        # ⚑4: con un solo proyecto no se filtra nada (la barra lo nombra igual).
-        return ProjectChoice(projects=found)
     return ProjectChoice(projects=found, selected=project)
 
 
@@ -159,7 +160,7 @@ def current_choice(request: HttpRequest) -> ProjectChoice:
     org_id = getattr(user, "org_id", None)
     if user is None or not user.is_authenticated or org_id is None:
         return EMPTY
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=org_id))
+    ctx = web_request_context(request)
     return project_choice(request, ctx)
 
 
@@ -167,8 +168,14 @@ def _back(request: HttpRequest, choice: ProjectChoice) -> str:
     """A dónde volver: solo rutas locales de la plataforma. Desde la página de un proyecto se va
     al cronograma del elegido (sus subrutas son de la obra anterior) o a la lista con «Todos»."""
     back = request.GET.get("volver", "")
-    safe = url_has_allowed_host_and_scheme(
-        back, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    safe = (
+        url_has_allowed_host_and_scheme(
+            back, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+        )
+        # Ni barras invertidas (los navegadores las leen como `/`) ni caracteres de control o
+        # espacios: un salto de línea en la cabecera `Location` sería un 500.
+        and "\\" not in back
+        and not any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in back)
     )
     if not safe or not back.startswith("/plataforma/"):
         return reverse("platform_home")

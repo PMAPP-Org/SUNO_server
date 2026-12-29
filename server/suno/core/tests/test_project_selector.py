@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import unittest
 import uuid
 
-from django.test import TestCase
+from django.conf import settings
+from django.db import connection
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from suno.authn.tests.factories import make_org, make_user
 from suno.core.access import AccessScope, Section, SectionRole
@@ -239,3 +243,68 @@ class ProjectSelectorTests(TestCase):
                 self.assertContains(page, PICKER)
                 self.assertContains(page, 'action="/plataforma/elegir-proyecto/"')
                 self.assertContains(page, f'name="volver" value="{url}"')
+
+    def test_selector_route_rejects_tricky_back_urls(self) -> None:
+        """Regresiones de la revisión: barra invertida, sin barra final y saltos de línea."""
+        self.client.force_login(self.admin)
+        for back in (
+            "/\\evil.example",
+            "/plataforma/\\evil.example",
+            "/plataforma",
+            "/plataforma/\nLocation: https://evil.example/",
+            "/plataforma/inventario/\r\n",
+            "/plataforma/ inventario/",
+        ):
+            with self.subTest(back=back):
+                response = self.client.get(SELECT, {"proyecto": "todos", "volver": back})
+                self.assertRedirects(response, HOME, fetch_redirect_response=False)
+
+    def test_a_single_project_is_never_stored(self) -> None:
+        agent = make_user(self.org, username="selector-solo", role=Role.FIELD_AGENT)
+        set_section_grant(
+            ctx_of(self.admin),
+            user_id=agent.pk,
+            section=Section.PROJECTS,
+            role=SectionRole.CONTRIBUTOR,
+            scope=AccessScope.PROJECTS,
+            project_ids=[self.alpha.pk],
+        )
+        self.client.force_login(agent)
+        self.client.get(HOME, {"proyecto": str(self.alpha.pk)})
+        self.assertIsNone(self.chosen())
+        self.client.get(f"/plataforma/proyectos/{self.alpha.pk}/")
+        self.assertIsNone(self.chosen())
+
+    def test_org_wide_access_in_a_project_section_lists_every_project(self) -> None:
+        """Un acceso de toda la organización en una sección por proyecto (Inventario) deja
+        elegir todos; los de Registros de campo y Mapas del agente de campo, no."""
+        agent = make_user(self.org, username="selector-bodega", role=Role.FIELD_AGENT)
+        self.assertEqual(selectable_project_ids(ctx_of(agent)), frozenset())
+        set_section_grant(
+            ctx_of(self.admin),
+            user_id=agent.pk,
+            section=Section.INVENTORY,
+            role=SectionRole.STOCK_KEEPER,
+            scope=AccessScope.ORGANIZATION,
+        )
+        self.assertIsNone(selectable_project_ids(ctx_of(agent)))
+
+    def test_the_bar_costs_one_query_on_a_project_page(self) -> None:
+        """La barra reutiliza el contexto que la vista ya resolvió: solo suma la consulta de
+        los proyectos elegibles (la elección ya está guardada)."""
+        self.client.force_login(self.admin)
+        url = f"/plataforma/proyectos/{self.alpha.pk}/"
+        self.client.get(url)  # guarda la elección y calienta las cachés de Django
+
+        def count() -> int:
+            with CaptureQueriesContext(connection) as queries:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            return len(queries)
+
+        with_bar = count()
+        templates = copy.deepcopy(settings.TEMPLATES)
+        processors = templates[0]["OPTIONS"]["context_processors"]
+        processors.remove("suno.core.context_processors.project_selector")
+        with override_settings(TEMPLATES=templates):
+            without_bar = count()
+        self.assertEqual(with_bar - without_bar, 1)

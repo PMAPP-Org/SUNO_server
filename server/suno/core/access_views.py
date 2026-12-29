@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from django.contrib import messages
@@ -31,10 +31,12 @@ from suno.core.access_services import (
     set_project_roles,
     set_section_grant,
 )
-from suno.core.context import Principal, RequestContext, resolve_request_context
-from suno.core.models import AppUser, Membership, Project, SectionGrant
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
+from suno.core.models import Membership, Project, SectionGrant
 from suno.core.navigation import platform_navigation
-from suno.core.project_scope import ALL as PROJECT_ALL
 from suno.core.project_scope import selected_project
 from suno.core.scoping import get_organization, is_superuser, organization_users, scoped_qs
 
@@ -72,8 +74,7 @@ JOIN_HINTS = {
 
 def _ctx(request: HttpRequest) -> RequestContext:
     """Contexto de quien administra accesos: de toda la organización o de algún proyecto."""
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not manages_access(ctx) and not _managed_projects(ctx).exists():
         raise PermissionDenied
     return ctx
@@ -196,18 +197,16 @@ def _projects_page(request: HttpRequest, ctx: RequestContext) -> HttpResponse:
     if manages_all:
         sections.insert(0, Section.USERS_ACCESS)
     selected: Project | None = projects[0] if projects else None
-    # `?proyecto=` es el mismo parámetro del selector global (ADR-0056): sin él (o con
-    # «todos»), la página abre el proyecto elegido en la barra si lo administra.
-    asked = request.GET.get("proyecto", "")
-    if asked and asked != PROJECT_ALL:
-        wanted = _uuid(asked)
-        selected = next((project for project in projects if project.pk == wanted), None)
-        if selected is None:
-            raise Http404
-    else:
-        chosen = selected_project(request, ctx)
-        if chosen is not None:
-            selected = next((p for p in projects if p.pk == chosen.pk), selected)
+    # `?proyecto=` es el mismo parámetro del selector global (ADR-0056). Un proyecto que
+    # administra se abre; cualquier otro valor (ajeno, no administrado, «todos» o ilegible) cae
+    # al elegido en la barra si lo administra, o al primero: sin 404 y sin mostrar lo ajeno.
+    wanted = _uuid(request.GET.get("proyecto", ""))
+    asked = next((project for project in projects if project.pk == wanted), None)
+    chosen = selected_project(request, ctx)
+    if asked is not None:
+        selected = asked
+    elif chosen is not None:
+        selected = next((p for p in projects if p.pk == chosen.pk), selected)
 
     memberships = list(
         scoped_qs(ctx, Membership)
