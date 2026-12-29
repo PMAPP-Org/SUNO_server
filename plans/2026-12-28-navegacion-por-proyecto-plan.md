@@ -29,14 +29,19 @@ nuevo (entrega 3) quedan fuera.
   la barra) y `selected` (el proyecto por el que **filtran** los módulos, o `None` = «Todos»).
   Se memoriza en la request: los módulos y la barra comparten una sola resolución. Atajo
   `selected_project(request, ctx) -> Project | None`.
-- **⚑3 Qué proyectos lista el selector: la unión de los alcances de todas las secciones** que la
-  persona tiene (si alguna es de toda la organización, todos los de la organización). La regla
-  pura vive en `core/policies.py` (`selectable_project_ids`, sin consultas); la consulta va por
-  `scoped_qs`. Como cada módulo sigue aplicando su propia regla de acceso, la elección solo
+- **⚑3 Qué proyectos lista el selector.** Todos los de la organización si la persona tiene un
+  acceso de toda la organización en alguna sección **que trabaja por proyecto**
+  (`SELECTOR_PROJECT_SECTIONS`: Proyectos, Presupuestos, Costos —con Cierres y Materiales—, Mano
+  de obra, Correspondencia, Equipos, Inventario, Usuarios y accesos); si no, la unión de sus
+  accesos por proyecto en cualquier sección. No cuentan los accesos de organización de Registros
+  de campo, Formularios, Mapas, Reportes ni Operación, que `LEGACY_GRANTS` da al agente de campo
+  en toda la organización (si contaran, vería todas las obras). La regla pura vive en
+  `core/policies.py` (`selectable_project_ids`, sin consultas); la consulta va por `scoped_qs`. Como cada módulo sigue aplicando su propia regla de acceso, la elección solo
   **reduce** lo que ya se veía: si alguien elige un proyecto que ve en Inventario pero no en
   Equipos, Equipos queda vacío, nunca muestra lo ajeno.
 - **⚑4 Con un solo proyecto elegible** la barra lo muestra como texto (queda «elegido») pero
-  `selected` es `None`: los módulos quedan **exactamente como hoy**. Filtrar por él escondería lo
+  `selected` es `None` y no se guarda nada en la sesión: los módulos quedan **exactamente como
+  hoy**. Filtrar por él escondería lo
   que no tiene proyecto (equipos sin asignar, registros sin tarea, bodegas generales ya salen),
   que en una organización de un solo proyecto también es de ese proyecto. Así no cambia nada para
   quien tiene una sola obra (regla «uso sencillo»).
@@ -47,8 +52,8 @@ nuevo (entrega 3) quedan fuera.
   `platform_navigation`: no tiene la request y obligaría a tocar sus once llamadas.
 - **⚑6 Páginas dentro de un proyecto fijan la elección.** Si la ruta resuelta está bajo
   `/plataforma/proyectos/<project_id>/…` y el proyecto es elegible, ese proyecto manda sobre
-  `?proyecto=` y la sesión, y queda guardado. Lo decide el mismo helper mirando
-  `request.resolver_match`.
+  `?proyecto=` y la sesión, y queda guardado. Lo decide el mismo helper con la expresión
+  `PROJECT_PATH` sobre `request.path_info` (no con `resolver_match`).
 - **⚑7 El formulario del selector va a una ruta propia**, `GET /plataforma/elegir-proyecto/`
   (`proyecto`, `volver`): guarda la elección y redirige a `volver` (solo rutas locales bajo
   `/plataforma/`; si no, a Inicio). Si `volver` es una página de proyecto, redirige al
@@ -68,14 +73,31 @@ nuevo (entrega 3) quedan fuera.
 
 - **⚑11 Usuarios y accesos** (hallado en la revisión visual con la demo): ya usaba
   `?proyecto=<uuid>` para su propio proyecto y respondía 404 a `?proyecto=todos`. Se queda con
-  el mismo parámetro: sin él abre el proyecto elegido en la barra, y «todos» abre el primero.
+  el mismo parámetro: abre el pedido si lo administra; con cualquier otro valor (ajeno, no
+  administrado, «todos», ilegible) o sin él, el elegido en la barra si lo administra, o el
+  primero. Nunca 404 ni nada del proyecto ajeno (las pruebas que exigían 404 exigen ahora eso).
+- **⚑12 Equipos: solo vínculos vigentes** (revisión de código). El filtro de la lista por
+  proyecto usa `project_links__project_id` y `project_links__ended_on__isnull=True` en el mismo
+  `filter()`, para el selector y también para el `?project=` de la página: un equipo que pasó de
+  A a B es de B. Antes el `?project=` contaba vínculos terminados; ninguna prueba dependía de
+  eso y la columna «proyecto» de la lista ya mostraba el vigente. Un `?project=` que no es UUID
+  se ignora (antes, un 500).
+- **⚑13 El contexto de la web se memoriza en la request** (`core.context.web_request_context`),
+  y lo usan las vistas de la plataforma y la barra: la barra suma una sola consulta (los
+  proyectos elegibles), probado en una página de proyecto.
+
+## Para la entrega 3
+
+- Hallazgo 9 de la revisión de código de la entrega 1: diferido a la entrega 3 por decisión de
+  la coordinación (se retoma con el menú lateral nuevo).
+- Insignia de Correspondencia por proyecto (⚑8).
 
 ## Qué hace cada módulo con un proyecto elegido
 
 | Módulo | Filtra | No filtra |
 |---|---|---|
 | Inventario (tablero) | solicitudes y sus conteos; lugares (del proyecto + sin proyecto), su conteo y el mapa de acopios | artículos, proveedores, activos |
-| Equipos | lista (por defecto `?project=`), usos (por defecto `?project=`), preoperacionales (`project`), tanqueos y su total del mes (`project`), tanques (del proyecto + sin proyecto), viajes y sus totales (`project`) | tipos, colecciones, estaciones, contratistas, mantenimiento, costos |
+| Equipos | lista (por defecto `?project=`, solo vínculos vigentes), usos (por defecto `?project=`), preoperacionales (`project`), tanqueos y su total del mes (`project`), tanques (del proyecto + sin proyecto), viajes y sus totales (`project`) | tipos, colecciones, estaciones, contratistas, mantenimiento, costos |
 | Materiales | el catálogo es de la organización; con un proyecto, la página enlaza a los materiales de esa obra (ya filtrados) | catálogo |
 | Mapa y capas | entidades de los formularios: registros de tareas del proyecto | capas de referencia, lista de formularios |
 | Registros (Inicio) | recientes, conteos y puntos del mapa: registros de tareas del proyecto | asignaciones pendientes (no tienen proyecto), miembros, proyectos |
