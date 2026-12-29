@@ -85,7 +85,7 @@ class CrossOrganizationTests(_Base):
         self.client.force_login(self.w.admin)
         prefix = str(self.other.oficio.pk)
         response = self.client.post(
-            f"/plataforma/proyectos/{self.w.project.pk}/correspondencia/configuracion/",
+            f"/plataforma/proyectos/{self.w.project.pk}/configuracion/correspondencia/",
             {"accion": "plazo", "fila": prefix, f"{prefix}-type_id": prefix,
              f"{prefix}-requires_response": "on", f"{prefix}-days": "5",
              f"{prefix}-kind": "calendar"},

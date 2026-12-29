@@ -45,7 +45,9 @@ class PaymentDaysModelTests(TestCase):
         self.assertIn("payment_days", OrganizationAdmin.readonly_fields)
 
 
-URL = "/plataforma/organizacion/"
+#: ⚙ Configuración ▸ De la organización ▸ General (ADR-0057); la ruta vieja redirige.
+URL = "/plataforma/configuracion/general/"
+MENU = "/plataforma/configuracion/"
 
 
 @skip_without_db
@@ -110,8 +112,10 @@ class OrganizationPageTests(TestCase):
 
     def test_the_link_and_the_page_only_for_the_administration(self) -> None:
         self.client.force_login(self.world.admin)
-        self.assertContains(self.client.get("/plataforma/"), f'href="{URL}"')
+        self.assertContains(self.client.get("/plataforma/"), f'href="{MENU}"')
+        self.assertContains(self.client.get(MENU), f'href="{URL}"')
         self.client.force_login(self.world.supervisor)
-        self.assertNotContains(self.client.get("/plataforma/"), f'href="{URL}"')
+        self.assertNotContains(self.client.get("/plataforma/"), f'href="{MENU}"')
+        self.assertEqual(self.client.get(MENU).status_code, 403)
         self.assertEqual(self.client.get(URL).status_code, 403)
         self.assertEqual(self.client.post(URL, {"payment_days": "5"}).status_code, 403)

@@ -39,6 +39,8 @@ class MatrixViewsTests(TestCase):
         locate(self.world, 3, "Tramo 1")
         plan(self.world, 3, item(self.budget, "2.1"), "4")
         self.base = f"/plataforma/proyectos/{self.world.project.pk}/matriz/"
+        # Niveles de ubicación: ⚙ Configuración ▸ Del proyecto ▸ General (ADR-0057).
+        self.levels = f"/plataforma/proyectos/{self.world.project.pk}/configuracion/general/"
         self.client.force_login(self.world.admin)
 
     def test_field_agent_gets_404(self) -> None:
@@ -50,7 +52,7 @@ class MatrixViewsTests(TestCase):
         self.client.force_login(self.world.supervisor)
         self.assertContains(self.client.get(self.base), "Concreto zapatas")
         self.assertEqual(self.client.get(self.base + "importar/").status_code, 403)
-        self.assertEqual(self.client.get(self.base + "niveles/").status_code, 403)
+        self.assertEqual(self.client.get(self.levels).status_code, 403)
 
     def test_items_page_and_tab(self) -> None:
         response = self.client.get(self.base)
@@ -68,12 +70,12 @@ class MatrixViewsTests(TestCase):
 
     def test_levels_page(self) -> None:
         response = self.client.post(
-            self.base + "niveles/",
+            self.levels,
             {"name_1": "Tramo", "name_2": "PR", "name_3": "Costado"},
         )
-        self.assertRedirects(response, self.base + "niveles/")
+        self.assertRedirects(response, self.levels)
         self.assertEqual(LocationLevel.objects.filter(project=self.world.project).count(), 3)
-        bad = self.client.post(self.base + "niveles/", {"name_1": "Tramo", "name_2": "tramo"})
+        bad = self.client.post(self.levels, {"name_1": "Tramo", "name_2": "tramo"})
         self.assertContains(bad, "repetido", status_code=200)
 
     def test_levels_page_keeps_a_field_missing_from_the_latest_xml(self) -> None:
@@ -83,7 +85,7 @@ class MatrixViewsTests(TestCase):
             self.world.project,
             [LevelSpec("Tramo", TEXT1), LevelSpec("PR", "999")],
         )
-        response = self.client.get(self.base + "niveles/")
+        response = self.client.get(self.levels)
         self.assertContains(
             response, '<option value="999" selected>999 (no está en el último XML)</option>'
         )

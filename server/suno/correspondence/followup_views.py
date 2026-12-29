@@ -238,5 +238,10 @@ def followup_settings(request: HttpRequest) -> HttpResponse:
     else:
         form = FollowupSettingsForm(initial=asdict(load_settings(ctx)))
     return _page(
-        request, ctx, "suno/correspondence/followup_settings.html", form=form, errors=errors
+        request,
+        ctx,
+        "suno/correspondence/followup_settings.html",
+        form=form,
+        errors=errors,
+        sidebar_active="settings",
     )

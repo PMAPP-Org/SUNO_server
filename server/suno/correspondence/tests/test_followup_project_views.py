@@ -256,22 +256,24 @@ class FormTests(ProjectPagesCase):
 class ConfigurationTests(ProjectPagesCase):
     def test_default_assignee_of_the_project(self) -> None:
         w = self.w
-        response = self.post("configuracion/", accion="responsable",
-                             responsable=str(w.contributor.pk))  # fmt: skip
-        self.assertRedirects(response, self.root + "configuracion/")
+        # ⚙ Configuración ▸ Del proyecto ▸ Correspondencia (ADR-0057).
+        url = f"/plataforma/proyectos/{w.project.pk}/configuracion/correspondencia/"
+        response = self.client.post(url, {"accion": "responsable",
+                                          "responsable": str(w.contributor.pk)})  # fmt: skip
+        self.assertRedirects(response, url)
         found = ProjectCorrespondenceSettings.objects.get()
         self.assertEqual(found.default_assignee_id, w.contributor.pk)
-        page = self.client.get(self.root + "configuracion/")
+        page = self.client.get(url)
         self.assertContains(page, f'value="{w.contributor.pk}" selected')
-        self.post("configuracion/", accion="responsable", responsable="no-es-nadie")
+        self.client.post(url, {"accion": "responsable", "responsable": "no-es-nadie"})
         found.refresh_from_db()
         self.assertEqual(found.default_assignee_id, w.contributor.pk)
         self.client.force_login(w.contributor)
-        self.assertEqual(self.client.get(self.root + "configuracion/").status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_statutory_types(self) -> None:
         w = self.w
-        base = "/plataforma/correspondencia/tipos/"
+        base = "/plataforma/configuracion/correspondencia/tipos/"
         self.assertContains(self.client.get(base), "Ley 1755")
         self.client.post(
             base + "nuevo/",

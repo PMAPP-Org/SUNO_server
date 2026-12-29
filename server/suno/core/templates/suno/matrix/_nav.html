@@ -5,6 +5,6 @@
   <a href="{% url 'matrix:template' project.pk %}">Descargar plantilla</a>
   {% if can_manage_matrix %}
   <a href="{% url 'matrix:import' project.pk %}" {% if sub == "import" %}aria-current="page"{% endif %}>Importar Excel</a>
-  <a href="{% url 'matrix:levels' project.pk %}" {% if sub == "levels" %}aria-current="page"{% endif %}>Niveles de ubicación</a>
+  <a href="{% url 'matrix:levels' project.pk %}">Configuración</a>
   {% endif %}
 </nav>

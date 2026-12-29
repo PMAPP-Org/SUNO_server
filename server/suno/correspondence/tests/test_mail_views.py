@@ -34,6 +34,8 @@ tearDownModule = teardown_test_database
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 ROOT = "/plataforma/correspondencia/"
+#: Cuentas y reglas: ⚙ Configuración ▸ De la organización ▸ Correspondencia (ADR-0057).
+CONFIG = "/plataforma/configuracion/correspondencia/"
 #: Un `.eml` ya registrado (para que "Radicar" aparezca); no hace falta el objeto en el almacén.
 FILES = [["original", "a" * 64, 10, "application/octet-stream", "correo.eml", "message/rfc822"]]
 
@@ -73,9 +75,9 @@ class MailPagesTests(TestCase):
             type=self.c.oficio, action="inbox", created_by=self.c.admin,
         )  # fmt: skip
         pages = [
-            ROOT + "cuentas/", ROOT + "cuentas/nueva/", f"{ROOT}cuentas/{self.w.account.pk}/",
-            ROOT + "reglas/", ROOT + "reglas/nueva/", f"{ROOT}reglas/{rule.pk}/editar/",
-            f"{ROOT}reglas/nueva/?correo={message.pk}", ROOT + "por-clasificar/",
+            CONFIG + "cuentas/", CONFIG + "cuentas/nueva/", f"{CONFIG}cuentas/{self.w.account.pk}/",
+            CONFIG + "reglas/", CONFIG + "reglas/nueva/", f"{CONFIG}reglas/{rule.pk}/editar/",
+            f"{CONFIG}reglas/nueva/?correo={message.pk}", ROOT + "por-clasificar/",
             f"{ROOT}por-clasificar/?obra={self.c.project.pk}",
             self.project_root + "por-clasificar/", self.project_root,
         ]  # fmt: skip
@@ -84,23 +86,24 @@ class MailPagesTests(TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
         board = self.client.get(self.project_root)
         self.assertContains(board, "Por clasificar (1)")
-        self.assertContains(self.client.get(ROOT), "Cuentas de correo")
+        # La pestaña está en la cabecera de ⚙ Configuración (ADR-0057).
+        self.assertContains(self.client.get(CONFIG + "tipos/"), "Cuentas de correo")
 
     def test_create_an_account_from_the_form(self) -> None:
-        response = self.client.post(ROOT + "cuentas/nueva/", self.form())
-        self.assertRedirects(response, ROOT + "cuentas/", fetch_redirect_response=False)
+        response = self.client.post(CONFIG + "cuentas/nueva/", self.form())
+        self.assertRedirects(response, CONFIG + "cuentas/", fetch_redirect_response=False)
         account = MailAccount.objects.get(address="gerencia@constructora.com")
         self.assertEqual(
             (account.host, account.port, account.username),
             ("imap.gmail.com", 993, "gerencia@constructora.com"),
         )
-        page = self.client.get(f"{ROOT}cuentas/{account.pk}/")
+        page = self.client.get(f"{CONFIG}cuentas/{account.pk}/")
         self.assertNotContains(page, "Clave-App-123")
         self.assertNotContains(page, bytes(account.secret).decode())
 
     def test_preset_without_saving(self) -> None:
         page = self.client.post(
-            ROOT + "cuentas/nueva/", self.form(accion="precargar", provider="hostinger")
+            CONFIG + "cuentas/nueva/", self.form(accion="precargar", provider="hostinger")
         )
         self.assertContains(page, 'value="imap.hostinger.com"')
         self.assertNotContains(page, "Clave-App-123")
@@ -127,7 +130,7 @@ class MailPagesTests(TestCase):
             mock.patch("suno.correspondence.mail_accounts.ImapSession.open", side_effect=open_fake),
             mock.patch("suno.correspondence.mail_net.socket.getaddrinfo", public_resolver()),
         ):
-            page = self.client.post(f"{ROOT}cuentas/{self.w.account.pk}/", data)
+            page = self.client.post(f"{CONFIG}cuentas/{self.w.account.pk}/", data)
         self.assertContains(page, "Conexión correcta")
         self.assertContains(page, "Enviados")
         self.assertEqual(used, [PASSWORD])
@@ -141,7 +144,7 @@ class MailPagesTests(TestCase):
             password="", accion="probar", mode="dedicated", default_project="",
         )  # fmt: skip
         with mock.patch("suno.correspondence.mail_accounts.ImapSession.open") as opened:
-            page = self.client.post(f"{ROOT}cuentas/{self.w.account.pk}/", data)
+            page = self.client.post(f"{CONFIG}cuentas/{self.w.account.pk}/", data)
         self.assertContains(page, "Probaste la conexión muchas veces seguidas")
         opened.assert_not_called()
 
@@ -154,7 +157,7 @@ class MailPagesTests(TestCase):
             used.append(password)
             raise AssertionError("no debía conectar")
 
-        url = f"{ROOT}cuentas/{self.w.account.pk}/"
+        url = f"{CONFIG}cuentas/{self.w.account.pk}/"
         for action in ("probar", "guardar"):
             data = self.form(
                 provider="other", address=self.w.account.address, host="imap.atacante.com",
@@ -176,7 +179,7 @@ class MailPagesTests(TestCase):
         self.assertEqual(self.w.account.host, "imap.hostinger.com")
 
     def test_account_actions(self) -> None:
-        url = f"{ROOT}cuentas/{self.w.account.pk}/accion/"
+        url = f"{CONFIG}cuentas/{self.w.account.pk}/accion/"
         self.client.post(url, {"accion": "sincronizar"})
         self.assertTrue(Job.objects.filter(type="correspondence.sync_mail_account").exists())
         self.client.post(url, {"accion": "pausar"})
@@ -192,13 +195,13 @@ class MailPagesTests(TestCase):
             "requires_response": "", "action": "file",
         }  # fmt: skip
         inbox_message(self.c, self.w.account, subject="Acta de vecindad")
-        tried = self.client.post(ROOT + "reglas/nueva/", {**data, "accion": "probar"})
+        tried = self.client.post(CONFIG + "reglas/nueva/", {**data, "accion": "probar"})
         self.assertContains(tried, "la regla tomaría 1")
         self.assertFalse(MailRule.objects.exists())
-        self.client.post(ROOT + "reglas/nueva/", {**data, "accion": "guardar"})
-        self.client.post(ROOT + "reglas/nueva/", {**data, "name": "Otra", "accion": "guardar"})
+        self.client.post(CONFIG + "reglas/nueva/", {**data, "accion": "guardar"})
+        self.client.post(CONFIG + "reglas/nueva/", {**data, "name": "Otra", "accion": "guardar"})
         second = MailRule.objects.get(name="Otra")
-        self.client.post(f"{ROOT}reglas/{second.pk}/mover/", {"hacia": "arriba"})
+        self.client.post(f"{CONFIG}reglas/{second.pk}/mover/", {"hacia": "arriba"})
         self.assertEqual(MailRule.objects.get(name="Otra").priority, 1)
         self.assertEqual(MailRule.objects.get(name="Actas").subject_terms, ["acta", "Acta"])
 
@@ -243,7 +246,7 @@ class MailPagesTests(TestCase):
 
     @override_settings(SUNO_MAIL_SECRET_KEYS="")
     def test_without_a_key_the_page_says_so(self) -> None:
-        page = self.client.get(ROOT + "cuentas/")
+        page = self.client.get(CONFIG + "cuentas/")
         self.assertContains(page, "Ingesta no configurada")
         self.assertNotContains(page, "Vincular una cuenta")
 
@@ -258,7 +261,7 @@ class MailPermissionTests(TestCase):
     def test_accounts_and_rules_only_for_the_organization_manager(self) -> None:
         for user in (self.c.contributor, self.c.viewer):
             self.client.force_login(user)
-            for url in (ROOT + "cuentas/", ROOT + "reglas/", ROOT + "cuentas/nueva/"):
+            for url in (CONFIG + "cuentas/", CONFIG + "reglas/", CONFIG + "cuentas/nueva/"):
                 with self.subTest(user=user.username, url=url):
                     self.assertEqual(self.client.get(url).status_code, 403)
             page = self.client.get(ROOT + "por-clasificar/")
@@ -284,17 +287,17 @@ class MailPermissionTests(TestCase):
         other = mail_world("Ajena").corr
         self.client.force_login(other.admin)
         for url in (
-            f"{ROOT}cuentas/{self.w.account.pk}/",
-            f"{ROOT}reglas/{rule.pk}/editar/",
+            f"{CONFIG}cuentas/{self.w.account.pk}/",
+            f"{CONFIG}reglas/{rule.pk}/editar/",
             f"{ROOT}por-clasificar/{message.pk}/radicar/",
-            f"{ROOT}reglas/nueva/?correo={message.pk}",
+            f"{CONFIG}reglas/nueva/?correo={message.pk}",
             f"/plataforma/proyectos/{other.project.pk}/correspondencia/nueva/?correo={message.pk}",
         ):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, 404)
         for url, payload in (
-            (f"{ROOT}cuentas/{self.w.account.pk}/accion/", {"accion": "pausar"}),
-            (f"{ROOT}reglas/{rule.pk}/mover/", {"hacia": "abajo"}),
+            (f"{CONFIG}cuentas/{self.w.account.pk}/accion/", {"accion": "pausar"}),
+            (f"{CONFIG}reglas/{rule.pk}/mover/", {"hacia": "abajo"}),
             (f"{ROOT}por-clasificar/{message.pk}/descartar/", {"reason": "Publicidad"}),
         ):
             with self.subTest(url=url):

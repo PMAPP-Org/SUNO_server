@@ -128,7 +128,7 @@ def accounts(request: HttpRequest) -> HttpResponse:
     ]
     return _page(
         request, ctx, "suno/correspondence/mail_accounts.html", rows=rows,
-        configured=ingest_configured(),
+        configured=ingest_configured(), sidebar_active="settings",
         microsoft_missing=not microsoft and any(row["account"].is_microsoft for row in rows),
         microsoft_down=any(row["account"].last_error == APP_UNAVAILABLE for row in rows),
     )  # fmt: skip
@@ -194,6 +194,7 @@ def _account_form(
     provider = str(form["provider"].value() or "other")
     return _page(
         request, ctx, "suno/correspondence/mail_account_form.html", form=form, account=account,
+        sidebar_active="settings",
         errors=errors, result=result, help=PROVIDERS.get(provider, PROVIDERS["other"]).help,
         configured=ingest_configured(), is_microsoft=provider == "microsoft",
         microsoft_configured=microsoft,
@@ -265,7 +266,11 @@ def rules(request: HttpRequest) -> HttpResponse:
     ctx = _manager(request)
     rows = scoped_qs(ctx, MailRule).select_related("account", "project", "type", "party_entity")
     return _page(
-        request, ctx, "suno/correspondence/mail_rules.html", rows=list(rows.order_by("priority"))
+        request,
+        ctx,
+        "suno/correspondence/mail_rules.html",
+        rows=list(rows.order_by("priority")),
+        sidebar_active="settings",
     )
 
 
@@ -321,7 +326,7 @@ def _rule_form(request: HttpRequest, ctx: RequestContext, rule: MailRule | None)
         form = RuleForm(initial=initial, **choices)
     return _page(
         request, ctx, "suno/correspondence/mail_rule_form.html", form=form, rule=rule,
-        errors=errors, matches=matches,
+        errors=errors, matches=matches, sidebar_active="settings",
     )  # fmt: skip
 
 

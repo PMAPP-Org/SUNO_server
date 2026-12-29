@@ -1,8 +1,13 @@
 {% extends "suno/access/base.html" %}
-{% block title %}Organización{% endblock %}
+{% load settings_tags %}
+{% block title %}Configuración de la organización{% endblock %}
 {% block content %}
 <section class="workspace-heading access-heading">
-  <div><h1>{{ organization.name }}</h1><p>Lo que vale para todas las obras de la organización.</p></div>
+  <div>{% settings_nav "org" "general" %}<h1>General</h1><p>Lo que vale para todas las obras de la organización.</p></div>
+</section>
+<section class="access-panel" aria-labelledby="organization-data-title">
+  <div class="access-panel-head"><div><h2 id="organization-data-title">Organización</h2></div></div>
+  <div class="access-card"><p><strong>{{ organization.name }}</strong></p></div>
 </section>
 <section class="access-panel" aria-labelledby="payment-days-title">
   <div class="access-panel-head"><div><h2 id="payment-days-title">Días de pago</h2></div></div>

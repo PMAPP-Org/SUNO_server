@@ -29,7 +29,8 @@ class SettingsPageTests(TestCase):
         self.addCleanup(patcher.stop)
         self.w = corr_world()
         self.root = f"/plataforma/proyectos/{self.w.project.pk}/correspondencia/"
-        self.url = self.root + "configuracion/"
+        # ⚙ Configuración ▸ Del proyecto ▸ Correspondencia (ADR-0057).
+        self.url = f"/plataforma/proyectos/{self.w.project.pk}/configuracion/correspondencia/"
         self.client.force_login(self.w.admin)
 
     def row(self, action: str, **values: object) -> dict[str, object]:
@@ -73,4 +74,4 @@ class SettingsPageTests(TestCase):
     def test_only_the_manager(self) -> None:
         self.client.force_login(self.w.contributor)
         self.assertEqual(self.client.get(self.url).status_code, 403)
-        self.assertNotContains(self.client.get(self.root), "Configuración")
+        self.assertNotContains(self.client.get(self.root), 'href="' + self.url + '"')

@@ -1,9 +1,9 @@
 {% extends "suno/projects/base.html" %}
+{% load settings_tags %}
 {% block title %}Seguimiento de correspondencia{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><h1>Seguimiento</h1><p>Cuándo avisa SUNO dentro de Mis pendientes. Vale para todas las obras. SUNO no envía correos.</p>
-  {% include "suno/correspondence/_org_nav.html" with org_sub="followup_settings" %}</div>
+  <div>{% settings_nav "org" "correspondence" "followup" %}<h1>Seguimiento</h1><p>Cuándo avisa SUNO dentro de Mis pendientes. Vale para todas las obras. SUNO no envía correos.</p></div>
 </section>
 <section class="pj-panel">
   {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}

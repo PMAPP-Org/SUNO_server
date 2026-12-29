@@ -57,7 +57,7 @@ def settings_page(request: HttpRequest) -> HttpResponse:
         {
             "organization": organization,
             "navigation": platform_navigation(ctx),
-            "sidebar_active": "organization",
+            "sidebar_active": "settings",
             "form": form,
         },
     )

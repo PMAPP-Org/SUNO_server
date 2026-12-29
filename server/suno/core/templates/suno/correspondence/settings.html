@@ -1,8 +1,10 @@
 {% extends "suno/projects/base.html" %}
+{% load settings_tags %}
 {% block title %}Configuración de correspondencia · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" %}
-{% include "suno/correspondence/_nav.html" %}
+<section class="workspace-heading">
+  <div>{% settings_nav "project" "correspondence" %}<h1>Correspondencia</h1><p>Prefijo del radicado, responsable por defecto y plazos de esta obra.</p></div>
+</section>
 <section class="cl-panel" aria-labelledby="co-prefix">
   <h2 id="co-prefix">Prefijo del radicado</h2>
   {% if prefix_fixed %}

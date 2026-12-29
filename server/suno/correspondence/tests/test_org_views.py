@@ -23,6 +23,8 @@ tearDownModule = teardown_test_database
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 ROOT = "/plataforma/correspondencia/"
+#: Tipos de comunicación: ⚙ Configuración ▸ De la organización ▸ Correspondencia (ADR-0057).
+TYPES = "/plataforma/configuracion/correspondencia/tipos/"
 
 
 @skip_without_db
@@ -111,19 +113,19 @@ class TypeTests(TestCase):
 
     def test_list_and_manage(self) -> None:
         self.client.force_login(self.w.contributor)
-        page = self.client.get(ROOT + "tipos/")
+        page = self.client.get(TYPES)
         self.assertContains(page, "Derecho de petición")
         self.assertContains(page, "15 días hábiles")
         self.assertNotContains(page, "Nuevo tipo")
-        self.assertEqual(self.client.get(ROOT + "tipos/nuevo/").status_code, 403)
+        self.assertEqual(self.client.get(TYPES + "nuevo/").status_code, 403)
         self.client.force_login(self.w.admin)
-        self.client.post(ROOT + "tipos/nuevo/", {"name": "Circular", "requires_response": "on",
+        self.client.post(TYPES + "nuevo/", {"name": "Circular", "requires_response": "on",
                                                  "response_days": "3",
                                                  "response_day_kind": "calendar"})  # fmt: skip
         kind = CommunicationType.objects.get(org=self.w.org, name="Circular")
         self.assertEqual((kind.response_days, kind.response_day_kind), (3, "calendar"))
         self.client.post(
-            f"{ROOT}tipos/{kind.pk}/editar/", {"name": "Circular", "response_day_kind": "business"}
+            f"{TYPES}{kind.pk}/editar/", {"name": "Circular", "response_day_kind": "business"}
         )
         kind.refresh_from_db()
         self.assertEqual((kind.requires_response, kind.response_days, kind.is_active),

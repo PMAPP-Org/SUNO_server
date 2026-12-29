@@ -254,7 +254,9 @@ def factor_list(request: HttpRequest) -> HttpResponse:
                 return redirect("labor_registry:factors")
     rows = [(f, registry.factor_in_use(ctx, f))
             for f in scoped_qs(ctx, BenefitFactor).order_by("-valid_from")]  # fmt: skip
-    return page(request, ctx, "suno/labor/factors.html", form=form, rows=rows)
+    return page(
+        request, ctx, "suno/labor/factors.html", form=form, rows=rows, sidebar_active="settings"
+    )
 
 
 @login_required(login_url="platform_login")

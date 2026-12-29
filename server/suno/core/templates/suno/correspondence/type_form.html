@@ -1,8 +1,9 @@
 {% extends "suno/projects/base.html" %}
+{% load settings_tags %}
 {% block title %}{% if kind %}Editar {{ kind.name }}{% else %}Nuevo tipo{% endif %}{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><p class="editorial-label"><a href="{% url 'correspondence_org:types' %}">Tipos de comunicación</a></p><h1>{% if kind %}Editar {{ kind.name }}{% else %}Nuevo tipo{% endif %}</h1></div>
+  <div>{% settings_nav "org" "correspondence" "types" %}<p class="editorial-label"><a href="{% url 'correspondence_org:types' %}">Tipos de comunicación</a></p><h1>{% if kind %}Editar {{ kind.name }}{% else %}Nuevo tipo{% endif %}</h1></div>
 </section>
 <section class="pj-panel">
   {% for error in errors %}<p class="pj-message pj-message-error" role="alert">{{ error }}</p>{% endfor %}

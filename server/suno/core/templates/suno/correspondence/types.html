@@ -1,9 +1,9 @@
 {% extends "suno/projects/base.html" %}
+{% load settings_tags %}
 {% block title %}Tipos de comunicación{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><h1>Tipos de comunicación</h1><p>El plazo de cada tipo vale para todas las obras, salvo que la obra o la entidad tengan uno propio.</p>
-  {% include "suno/correspondence/_org_nav.html" with org_sub="types" %}</div>
+  <div>{% settings_nav "org" "correspondence" "types" %}<h1>Tipos de comunicación</h1><p>El plazo de cada tipo vale para todas las obras, salvo que la obra o la entidad tengan uno propio.</p></div>
 </section>
 <section class="pj-panel">
   {% if can_manage_directory %}<p class="co-actions"><a class="button" href="{% url 'correspondence_org:type_new' %}">Nuevo tipo</a></p>{% endif %}
