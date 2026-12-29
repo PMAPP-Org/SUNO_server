@@ -88,8 +88,10 @@ nuevo (entrega 3) quedan fuera.
 
 ## Para la entrega 3
 
-- Hallazgo 9 de la revisión de código de la entrega 1: diferido a la entrega 3 por decisión de
-  la coordinación (se retoma con el menú lateral nuevo).
+- Hallazgo 9 de la revisión de código de la entrega 1: en Equipos y Correspondencia, elegir
+  «Todos» en el filtro propio de la página (`?project=` u `?obra=` vacío) muestra todo mientras
+  la barra sigue nombrando la obra elegida (⚑10). Es intencional, pero confunde; se decide con el
+  menú lateral nuevo si el filtro de la página desaparece, sigue a la barra o la cambia.
 - Insignia de Correspondencia por proyecto (⚑8).
 
 ## Qué hace cada módulo con un proyecto elegido
