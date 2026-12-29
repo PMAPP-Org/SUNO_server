@@ -1,7 +1,8 @@
 {% extends "suno/access/base.html" %}
+{% load settings_tags %}
 {% block content %}
 <section class="workspace-heading access-heading">
-  <div><h1>Usuarios y <span>accesos</span></h1><p>Elige un proyecto y asigna qué puede hacer cada persona en él.</p></div>
+  <div>{% settings_nav "org" "access" %}<h1>Usuarios y <span>accesos</span></h1><p>Elige un proyecto y asigna qué puede hacer cada persona en él.</p></div>
   <p class="workspace-scope">{{ organization.name }}<br><span>{{ projects|length }} proyecto{{ projects|length|pluralize:"s" }}</span></p>
 </section>
 
