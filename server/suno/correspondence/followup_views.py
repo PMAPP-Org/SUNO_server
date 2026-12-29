@@ -28,7 +28,7 @@ from suno.core.context import RequestContext
 from suno.core.download import content_disposition
 from suno.core.models import AppUser, Communication, CorrespondenceEntity, Deliverable
 from suno.core.policies import can_export_correspondence, can_manage_correspondence_followup
-from suno.core.project_scope import selected_project
+from suno.core.project_scope import follow_page_filter, selected_project
 from suno.core.scoping import scoped_qs
 
 from .access import readable_projects
@@ -113,7 +113,10 @@ def _filters(request: HttpRequest, ctx: RequestContext) -> FollowupFilters:
     """Los filtros de la URL. Si no traen `obra`, la del selector global (ADR-0056): así la
     lista, su filtro y el enlace al Excel muestran el proyecto elegido."""
     filters = FollowupFilters.from_query(request.GET)
-    if "obra" not in request.GET:
+    if "obra" in request.GET:
+        # El filtro de la página mueve la barra (ADR-0058 ⚑9).
+        follow_page_filter(request, ctx, request.GET.get("obra", ""))
+    else:
         project = selected_project(request, ctx)
         if project is not None:
             filters = replace(filters, project_id=project.pk)

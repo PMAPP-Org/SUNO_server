@@ -40,6 +40,7 @@ from suno.core.models import (
     Project,
 )
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import follow_page_filter
 from suno.core.project_scope import selected_project as chosen_project
 from suno.core.scoping import get_organization, scoped_qs
 from suno.equipment.charts import (
@@ -148,7 +149,9 @@ def _project_param(request: HttpRequest, ctx: RequestContext) -> str:
     """El filtro de proyecto de la página: el de la URL (`?project=`) o, si no trae, el del
     selector global (ADR-0056). Así el filtro de la página muestra lo elegido y lo respeta."""
     if "project" in request.GET:
-        return request.GET.get("project", "")
+        raw = request.GET.get("project", "")
+        follow_page_filter(request, ctx, raw)  # el filtro mueve la barra (ADR-0058 ⚑9)
+        return raw
     chosen = chosen_project(request, ctx)
     return str(chosen.pk) if chosen is not None else ""
 

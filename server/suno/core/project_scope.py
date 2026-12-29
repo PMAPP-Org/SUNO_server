@@ -23,14 +23,15 @@ comparten el módulo que filtra y la barra que lo pinta (`context_processors.pro
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET
 
@@ -153,6 +154,26 @@ def selected_project(request: HttpRequest, ctx: RequestContext) -> Project | Non
     return project_choice(request, ctx).selected
 
 
+def follow_page_filter(request: HttpRequest, ctx: RequestContext, raw: str) -> None:
+    """Hallazgo 9 de la entrega 1 (ADR-0058 ⚑9): el filtro de proyecto propio de una página
+    (`?project=` de Equipos, `?obra=` de los pendientes) **mueve la barra**, para que nunca se
+    contradigan. Vacío es «Todos»; una obra elegible, esa obra. Un valor ajeno o ilegible no
+    cambia la barra (la página sigue recortando por su acceso). Con una sola obra no hay nada que
+    mover (⚑4)."""
+    choice = project_choice(request, ctx)
+    if not choice.many:
+        return
+    if raw in ("", ALL):
+        project = None
+    else:
+        wanted = _uuid(raw)
+        project = next((found for found in choice.projects if found.pk == wanted), None)
+        if project is None:
+            return
+    _remember(request, project)
+    setattr(request, _REQUEST_ATTR, replace(choice, selected=project))
+
+
 def current_choice(request: HttpRequest) -> ProjectChoice:
     """La elección para quien no tiene a mano el contexto (la barra, la ruta del selector)."""
     cached = getattr(request, _REQUEST_ATTR, None)
@@ -188,10 +209,33 @@ def _back(request: HttpRequest, choice: ProjectChoice) -> str:
             if choice.selected is not None:
                 return reverse("settings:project", args=[choice.selected.pk])
             return reverse("settings:home")
-        if choice.selected is not None:
-            return reverse("projects:schedule", args=[choice.selected.pk])
-        return reverse("projects:list")
+        return _same_tool(request, back, choice)
     return back
+
+
+def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
+    """Desde una página de obra (ADR-0058 ⚑7): la misma herramienta en la obra elegida si abre
+    ahí; si no, su ficha (o Inicio si la obra no se ve en Proyectos). Con «Todos», la vista de
+    la organización de la herramienta si abre; si no, la lista de proyectos."""
+    # Import diferido: `core.menu` usa `ProjectChoice` de este módulo.
+    from suno.core.menu import tool_for_route, visible
+
+    try:
+        match = resolve(urlsplit(back).path)
+    except Resolver404:
+        match = None
+    tool = tool_for_route(match.namespace, match.url_name or "") if match is not None else None
+    ctx = web_request_context(request)
+    selected = choice.selected
+    if selected is not None:
+        if tool is not None and tool.opens_in(ctx, selected):
+            return tool.project_url(selected)
+        if visible(ctx, selected):
+            return reverse("projects:overview", args=[selected.pk])
+        return reverse("platform_home")
+    if tool is not None and tool.opens_in_org(ctx):
+        return tool.org_url()
+    return reverse("projects:list")
 
 
 @login_required(login_url="platform_login")
