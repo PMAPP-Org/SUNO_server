@@ -1,8 +1,9 @@
 {% extends "suno/projects/base.html" %}
+{% load settings_tags %}
 {% block title %}{% if account %}{{ account.address }}{% else %}Vincular una cuenta{% endif %}{% endblock %}
 {% block content %}
 <section class="workspace-heading">
-  <div><p class="editorial-label"><a href="{% url 'correspondence_org:accounts' %}">Cuentas de correo</a></p><h1>{% if account %}{{ account.address }}{% else %}Vincular una cuenta{% endif %}</h1>{% if account %}<p>Estado: {{ account.get_status_display }}{% if account.last_error %} · <span class="pj-late">{{ account.last_error }}</span>{% endif %}</p>{% endif %}</div>
+  <div>{% settings_nav "org" "correspondence" "accounts" %}<p class="editorial-label"><a href="{% url 'correspondence_org:accounts' %}">Cuentas de correo</a></p><h1>{% if account %}{{ account.address }}{% else %}Vincular una cuenta{% endif %}</h1>{% if account %}<p>Estado: {{ account.get_status_display }}{% if account.last_error %} · <span class="pj-late">{{ account.last_error }}</span>{% endif %}</p>{% endif %}</div>
 </section>
 <section class="pj-panel">
   {% if not configured %}<p class="pj-message pj-message-error" role="alert">Ingesta no configurada: falta la llave del servidor (SUNO_MAIL_SECRET_KEYS).</p>{% endif %}

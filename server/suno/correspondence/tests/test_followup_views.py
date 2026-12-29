@@ -33,7 +33,7 @@ BASE = "/plataforma/correspondencia/"
 PENDING = BASE + "pendientes/"
 LIST = PENDING + "todas/"
 EXPORT = PENDING + "todas.xlsx"
-SETTINGS = BASE + "seguimiento/"
+SETTINGS = "/plataforma/configuracion/correspondencia/seguimiento/"  # ADR-0057
 
 
 class OrgPagesCase(TestCase):
@@ -71,7 +71,10 @@ class PendingPageTests(OrgPagesCase):
     def test_the_menu_opens_it(self) -> None:
         page = self.client.get(PENDING)
         self.assertContains(page, f'class="active" href="{PENDING}"')
-        self.assertContains(page, "Seguimiento</a>")
+        # «Seguimiento» vive en ⚙ Configuración (ADR-0057): el encabezado enlaza allí.
+        self.assertContains(
+            page, 'href="/plataforma/configuracion/correspondencia/">Configuración</a>'
+        )
 
     def test_the_contributor_takes_one_and_comes_back(self) -> None:
         w = self.w

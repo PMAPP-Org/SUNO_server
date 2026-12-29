@@ -1,10 +1,21 @@
 {% extends "suno/projects/base.html" %}
-{% block title %}Niveles de ubicación · {{ project.name }}{% endblock %}
+{% load settings_tags %}
+{% block title %}Configuración · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="matrix" %}
-{% include "suno/matrix/_nav.html" with sub="levels" %}
-<section class="pj-panel">
-  <h2>Niveles de ubicación</h2>
+<section class="workspace-heading">
+  <div>{% settings_nav "project" "general" %}<h1>General</h1><p>Lo que vale para toda la obra.</p></div>
+</section>
+<section class="pj-panel" aria-labelledby="project-data">
+  <h2 id="project-data">Datos de la obra</h2>
+  <dl class="cst-facts">
+    <dt>Nombre</dt><dd>{{ project.name }}</dd>
+    <dt>Código</dt><dd>{{ project.code|default:"—" }}</dd>
+    <dt>Fecha de corte</dt><dd>{{ project.status_date|date:"d/m/Y"|default:"sin importar" }}</dd>
+  </dl>
+  <p class="pj-muted">Las fechas salen del cronograma: se actualizan al importar el XML de MS Project.</p>
+</section>
+<section class="pj-panel" aria-labelledby="project-levels">
+  <h2 id="project-levels">Niveles de ubicación</h2>
   <p>Del más general al más preciso (p. ej. Tramo → PR → Costado). Deja vacíos los niveles que no uses.</p>
   <p class="pj-muted">Si eliges un campo de MS Project para un nivel, elígelo para todos: la ubicación de las tareas se leerá del archivo en la siguiente importación del cronograma. Sin campos, la ubicación se asigna en la plantilla de la matriz o en cada tarea.</p>
   {% if error %}<p class="pj-late" role="alert">{{ error }}</p>{% endif %}

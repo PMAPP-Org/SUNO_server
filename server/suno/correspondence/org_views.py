@@ -281,7 +281,9 @@ def types(request: HttpRequest) -> HttpResponse:
         (kind, term_text(kind.requires_response, kind.response_days, kind.response_day_kind))
         for kind in scoped_qs(ctx, CommunicationType).order_by("-is_active", "name")
     ]
-    return _page(request, ctx, "suno/correspondence/types.html", rows=rows)
+    return _page(
+        request, ctx, "suno/correspondence/types.html", rows=rows, sidebar_active="settings"
+    )
 
 
 def _type_form(
@@ -319,7 +321,13 @@ def _type_form(
     else:
         form = TypeForm(initial={"response_day_kind": "business"}, editing=False)
     return _page(
-        request, ctx, "suno/correspondence/type_form.html", form=form, kind=kind, errors=errors
+        request,
+        ctx,
+        "suno/correspondence/type_form.html",
+        form=form,
+        kind=kind,
+        errors=errors,
+        sidebar_active="settings",
     )
 
 

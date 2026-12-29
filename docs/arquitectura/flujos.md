@@ -178,7 +178,7 @@ sequenceDiagram
     V-->>U: tarjetas, gráfica SVG, tabla y nota "Días de pago (N días)"
 ```
 
-Exportar (`…/flujo/flujo.xlsx`) hace el mismo cálculo, pide `can_export_costs` y audita `cashflow.exported`. "Días de pago" se cambia en la página "Organización" (`plataforma/organizacion/`): permiso de administrar accesos, fila de la organización bloqueada (`lock_organization`) y auditoría `org.payment_days_changed` con el valor anterior y el nuevo.
+Exportar (`…/flujo/flujo.xlsx`) hace el mismo cálculo, pide `can_export_costs` y audita `cashflow.exported`. "Días de pago" se cambia en ⚙ Configuración ▸ De la organización ▸ General (`plataforma/configuracion/general/`; la ruta vieja `plataforma/organizacion/` redirige, ADR-0057): permiso de administrar accesos, fila de la organización bloqueada (`lock_organization`) y auditoría `org.payment_days_changed` con el valor anterior y el nuevo.
 
 ## Correspondencia (C1)
 

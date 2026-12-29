@@ -20,23 +20,24 @@ urlpatterns = [
     path("plataforma/salir/", platform_logout, name="platform_logout"),
     path("plataforma/elegir-proyecto/", select_project, name="platform_select_project"),
     path("plataforma/accesos/", include("suno.core.access_urls")),
-    path("plataforma/organizacion/", include("suno.core.organization_urls")),
+    # ⚙ Configuración (ADR-0057): cada módulo monta un nivel más arriba y cada patrón lleva su
+    # ruta completa, para que sus páginas de parámetros vivan bajo `configuracion/` sin cambiar
+    # de nombre. Las rutas viejas redirigen (`core.legacy.moved`).
+    path("plataforma/", include("suno.core.settings_urls")),
+    path("plataforma/", include("suno.core.organization_urls")),
     path("plataforma/mapa/", include("suno.maps.urls")),
     path("plataforma/equipos/", include("suno.equipment.urls")),
     path("plataforma/materiales/", include("suno.materials.catalog_urls")),
     path("plataforma/cierres/", include("suno.closing.org_urls")),
-    path("plataforma/trabajadores/", include("suno.labor.registry_urls")),
-    path("plataforma/correspondencia/", include("suno.correspondence.org_urls")),
+    path("plataforma/", include("suno.labor.registry_urls")),
+    path("plataforma/", include("suno.correspondence.org_urls")),
     path("plataforma/inventario/", include("suno.inventory.urls")),
     path("plataforma/proyectos/", include("suno.projects.urls")),
     path(
         "plataforma/proyectos/<uuid:project_id>/presupuestos/",
         include("suno.budgets.urls"),
     ),
-    path(
-        "plataforma/proyectos/<uuid:project_id>/matriz/",
-        include("suno.matrix.urls"),
-    ),
+    path("plataforma/proyectos/<uuid:project_id>/", include("suno.matrix.urls")),
     path(
         "plataforma/proyectos/<uuid:project_id>/control/",
         include("suno.control.urls"),
@@ -65,10 +66,7 @@ urlpatterns = [
         "plataforma/proyectos/<uuid:project_id>/tareo/",
         include("suno.labor.urls"),
     ),
-    path(
-        "plataforma/proyectos/<uuid:project_id>/correspondencia/",
-        include("suno.correspondence.urls"),
-    ),
+    path("plataforma/proyectos/<uuid:project_id>/", include("suno.correspondence.urls")),
     path("admin/", admin.site.urls),
     path("v1/", api.urls),
 ]

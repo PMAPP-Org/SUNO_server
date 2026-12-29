@@ -30,6 +30,8 @@ skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 D = Decimal
 BASE = "/plataforma/trabajadores/"
+#: Factor prestacional: ⚙ Configuración ▸ De la organización ▸ Mano de obra (ADR-0057).
+FACTORS = "/plataforma/configuracion/mano-de-obra/"
 PAYROLLS = BASE + "conciliacion/"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 WORKERS = ["Tipo de documento", "Número de documento", "Nombre", "Cargo", "Fecha de ingreso",
@@ -113,17 +115,17 @@ class RegistryCasesTests(TestCase):
 
     def test_change_and_delete_a_factor(self) -> None:
         factor = BenefitFactor.objects.get(org=self.lw.world.org)
-        url = f"{BASE}factor/{factor.pk}/"
+        url = f"{FACTORS}{factor.pk}/"
         self.client.post(url, {"valid_from": "2026-01-01", "factor": "1.6", "note": "Nueva"})
         factor.refresh_from_db()
         self.assertEqual((factor.factor, factor.note), (D("1.6000"), "Nueva"))
         self.client.post(url, {"valid_from": "2026-01-01", "factor": "9"})  # fuera de rango
         factor.refresh_from_db()
         self.assertEqual(factor.factor, D("1.6000"))
-        refused = self.client.post(f"{BASE}factor/", {"valid_from": "2026-01-01",
+        refused = self.client.post(FACTORS, {"valid_from": "2026-01-01",
                                                       "factor": "1.7"})  # fmt: skip
         self.assertContains(refused, "Ya hay un factor desde el 01/01/2026.")
-        self.assertRedirects(self.client.post(url, {"accion": "borrar"}), f"{BASE}factor/")
+        self.assertRedirects(self.client.post(url, {"accion": "borrar"}), FACTORS)
         self.assertFalse(BenefitFactor.objects.filter(pk=factor.pk).exists())
 
     def preview(self) -> str:
@@ -168,15 +170,16 @@ class RegistryCasesTests(TestCase):
                 "conciliacion/plantilla.xlsx"]  # fmt: skip
         posts = ["nuevo/", f"{self.pedro.pk}/editar/", f"{self.pedro.pk}/jornal/",
                  f"{self.pedro.pk}/jornal/{wage.pk}/", f"{self.pedro.pk}/retirar/",
-                 f"{self.pedro.pk}/borrar/", "importar/", "importar/aplicar/", "factor/",
-                 f"factor/{factor.pk}/", "conciliacion/importar/",
+                 f"{self.pedro.pk}/borrar/", "importar/", "importar/aplicar/", FACTORS,
+                 f"{FACTORS}{factor.pk}/", "conciliacion/importar/",
                  "conciliacion/importar/aplicar/"]  # fmt: skip
         for path in gets:
             with self.subTest(get=path):
                 self.assertEqual(self.client.get(BASE + path).status_code, 403)
         for path in posts:
             with self.subTest(post=path):
-                self.assertEqual(self.client.post(BASE + path, {}).status_code, 403)
+                url = path if path.startswith("/") else BASE + path
+                self.assertEqual(self.client.post(url, {}).status_code, 403)
         self.assertEqual(self.client.get(BASE).status_code, 200)  # sí lee
         self.assertEqual(Worker.objects.get(pk=self.pedro.pk).full_name, "Pedro Pérez")
 

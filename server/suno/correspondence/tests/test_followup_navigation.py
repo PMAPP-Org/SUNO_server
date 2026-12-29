@@ -28,7 +28,7 @@ setUpModule = setup_test_database
 tearDownModule = teardown_test_database
 skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
-PAGE = "/plataforma/correspondencia/tipos/"
+PAGE = "/plataforma/configuracion/correspondencia/tipos/"  # ADR-0057
 
 
 @skip_without_db

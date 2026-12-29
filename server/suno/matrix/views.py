@@ -160,6 +160,7 @@ def levels(request: HttpRequest, project_id: UUID) -> HttpResponse:
         "suno/matrix/levels.html",
         {
             **_context(ctx, project),
+            "sidebar_active": "settings",
             "rows": rows,
             "fields": fields,
             "from_project": from_project(current),

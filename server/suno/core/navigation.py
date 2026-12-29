@@ -8,10 +8,10 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
-from suno.core.access import AccessScope, Section
+from suno.core.access import Section
 from suno.core.context import RequestContext
-from suno.core.policies import can_manage_organization, can_read_labor_registry
-from suno.core.scoping import is_superuser
+from suno.core.policies import can_read_labor_registry
+from suno.core.settings_nav import can_open_access_page, has_settings
 from suno.correspondence.followup_queries import urgent_count
 
 logger = logging.getLogger(__name__)
@@ -32,16 +32,12 @@ def _correspondence_urgent(ctx: RequestContext) -> int | None:
 def platform_navigation(ctx: RequestContext) -> dict[str, Any]:
     found: dict[str, Any] = {section: ctx.has_section_access(section) for section in Section.values}
     # "Usuarios y accesos": quien administra algún proyecto. Un acceso sin proyectos no abre nada.
-    access = ctx.access_for(Section.USERS_ACCESS)
-    found[str(Section.USERS_ACCESS)] = (
-        access is not None
-        and ctx.is_member
-        and (access.scope == AccessScope.ORGANIZATION or bool(access.project_ids))
-    ) or is_superuser(ctx)
+    found[str(Section.USERS_ACCESS)] = can_open_access_page(ctx)
     # "Trabajadores" (costos, pieza 6d): solo con Mano de obra en toda la organización.
     found["LABOR_REGISTRY"] = can_read_labor_registry(ctx, ctx.org_id)
-    # "Organización" (costos, pieza 7b, ⚑D2): solo quien administra la organización.
-    found["ORGANIZATION"] = can_manage_organization(ctx, ctx.org_id)
+    # "⚙ Configuración" (ADR-0057): si la persona ve al menos una pestaña. "Organización"
+    # (costos, pieza 7b) es ahora su pestaña General.
+    found["SETTINGS"] = has_settings(ctx, access_page=found[str(Section.USERS_ACCESS)])
     # Una consulta, y solo con la sección.
     found["CORRESPONDENCE_URGENT"] = (
         _correspondence_urgent(ctx) if found[str(Section.CORRESPONDENCE)] else None

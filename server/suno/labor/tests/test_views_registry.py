@@ -25,6 +25,8 @@ skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 D = Decimal
 BASE = "/plataforma/trabajadores/"
+#: Factor prestacional: ⚙ Configuración ▸ De la organización ▸ Mano de obra (ADR-0057).
+FACTORS = "/plataforma/configuracion/mano-de-obra/"
 
 
 @skip_without_db
@@ -100,8 +102,8 @@ class RegistryPageTests(TestCase):
 
     def test_factor_history(self) -> None:
         self.client.force_login(self.lw.world.admin)
-        self.assertContains(self.client.get(f"{BASE}factor/"), "1,5200")
-        self.client.post(f"{BASE}factor/", {"valid_from": "2026-04-01", "factor": "1.55",
+        self.assertContains(self.client.get(FACTORS), "1,5200")
+        self.client.post(FACTORS, {"valid_from": "2026-04-01", "factor": "1.55",
                                             "note": "Dotación"})  # fmt: skip
         self.assertTrue(
             BenefitFactor.objects.filter(org=self.lw.world.org, factor=D("1.5500")).exists()

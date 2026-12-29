@@ -47,6 +47,8 @@ PARAM = "proyecto"
 ALL = "todos"
 #: Las páginas de un proyecto fijan la elección a ese proyecto (⚑6).
 PROJECT_PATH = re.compile(r"^/plataforma/proyectos/(?P<project_id>[0-9a-fA-F-]{36})/")
+#: Lo que sigue a `PROJECT_PATH` en las páginas de ⚙ Configuración del proyecto (ADR-0057).
+SETTINGS_SEGMENT = "configuracion/"
 #: Atributo de la request donde se memoriza la elección resuelta.
 _REQUEST_ATTR = "_suno_project_choice"
 
@@ -179,7 +181,13 @@ def _back(request: HttpRequest, choice: ProjectChoice) -> str:
     )
     if not safe or not back.startswith("/plataforma/"):
         return reverse("platform_home")
-    if PROJECT_PATH.match(back):
+    matched = PROJECT_PATH.match(back)
+    if matched:
+        # ⚙ Configuración (ADR-0057): se queda en la configuración, del elegido o la portada.
+        if back[matched.end() :].startswith(SETTINGS_SEGMENT):
+            if choice.selected is not None:
+                return reverse("settings:project", args=[choice.selected.pk])
+            return reverse("settings:home")
         if choice.selected is not None:
             return reverse("projects:schedule", args=[choice.selected.pk])
         return reverse("projects:list")

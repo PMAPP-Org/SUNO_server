@@ -1,0 +1,26 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Configuración{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><h1>Configuración</h1><p>Lo que cambia cómo trabaja SUNO, para una obra o para toda la organización. Ves solo lo que puedes consultar o cambiar.</p></div>
+</section>
+<section class="pj-panel" aria-labelledby="settings-project">
+  <h2 id="settings-project">Del proyecto{% if project %} · {{ project.name }}{% endif %}</h2>
+  {% if project_tabs %}
+  <ul>{% for t in project_tabs %}<li><a href="{{ t.url }}">{{ t.label }}</a>{% if t.hint %} <span class="pj-muted">— {{ t.hint }}</span>{% endif %}</li>{% endfor %}</ul>{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  {% elif projects %}
+  <p>Elige un proyecto en la barra de arriba o aquí:</p>
+  <ul>{% for p in projects %}<li><a href="{% url 'settings:project' p.pk %}">{{ p.name }}</a></li>{% endfor %}</ul>
+  {% else %}
+  <p class="pj-muted">No tienes configuración de ningún proyecto.</p>
+  {% endif %}
+</section>
+<section class="pj-panel" aria-labelledby="settings-org">
+  <h2 id="settings-org">De la organización · {{ organization.name }}</h2>
+  {% if org_tabs %}
+  <ul>{% for t in org_tabs %}<li><a href="{{ t.url }}">{{ t.label }}</a>{% if t.hint %} <span class="pj-muted">— {{ t.hint }}</span>{% endif %}</li>{% endfor %}</ul>{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  {% else %}
+  <p class="pj-muted">No tienes configuración de la organización.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -33,6 +33,8 @@ tearDownModule = teardown_test_database
 skip_without_db = skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 
 ROOT = "/plataforma/correspondencia/"
+#: Cuentas y reglas: ⚙ Configuración ▸ De la organización ▸ Correspondencia (ADR-0057).
+CONFIG = "/plataforma/configuracion/correspondencia/"
 
 
 @skip_without_db
@@ -50,7 +52,7 @@ class MicrosoftPagesTests(TestCase):
         self.client.force_login(self.c.admin)
 
     def start(self, client: Client | None = None) -> dict[str, str]:
-        response = (client or self.client).post(f"{ROOT}cuentas/{self.account.pk}/conectar/")
+        response = (client or self.client).post(f"{CONFIG}cuentas/{self.account.pk}/conectar/")
         self.assertEqual(response.status_code, 302)
         self.assertEqual(urlsplit(response["Location"]).hostname, "login.microsoftonline.com")
         self.private(response)
@@ -79,7 +81,7 @@ class MicrosoftPagesTests(TestCase):
         self.assertEqual(reverse("correspondence_org:ms_admin_done"), ADMIN_PATH)
 
     def test_connect_end_to_end(self) -> None:
-        page = self.client.get(ROOT + "cuentas/")
+        page = self.client.get(CONFIG + "cuentas/")
         self.assertContains(page, "Sin conectar")
         self.assertContains(page, "Conectar con Microsoft")
         response = self.back(self.start())
@@ -91,7 +93,7 @@ class MicrosoftPagesTests(TestCase):
         self.private(result)
         self.assertContains(result, "Cuenta conectada")
         self.assertEqual(MailAccount.objects.get(pk=self.account.pk).status, "active")
-        page = self.client.get(ROOT + "cuentas/")
+        page = self.client.get(CONFIG + "cuentas/")
         self.assertNotContains(page, "onectar con Microsoft")
         self.assertNotContains(page, "Volver a conectar")
 
@@ -133,7 +135,7 @@ class MicrosoftPagesTests(TestCase):
         self.assertEqual(MailAccount.objects.get(pk=self.account.pk).status, "pending")
 
     def test_only_the_manager_and_only_with_post(self) -> None:
-        url = f"{ROOT}cuentas/{self.account.pk}/conectar/"
+        url = f"{CONFIG}cuentas/{self.account.pk}/conectar/"
         self.assertEqual(self.client.get(url).status_code, 405)
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(self.c.admin)
@@ -179,23 +181,23 @@ class MicrosoftPagesTests(TestCase):
         self.assertEqual(MailAccount.objects.get(pk=self.account.pk).status, "pending")
 
     def test_the_form_for_microsoft(self) -> None:
-        page = self.client.post(ROOT + "cuentas/nueva/", self.form(accion="precargar"))
+        page = self.client.post(CONFIG + "cuentas/nueva/", self.form(accion="precargar"))
         self.assertContains(page, "Es un buzón compartido")
         for name in ("host", "security", "username", "password", "sent_folder"):
             self.assertNotContains(page, f'name="{name}"')
         page = self.client.post(
-            ROOT + "cuentas/nueva/", self.form(accion="precargar", provider="gmail")
+            CONFIG + "cuentas/nueva/", self.form(accion="precargar", provider="gmail")
         )
         self.assertContains(page, 'name="host"')
         self.assertNotContains(page, "Es un buzón compartido")
-        response = self.client.post(ROOT + "cuentas/nueva/", self.form(is_shared="on"))
-        self.assertRedirects(response, ROOT + "cuentas/", fetch_redirect_response=False)
+        response = self.client.post(CONFIG + "cuentas/nueva/", self.form(is_shared="on"))
+        self.assertRedirects(response, CONFIG + "cuentas/", fetch_redirect_response=False)
         account = MailAccount.objects.get(address="nueva@constructora.com")
         self.assertEqual((account.status, account.is_shared), ("pending", True))
 
     def test_probe_from_the_form(self) -> None:
-        url = f"{ROOT}cuentas/{self.account.pk}/"
-        new = self.client.post(ROOT + "cuentas/nueva/", self.form(accion="probar"))
+        url = f"{CONFIG}cuentas/{self.account.pk}/"
+        new = self.client.post(CONFIG + "cuentas/nueva/", self.form(accion="probar"))
         self.assertContains(new, "Guarda la cuenta")
         self.back(self.start())
         page = self.client.post(url, self.form(address=self.account.address, accion="probar"))
@@ -206,39 +208,39 @@ class MicrosoftPagesTests(TestCase):
         self.back(self.start())
         accounts = MailAccount.objects.filter(pk=self.account.pk)
         accounts.update(status="paused", secret=b"", last_error="Microsoft retiró el permiso")
-        page = self.client.get(ROOT + "cuentas/")
+        page = self.client.get(CONFIG + "cuentas/")
         self.assertContains(page, "Volver a conectar")
         self.assertNotContains(page, 'value="reanudar"')
         accounts.update(secret=b"x", is_shared=True, ms_username="ana@constructora.com")
-        page = self.client.get(ROOT + "cuentas/")
+        page = self.client.get(CONFIG + "cuentas/")
         self.assertContains(page, 'value="reanudar"')
         self.assertContains(page, "Conectada por ana@constructora.com")
         accounts.update(status="active", last_error=APP_UNAVAILABLE)
         self.assertContains(
-            self.client.get(ROOT + "cuentas/"), "La conexión con Microsoft no está disponible"
+            self.client.get(CONFIG + "cuentas/"), "La conexión con Microsoft no está disponible"
         )
         page = self.client.post(
-            f"{ROOT}cuentas/{self.account.pk}/accion/", {"accion": "desactivar"}, follow=True
+            f"{CONFIG}cuentas/{self.account.pk}/accion/", {"accion": "desactivar"}, follow=True
         )
         self.assertContains(page, "También puedes retirarlo en Microsoft")
 
     def test_not_configured(self) -> None:
         with override_settings(SUNO_MS_CLIENT_ID=""):
-            page = self.client.get(ROOT + "cuentas/")
+            page = self.client.get(CONFIG + "cuentas/")
             self.assertContains(page, "Microsoft: no configurado")
             self.assertNotContains(page, "Conectar con Microsoft")
             self.assertContains(
-                self.client.get(ROOT + "cuentas/nueva/"), "Outlook (no configurado)"
+                self.client.get(CONFIG + "cuentas/nueva/"), "Outlook (no configurado)"
             )
-            page = self.client.post(ROOT + "cuentas/nueva/", self.form())
+            page = self.client.post(CONFIG + "cuentas/nueva/", self.form())
             self.assertContains(page, "no está configurado")
-            response = self.client.post(f"{ROOT}cuentas/{self.account.pk}/conectar/", follow=True)
+            response = self.client.post(f"{CONFIG}cuentas/{self.account.pk}/conectar/", follow=True)
             self.assertContains(response, "no está configurado")
 
     def test_nothing_secret_in_the_pages(self) -> None:
         self.back(self.start())
         secret = bytes(MailAccount.objects.get(pk=self.account.pk).secret).decode()
-        for url in (ROOT + "cuentas/", f"{ROOT}cuentas/{self.account.pk}/"):
+        for url in (CONFIG + "cuentas/", f"{CONFIG}cuentas/{self.account.pk}/"):
             page = self.client.get(url)
             for value in (secret, "renueva-", APP_KEY, self.ms.oid, self.ms.tenant):
                 self.assertNotContains(page, value)

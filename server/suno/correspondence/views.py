@@ -1046,6 +1046,7 @@ def settings_page(request: HttpRequest, project_id: UUID) -> HttpResponse:
         "suno/correspondence/settings.html",
         {
             **_context(ctx, project),
+            "sidebar_active": "settings",
             "sub": "settings",
             "rows": rows,
             "prefix": prefix,
