@@ -6,6 +6,7 @@
 <section class="cl-panel" aria-labelledby="cl-evolution">
   <div class="cl-head">
     <h2 id="cl-evolution">Evolución de los cierres</h2>
+    {% if can_open_org_closing %}<a class="button secondary" href="{% url 'closing_org:matrix' %}">Todas las obras</a>{% endif %}
     {% if can_export %}<a class="button secondary" href="{% url 'closing:series_xlsx' project.pk %}">Exportar serie (Excel)</a>{% endif %}
   </div>
   {% if evolution_panels %}{% include "suno/closing/_evolution.html" %}{% else %}<p class="cl-empty">Aún no hay meses cerrados.</p>{% endif %}

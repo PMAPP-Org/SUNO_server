@@ -24,6 +24,7 @@ from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
 from suno.core.download import content_disposition
+from suno.core.menu import closing_org
 from suno.core.models import PeriodClose, PeriodSnapshot, PeriodStatus, Project
 from suno.core.policies import can_close_period, can_export_closing, can_reopen_period
 from suno.core.scoping import scoped_qs
@@ -64,6 +65,9 @@ def _context(ctx: RequestContext, project: Project, **more: Any) -> dict[str, An
         "can_close": can_close_period(ctx, project),
         "can_reopen": can_reopen_period(ctx, project),
         "can_export": can_export_closing(ctx, project),
+        # «Todas las obras» (ADR-0058): con una obra elegida el menú abre los cierres de esa
+        # obra; la matriz de la organización se enlaza aquí, con la regla de su entrada.
+        "can_open_org_closing": closing_org(ctx),
         **more,
     }
 
