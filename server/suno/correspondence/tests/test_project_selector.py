@@ -10,7 +10,7 @@ from datetime import date
 from django.test import TestCase
 
 from suno.authn.tests.factories import make_org, make_user
-from suno.core.models import Project, Role
+from suno.core.models import AppUser, Project, Role
 from suno.core.tests.dbsupport import SKIP_REASON, setup_test_database, teardown_test_database
 from suno.core.tests.project_selector_support import SelectorContract, make_narrow_user
 
@@ -42,7 +42,7 @@ class CorrespondenceWorld:
         )
         self.alpha_marks: tuple[str, ...] = ("Asunto Alfazeta",)
         self.beta_marks: tuple[str, ...] = ("Asunto Betaomega",)
-        self.narrow_user = make_narrow_user(
+        self.narrow_user: AppUser | None = make_narrow_user(
             self.user, self.alpha, self.beta,
             module={"CORRESPONDENCE": "VIEWER"}, other={"INVENTORY": "INVENTORY_REQUESTER"},
         )  # fmt: skip
