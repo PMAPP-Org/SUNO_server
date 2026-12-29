@@ -16,8 +16,8 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
+from suno.core.menu import correspondence_urgent
 from suno.core.models import Communication, Deliverable, Project
-from suno.core.navigation import platform_navigation
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -120,7 +120,7 @@ class FollowupLoadTests(TestCase):
         self.assertEqual(kinds, {True, False})
         best = self.best(lambda: self.client.get(PAGE))
         ctx = self.world.ctx()
-        counter = self.best(lambda: platform_navigation(ctx))
+        counter = self.best(lambda: correspondence_urgent(ctx, None))
         print(
             f"\nMis pendientes, {TOTAL} + {TOTAL}: {best:.3f} s; contador del menú: {counter:.3f} s"
         )

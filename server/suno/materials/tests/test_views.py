@@ -42,7 +42,7 @@ class MaterialsTabTests(TestCase):
         self.assertContains(page, "CEM-01")
         self.assertContains(page, "2.976.000,00")  # 93 und a 32.000
         self.assertContains(page, "1 salida sin cortar con más de 31 días")
-        self.assertContains(self.client.get(f"/plataforma/proyectos/{self.mw.project.pk}/costos/"),
+        self.assertContains(self.client.get(f"/plataforma/proyectos/{self.mw.project.pk}/ficha/"),
                             f'href="{self.base}"')  # fmt: skip
         self.client.force_login(self.world.agent)
         self.assertEqual(self.client.get(self.base).status_code, 404)

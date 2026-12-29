@@ -1,23 +1,9 @@
+{% load menu_tags %}
 <section class="workspace-heading">
   <div>
-    <p class="editorial-label"><a href="{% url 'projects:list' %}">Proyectos</a></p>
+    <p class="editorial-label"><a href="{% url 'projects:list' %}">Proyectos</a> · <a href="{% url 'projects:overview' project.pk %}">Ficha de la obra</a></p>
     <h1>{{ project.name }}</h1>
-    <nav class="pj-tabs" aria-label="Secciones del proyecto">
-      <a href="{% url 'projects:schedule' project.pk %}" {% if tab == "schedule" %}aria-current="page"{% endif %}>Cronograma</a>
-      <a href="{% url 'projects:gantt' project.pk %}" {% if tab == "gantt" %}aria-current="page"{% endif %}>Gantt</a>
-      <a href="{% url 'projects:history' project.pk %}" {% if tab == "history" %}aria-current="page"{% endif %}>Historial</a>
-      {% if can_view_budgets %}<a href="{% url 'budgets:list' project.pk %}" {% if tab == "budgets" %}aria-current="page"{% endif %}>Presupuestos</a>{% endif %}
-      {% if can_view_budgets %}<a href="{% url 'matrix:items' project.pk %}" {% if tab == "matrix" %}aria-current="page"{% endif %}>Matriz</a>{% endif %}
-      {% if can_view_budgets %}<a href="{% url 'control:dashboard' project.pk %}" {% if tab == "control" %}aria-current="page"{% endif %}>Control</a>{% endif %}
-      {% if can_view_closing %}<a href="{% url 'closing:list' project.pk %}" {% if tab == "closing" %}aria-current="page"{% endif %}>Cierres</a>{% endif %}
-      {% if can_view_costs %}<a href="{% url 'cashflow:dashboard' project.pk %}" {% if tab == "cashflow" %}aria-current="page"{% endif %}>Flujo de caja</a>{% endif %}
-      {% if can_view_costs %}<a href="{% url 'costs:list' project.pk %}" {% if tab == "costs" %}aria-current="page"{% endif %}>Costos</a>{% endif %}
-      {% if can_view_costs %}<a href="{% url 'contracts:list' project.pk %}" {% if tab == "contracts" %}aria-current="page"{% endif %}>Contratos</a>{% endif %}
-      {% if can_view_costs %}<a href="{% url 'materials:inventory' project.pk %}" {% if tab == "materials" %}aria-current="page"{% endif %}>Materiales</a>{% endif %}
-      {% if can_view_labor %}<a href="{% url 'labor:timesheets' project.pk %}" {% if tab == "labor" %}aria-current="page"{% endif %}>Tareo</a>{% endif %}
-      {% if can_view_correspondence %}<a href="{% url 'correspondence:list' project.pk %}" {% if tab == "correspondence" %}aria-current="page"{% endif %}>Correspondencia</a>{% endif %}
-      {% if can_manage %}<a href="{% url 'projects:import' project.pk %}" {% if tab == "import" %}aria-current="page"{% endif %}>Importar XML</a>{% endif %}
-    </nav>
+    {% project_area_nav tab %}
   </div>
   <p class="workspace-scope">Fecha de corte<br><span>{% if header_cut %}{{ header_cut|date:"d/m/Y" }}{% elif schedule %}{{ schedule.cut|date:"d/m/Y" }}{% else %}{{ project.status_date|date:"d/m/Y"|default:"sin importar" }}{% endif %}</span></p>
 </section>

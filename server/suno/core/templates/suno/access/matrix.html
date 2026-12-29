@@ -1,8 +1,8 @@
 {% extends "suno/access/base.html" %}
-{% load access_tags %}
+{% load access_tags settings_tags %}
 {% block content %}
 <section class="workspace-heading access-heading">
-  <div><h1>Usuarios y <span>secciones</span></h1><p>Accesos de cada persona en toda la plataforma. Las capacidades salen del rol y no se editan una a una.</p></div>
+  <div>{% settings_nav "org" "access" %}<h1>Usuarios y <span>secciones</span></h1><p>Accesos de cada persona en toda la plataforma. Las capacidades salen del rol y no se editan una a una.</p></div>
   <p class="workspace-scope">{{ organization.name }}<br><span>{{ memberships|length }} usuario{{ memberships|length|pluralize:"s" }}</span></p>
 </section>
 

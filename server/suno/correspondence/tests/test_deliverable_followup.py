@@ -13,8 +13,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from suno.core.menu import correspondence_urgent
 from suno.core.models import AppUser, Communication, CorrespondenceSettings, Deliverable
-from suno.core.navigation import platform_navigation
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -200,7 +200,7 @@ class CounterTests(FollowupQueryCase):
         item(w, date(2026, 2, 8), assignee=w.admin)  # antiguo: no suma
         ctx = w.ctx()
         with CaptureQueriesContext(connection) as captured:
-            found = platform_navigation(ctx)["CORRESPONDENCE_URGENT"]
+            found = correspondence_urgent(ctx, None)
         sql = [
             q["sql"]
             for q in captured.captured_queries

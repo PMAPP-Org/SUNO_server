@@ -3,23 +3,13 @@
     <aside class="sidebar" id="workspace-sidebar" aria-label="Navegación de la plataforma">
       <a class="suno-wordmark sidebar-brand" href="{% url 'platform_home' %}" aria-label="SUNO · Mi espacio"><img src="{% static 'suno/brand/Logo_Principal.png' %}" width="36" height="36" alt=""><span>SUNO</span></a>
       <nav class="sidebar-nav">
-        <p>General</p>
-        <a {% if active == "home" %}class="active" {% endif %}href="{% url 'platform_home' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#home"></use></svg> Inicio</a>
-        {% if navigation.PROJECTS %}<a {% if active == "projects" %}class="active" {% endif %}href="{% url 'projects:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#folder"></use></svg> Proyectos</a>{% endif %}
-        {% if navigation.GIS %}<a {% if active == "map" %}class="active" {% endif %}href="{% url 'maps:home' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#map"></use></svg> Mapa y capas</a>{% endif %}
-        {% if navigation.FIELD_RECORDS %}<a href="{% url 'platform_home' %}#actividad"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#activity"></use></svg> Actividades</a>
-        <a href="{% url 'platform_home' %}#actividad"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#record"></use></svg> Registros</a>{% endif %}
-        {% if navigation.REPORTS %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#report"></use></svg> Reportes <small>Próximamente</small></span>{% endif %}
-        <p>Gestión</p>
-        {% if navigation.INVENTORY %}<a {% if active == "inventory" %}class="active" {% endif %}href="{% url 'inventory:dashboard' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#inventory"></use></svg> Inventario</a>{% endif %}
-        {% if navigation.EQUIPMENT %}<a {% if active == "equipment" %}class="active" {% endif %}href="{% url 'equipment:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#equipment"></use></svg> Equipos</a>{% endif %}
-        {% if navigation.COSTS %}<a {% if active == "materials" %}class="active" {% endif %}href="{% url 'materials_catalog:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#layers"></use></svg> Materiales</a>{% endif %}
-        {% if navigation.COSTS %}<a {% if active == "closing" %}class="active" {% endif %}href="{% url 'closing_org:matrix' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#report"></use></svg> Cierres</a>{% endif %}
-        {% if navigation.LABOR_REGISTRY %}<a {% if active == "labor" %}class="active" {% endif %}href="{% url 'labor_registry:list' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#team"></use></svg> Trabajadores</a>{% endif %}
-        {% if navigation.CORRESPONDENCE %}<a {% if active == "correspondence" %}class="active" {% endif %}href="{% url 'correspondence_org:followup' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#mail"></use></svg> Correspondencia{% if navigation.CORRESPONDENCE_URGENT %}<span class="nav-count" aria-hidden="true">{% if navigation.CORRESPONDENCE_URGENT > 99 %}99+{% else %}{{ navigation.CORRESPONDENCE_URGENT }}{% endif %}</span><span class="sr-only">, {{ navigation.CORRESPONDENCE_URGENT }} pendiente{{ navigation.CORRESPONDENCE_URGENT|pluralize }} urgente{{ navigation.CORRESPONDENCE_URGENT|pluralize }}</span>{% endif %}</a>{% endif %}
-        {% if navigation.FORMS %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#form"></use></svg> Formularios</span>{% endif %}
-        {% if navigation.USERS_ACCESS %}<a {% if active == "access" %}class="active" {% endif %}href="{% url 'access_control:matrix' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#team"></use></svg> Usuarios y accesos</a>{% endif %}
-        {% if navigation.SETTINGS %}<a {% if active == "settings" %}class="active" {% endif %}href="{% url 'settings:home' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#settings"></use></svg> Configuración</a>{% endif %}
+        {% for group in sidebar_menu.groups %}
+        <p>{{ group.label }}</p>
+        {% for entry in group.entries %}<a {% if active == entry.key %}class="active" {% endif %}href="{{ entry.url }}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#{{ entry.icon }}"></use></svg> {{ entry.label }}{% if entry.count %}<span class="nav-count" aria-hidden="true">{% if entry.count > 99 %}99+{% else %}{{ entry.count }}{% endif %}</span><span class="sr-only">, {{ entry.count }} pendiente{{ entry.count|pluralize }} urgente{{ entry.count|pluralize }}</span>{% endif %}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+        {% if group.key == "general" and sidebar_menu.reports %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#report"></use></svg> Reportes <small>Próximamente</small></span>{% endif %}
+        {% if group.key == "operation" and sidebar_menu.forms %}<span class="nav-disabled" aria-disabled="true"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#form"></use></svg> Formularios</span>{% endif %}
+        {% endfor %}
+        {% if sidebar_menu.settings %}<a {% if active == "settings" %}class="active" {% endif %}href="{% url 'settings:home' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#settings"></use></svg> Configuración</a>{% endif %}
         {% if request.user.is_staff %}<a href="{% url 'admin:index' %}"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#settings"></use></svg> Administración</a>{% endif %}
       </nav>
       <div class="sidebar-user">

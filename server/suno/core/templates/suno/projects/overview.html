@@ -1,0 +1,39 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div>
+    <p class="editorial-label"><a href="{% url 'projects:list' %}">Proyectos</a></p>
+    <h1>{{ project.name }}</h1>
+    <p>{% if project.code %}{{ project.code }}{% if project.description %} · {% endif %}{% endif %}{{ project.description }}</p>
+  </div>
+  <p class="workspace-scope">Fecha de corte<br><span>{{ project.status_date|date:"d/m/Y"|default:"sin importar" }}</span></p>
+</section>
+
+<section class="pj-panel" aria-labelledby="pj-progress">
+  <h2 id="pj-progress">Avance</h2>
+  <table class="pj-table">
+    <thead><tr><th class="num">% programado</th><th class="num">% SUNO</th><th class="num">% Project</th><th class="num">Atraso (días hábiles)<br><small>SUNO / Project</small></th><th class="num">Versión del cronograma</th></tr></thead>
+    <tbody><tr>
+      {% if total %}
+        <td class="num">{{ total.planned_pct|floatformat:1 }}</td>
+        <td class="num">{{ total.suno.actual_pct|floatformat:1 }}</td>
+        <td class="num">{{ total.project.actual_pct|floatformat:1 }}</td>
+        <td class="num">{{ total.suno.delay_days|default_if_none:"—" }} / {{ total.project.delay_days|default_if_none:"—" }}</td>
+      {% else %}
+        <td class="num" colspan="4">Sin cronograma con línea base</td>
+      {% endif %}
+      <td class="num">{{ version|default:"—" }}</td>
+    </tr></tbody>
+  </table>
+</section>
+
+{% for area in areas %}
+<section class="pj-panel" aria-labelledby="pj-area-{{ area.key }}">
+  <h2 id="pj-area-{{ area.key }}">{{ area.label }}</h2>
+  <nav class="pj-tabs" aria-label="{{ area.label }} de la obra">
+    {% for t in area.tabs %}<a href="{{ t.url }}">{{ t.label }}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  </nav>
+</section>
+{% endfor %}
+{% endblock %}

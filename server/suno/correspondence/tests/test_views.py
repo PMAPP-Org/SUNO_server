@@ -38,7 +38,8 @@ class RegisterPageTests(TestCase):
 
     def test_board_and_register(self) -> None:
         response = self.client.get(self.base)
-        self.assertContains(response, 'aria-current="page">Correspondencia</a>', html=False)
+        # La entrada del menú, activa, abre la correspondencia de la obra (ADR-0058).
+        self.assertContains(response, f'class="active" href="{self.base}"', html=False)
         for text in (
             "Debemos responder",
             "Nos deben",

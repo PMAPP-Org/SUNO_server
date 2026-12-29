@@ -1,0 +1,3 @@
+{% if area %}<nav class="pj-tabs" aria-label="{{ area.label }} de la obra">
+  {% for t in area.tabs %}<a href="{{ t.url }}" {% if t.key == tab %}aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+</nav>{% endif %}

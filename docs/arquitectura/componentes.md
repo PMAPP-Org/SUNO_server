@@ -131,7 +131,7 @@ Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`p
 | C2 — Ingesta de correo por IMAP | `correspondence` (`imap`, `mail_net`, `mail_secrets`, `classify`, `mail_ingest`, `mail_sync`, `mail_accounts`, `mail_rules`, `mail_inbox`, `mail_views`) | Cuentas de la organización (Hostinger, Gmail, Workspace) con contraseña cifrada; lectura periódica de solo lectura de Recibidos y Enviados con cursor por `UIDVALIDITY`/UID, arriendo por cuenta, espera creciente y pausa; clasificación por hilo, radicado reservado, reglas, modo y obra por defecto; radicación automática con el servicio de C1 y el usuario "Ingesta de correo"; bandeja "Por clasificar". Depende además de `jobs` (periódico y job puntual). | `2026-12-12-correspondencia-c2-imap-design.md` |
 | C3 — Microsoft 365 y Outlook | `correspondence` (`mail_reader`, `imap_reader`, `graph_reader`, `ms_config`, `ms_http`, `ms_throttle`, `ms_identity`, `ms_graph`, `ms_connect`, `ms_views`) | Segundo lector de correo, por Microsoft Graph con permisos delegados de solo lectura. Conexión con código de autorización, PKCE, `state` y `nonce` de un solo uso; token de renovación cifrado como las contraseñas de C2; lectura por fecha y luego con `messages/delta`; hilo también por conversación de Outlook; buzones compartidos. `mail_sync` es común a los dos lectores. | `2026-12-15-correspondencia-c3-microsoft-design.md` |
 
-**Seguimiento (C4a, [ADR-0048](../adr/0048-seguimiento-de-correspondencia-dentro-de-suno.md)).** `followup_rules.py` (puro: cortes en días hábiles, secciones, semáforo), `assignees.py` (quién puede ser responsable), `followup.py` (asignar, prorrogar y configurar), `followup_queries.py` (secciones en SQL, lista y contador) y `followup_views.py` ("Mis pendientes", lista, Excel y "Seguimiento"). `core/navigation.py` usa `followup_queries.urgent_count` para el contador del menú: es la única dependencia de `core` hacia este módulo, y por eso `followup_queries` no importa los servicios. SUNO no envía correos.
+**Seguimiento (C4a, [ADR-0048](../adr/0048-seguimiento-de-correspondencia-dentro-de-suno.md)).** `followup_rules.py` (puro: cortes en días hábiles, secciones, semáforo), `assignees.py` (quién puede ser responsable), `followup.py` (asignar, prorrogar y configurar), `followup_queries.py` (secciones en SQL, lista y contador) y `followup_views.py` ("Mis pendientes", lista, Excel y "Seguimiento"). `core/menu.py` usa `followup_queries.urgent_count` para el contador del menú (filtrado por la obra elegida, ADR-0058): es la única dependencia de `core` hacia este módulo, y por eso `followup_queries` no importa los servicios. SUNO no envía correos.
 
 **Entregables (C4b, [ADR-0049](../adr/0049-entregables-de-correspondencia.md)).**
 - `deliverable_rules.py` (puro): estado, sentido para el seguimiento y fechas de las series.
@@ -141,7 +141,7 @@ Registro de la correspondencia de cada obra, en piezas con su spec y plan en [`p
 - `deliverable_calendar.py`: el mes de la obra.
 - `deliverable_forms.py` y `deliverable_views.py`: la web.
 
-`followup_queries` suma los entregables a "Mis pendientes", al contador y a la lista de todas las obras. Importa `deliverable_queries`, que no importa servicios; así `core.navigation` no arrastra ningún servicio.
+`followup_queries` suma los entregables a "Mis pendientes", al contador y a la lista de todas las obras. Importa `deliverable_queries`, que no importa servicios; así `core.menu` no arrastra ningún servicio.
 
 ## Módulo de inventario
 
@@ -176,6 +176,21 @@ Una sola entrada del menú, «⚙ Configuración» (`/plataforma/configuracion/`
 | `core/templatetags/settings_tags.py` (`{% settings_nav %}`) | La cabecera común de las pestañas (nivel, pestañas y subpestañas), parcial `suno/settings/_nav.html`. |
 | `core/legacy.py` (`moved`) | Las rutas viejas: 301 en `GET`/`HEAD` y 308 en lo demás, con los mismos argumentos y la query re-codificada; sin consultas ni CSRF (decide la ruta nueva). |
 | `matrix`, `correspondence`, `correspondence_org`, `labor_registry`, `organization` | Se montan un nivel más arriba (`plataforma/` o `plataforma/proyectos/<id>/`) y cada patrón lleva su ruta completa: sus páginas de parámetros viven bajo `configuracion/` sin cambiar de nombre de ruta. Las de Microsoft (`correspondencia/microsoft/…`) no se mueven: están registradas en Microsoft Entra. |
+
+## Menú lateral por áreas
+
+El menú lateral agrupa las herramientas en **General · Planificación · Costos · Operación** y deja «⚙ Configuración» al final ([ADR-0058](../adr/0058-menu-lateral-por-areas.md)). Las herramientas de obra son entradas de primer nivel: con un proyecto elegido en la barra abren la de ese proyecto; con «Todos», la vista de la organización si existe o un elegidor de obra (directo si hay una sola posible). Las URL de siempre no cambian; la ficha del proyecto (`…/proyectos/<id>/ficha/`) y el elegidor (`/plataforma/elegir-obra/<herramienta>/`) son las únicas rutas nuevas.
+
+| Pieza | Responsabilidad |
+|---|---|
+| `core/menu.py` | El inventario de herramientas (`TOOLS`): área, ruta de obra, vista de organización y **la misma cadena de comprobaciones de cada vista** (`core/policies.py` y la visibilidad de `visible_projects`, sin consultas). `destination` decide a dónde lleva cada entrada con la elección de la barra; `build_menu` arma los grupos (uno vacío no se pinta) y la insignia de Correspondencia, filtrada por la obra elegida (`followup_queries.urgent_count(project_id=…)`, una consulta con su punto de guardado); `project_areas` da las herramientas de una obra por área; `active_key` marca la entrada por la ruta resuelta. |
+| `core/context_processors.py` (`sidebar_menu`) | El menú, perezoso, para `suno/_sidebar.html`: reutiliza el contexto, la elección y `platform_navigation` (memorizada en el contexto) que la vista ya resolvió. |
+| `core/menu_views.py` (`platform_pick_project`) | El elegidor: solo las obras de la barra donde la herramienta abre; con una obra elegida que la abre o con una sola posible, redirige; sin ninguna, 404. Elegir abre la herramienta, y la página de la obra fija la barra. |
+| `core/templatetags/menu_tags.py` (`{% project_area_nav %}`) | La subnavegación del encabezado del proyecto: solo las herramientas del área de la página (`projects/_header.html`). |
+| `projects.views.overview` | La ficha: datos, avance del cronograma y accesos a las herramientas que abren, por área. La lista de Proyectos enlaza a ella. |
+| `core/project_scope.py` (`_back`, `page_project_filter`) | Al cambiar de obra en la barra desde una herramienta de obra, la misma herramienta en la obra nueva (o su ficha); con «Todos», su vista de organización o la lista. El filtro propio de Equipos (`?project=`) y de los pendientes (`?obra=`) mueve la barra; un valor que no se puede elegir se ignora (`page_project_filter`). |
+
+`core/tests/test_menu_by_areas.py` exige, para ocho perfiles y tres elecciones, que cada entrada se pinte si y solo si su destino abre (200), y que el menú cueste una sola consulta (la insignia) con dos obras o con veinte.
 
 ## Pruebas y guardias de arquitectura
 

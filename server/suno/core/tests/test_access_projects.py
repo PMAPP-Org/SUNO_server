@@ -173,7 +173,10 @@ class ProjectAccessTests(TestCase):
         root = make_user(self.org, username="raiz", role=Role.VIEWER)
         AppUser.objects.filter(pk=root.pk).update(is_superuser=True)
         self.client.force_login(root)
-        self.assertContains(self.client.get("/plataforma/"), 'href="/plataforma/accesos/"')
+        self.assertContains(self.client.get("/plataforma/"), 'href="/plataforma/configuracion/"')
+        self.assertContains(
+            self.client.get("/plataforma/configuracion/"), 'href="/plataforma/accesos/"'
+        )
         self.assertNotContains(self.client.get(f"{URL}?usuario={root.pk}"), "tu propia cuenta")
         self.assertNotContains(self.client.get(URL), "Debe cambiarla otro administrador")
         self.client.post(
@@ -198,7 +201,11 @@ class ProjectAccessTests(TestCase):
         other = make_user(self.org, username="peon", role=Role.FIELD_AGENT)
         make_user(self.org, username="suelto", with_membership=False)
         self.project_admin()
-        self.assertContains(self.client.get("/plataforma/"), 'href="/plataforma/accesos/"')
+        # Usuarios y accesos va dentro de ⚙ Configuración (ADR-0058).
+        self.assertContains(self.client.get("/plataforma/"), 'href="/plataforma/configuracion/"')
+        self.assertContains(
+            self.client.get("/plataforma/configuracion/"), 'href="/plataforma/accesos/"'
+        )
         page = self.client.get(URL)
         self.assertContains(page, "Norte")
         for hidden in ("Sur", "Por usuario", "suelto", "role_USERS_ACCESS"):

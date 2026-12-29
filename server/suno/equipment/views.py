@@ -21,7 +21,7 @@ from django.utils.http import urlencode
 from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
-from suno.core.access import Capability, Section, SectionRole
+from suno.core.access import AccessScope, Capability, Section, SectionRole
 from suno.core.context import (
     RequestContext,
     web_request_context,
@@ -40,6 +40,7 @@ from suno.core.models import (
     Project,
 )
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import page_project_filter, project_choice
 from suno.core.project_scope import selected_project as chosen_project
 from suno.core.scoping import get_organization, scoped_qs
 from suno.equipment.charts import (
@@ -148,9 +149,24 @@ def _project_param(request: HttpRequest, ctx: RequestContext) -> str:
     """El filtro de proyecto de la página: el de la URL (`?project=`) o, si no trae, el del
     selector global (ADR-0056). Así el filtro de la página muestra lo elegido y lo respeta."""
     if "project" in request.GET:
-        return request.GET.get("project", "")
-    chosen = chosen_project(request, ctx)
+        # El filtro mueve la barra; un valor que no se puede elegir se ignora (ADR-0058 ⚑9).
+        chosen = page_project_filter(request, ctx, request.GET.get("project", ""))
+    else:
+        chosen = chosen_project(request, ctx)
     return str(chosen.pk) if chosen is not None else ""
+
+
+def _project_options(request: HttpRequest, ctx: RequestContext) -> list[Project]:
+    """Las obras del desplegable de la página: las de la barra (ADR-0056) que Equipos ve con su
+    alcance (ADR-0058 ⚑9). Sin consultas: la barra ya las resolvió."""
+    access = ctx.access_for(Section.EQUIPMENT)
+    if access is None:
+        return []
+    return [
+        project
+        for project in project_choice(request, ctx).projects
+        if access.scope == AccessScope.ORGANIZATION or project.pk in access.project_ids
+    ]
 
 
 def _message_validation(request: HttpRequest, exc: ValidationError) -> None:
@@ -266,7 +282,7 @@ def equipment_list(request: HttpRequest) -> HttpResponse:
             "selected_project": selected_project,
             "types": scoped_qs(ctx, EquipmentType).filter(active=True).order_by("name"),
             "statuses": Equipment._meta.get_field("status").choices,
-            "projects": scoped_qs(ctx, Project).order_by("name"),
+            "projects": _project_options(request, ctx),
             "can_create": ctx.has_capability(Section.EQUIPMENT, Capability.CREATE),
             "can_update_collections": ctx.has_capability(Section.EQUIPMENT, Capability.UPDATE),
             "can_view_costs": can_view_costs(ctx),
@@ -318,7 +334,7 @@ def usage_list(request: HttpRequest) -> HttpResponse:
             "selected_equipment": selected_equipment,
             "selected_operator": selected_operator,
             "selected_status": selected_status,
-            "projects": scoped_qs(ctx, Project).order_by("name"),
+            "projects": _project_options(request, ctx),
             "equipment_options": visible_equipment(ctx).order_by("code"),
             "operators": (
                 scoped_qs(ctx, Membership)
@@ -990,7 +1006,7 @@ def equipment_costs(request: HttpRequest) -> HttpResponse:
                 if summary.total_hours
                 else None
             ),
-            "projects": scoped_qs(ctx, Project).order_by("name"),
+            "projects": _project_options(request, ctx),
             "selected_project": selected_project,
             "date_from": date_from,
             "date_to": date_to,

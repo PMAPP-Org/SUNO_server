@@ -7,6 +7,8 @@ app_name = "projects"
 urlpatterns = [
     path("", views.project_list, name="list"),
     path("<uuid:project_id>/", views.schedule, name="schedule"),
+    # Ficha de la obra (ADR-0058 ⚑6): datos, avance y accesos a sus herramientas.
+    path("<uuid:project_id>/ficha/", views.overview, name="overview"),
     path("<uuid:project_id>/gantt/", views.gantt, name="gantt"),
     path("<uuid:project_id>/historial/", views.history, name="history"),
     path(
