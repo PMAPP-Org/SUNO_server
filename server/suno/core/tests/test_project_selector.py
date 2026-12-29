@@ -203,9 +203,16 @@ class ProjectSelectorTests(TestCase):
         self.assertRedirects(
             response, f"/plataforma/proyectos/{self.beta.pk}/", fetch_redirect_response=False
         )
+        # Con «Todos», el elegidor de la herramienta (el cronograma, ADR-0058); desde la ficha,
+        # que no es una herramienta, la lista de proyectos.
+        response = self.client.get(SELECT, {"proyecto": "todos", "volver": back})
+        self.assertRedirects(
+            response, "/plataforma/elegir-obra/cronograma/", fetch_redirect_response=False
+        )
+        self.assertIsNone(self.chosen())
+        back = f"/plataforma/proyectos/{self.alpha.pk}/ficha/"
         response = self.client.get(SELECT, {"proyecto": "todos", "volver": back})
         self.assertRedirects(response, "/plataforma/proyectos/", fetch_redirect_response=False)
-        self.assertIsNone(self.chosen())
 
     def test_selector_route_from_project_settings_stays_in_settings(self) -> None:
         """⚙ Configuración (ADR-0057): del proyecto elegido, o la portada con «Todos»."""

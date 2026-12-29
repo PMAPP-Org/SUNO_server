@@ -28,7 +28,7 @@ from suno.core.context import RequestContext
 from suno.core.download import content_disposition
 from suno.core.models import AppUser, Communication, CorrespondenceEntity, Deliverable
 from suno.core.policies import can_export_correspondence, can_manage_correspondence_followup
-from suno.core.project_scope import follow_page_filter, selected_project
+from suno.core.project_scope import page_project_filter, selected_project
 from suno.core.scoping import scoped_qs
 
 from .access import readable_projects
@@ -109,18 +109,17 @@ def pending_line(
     )
 
 
-def _filters(request: HttpRequest, ctx: RequestContext) -> FollowupFilters:
+def _filters(request: HttpRequest, ctx: RequestContext, *, follow: bool = True) -> FollowupFilters:
     """Los filtros de la URL. Si no traen `obra`, la del selector global (ADR-0056): así la
-    lista, su filtro y el enlace al Excel muestran el proyecto elegido."""
+    lista, su filtro y el enlace al Excel muestran el proyecto elegido. Si la traen, mueve la
+    barra, y una obra ilegible o que no se puede elegir se ignora (la de la barra, ADR-0058 ⚑9).
+    La exportación no mueve la barra (`follow=False`)."""
     filters = FollowupFilters.from_query(request.GET)
     if "obra" in request.GET:
-        # El filtro de la página mueve la barra (ADR-0058 ⚑9).
-        follow_page_filter(request, ctx, request.GET.get("obra", ""))
+        project = page_project_filter(request, ctx, request.GET.get("obra", ""), follow=follow)
     else:
         project = selected_project(request, ctx)
-        if project is not None:
-            filters = replace(filters, project_id=project.pk)
-    return filters
+    return replace(filters, project_id=project.pk if project is not None else None)
 
 
 #: El filtro "Sentido" habla de la obligación (⚑D22); en la URL siguen IN y OUT.
@@ -191,7 +190,7 @@ def followup_export(request: HttpRequest) -> HttpResponse:
         raise PermissionDenied
     today = timezone.localdate()
     settings = load_settings(ctx)
-    filters = _filters(request, ctx)
+    filters = _filters(request, ctx, follow=False)
     parts = [
         rows.filter(project__in=allowed)
         for rows in pending_querysets(ctx, filters, today, settings)

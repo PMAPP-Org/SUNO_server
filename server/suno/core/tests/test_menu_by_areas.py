@@ -23,9 +23,8 @@ from suno.authn.tests.factories import make_user
 from suno.core.access import AccessScope, Section, SectionRole
 from suno.core.access_services import set_project_roles, set_section_grant
 from suno.core.context import web_request_context
-from suno.core.menu import BY_KEY, TOOLS, Tool, pick_url, sidebar_menu_for
+from suno.core.menu import BY_KEY, TOOLS, Tool, pick_url, sidebar_menu_for, tool_for_route
 from suno.core.models import Project, Role
-from suno.core.navigation import platform_navigation
 from suno.core.project_scope import SESSION_KEY, project_choice
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
@@ -218,6 +217,8 @@ class MenuShapeTests(TestCase):
         self.assertIn('href="/plataforma/cierres/"', menu)
         self.assertIn('href="/plataforma/correspondencia/pendientes/"', menu)
         self.assertIn('href="/plataforma/materiales/"', menu)
+        # Tareo solo existe por obra: elegidor, aunque lea Trabajadores (revisión de ADR-0058).
+        self.assertIn('href="/plataforma/elegir-obra/tareo/"', menu)
 
     def test_chosen_project_opens_its_tools(self) -> None:
         a = self.world.a
@@ -354,31 +355,40 @@ class ActiveEntryTests(TestCase):
 
 @skip_without_db
 class QueryCountTests(TestCase):
-    """El menú corre en cada página: con el contexto, la elección y las banderas ya resueltas por
-    la vista, solo cuesta la insignia (una consulta), con dos obras o con veinte."""
+    """El menú corre en cada página. Con el contexto y la elección de la barra ya resueltos, y
+    **sin** precalentar `platform_navigation` (incluye `has_settings`), cuesta lo mismo con dos
+    obras que con veinte, para un perfil de organización y uno por obra, con «Todos» y con una
+    obra elegida: sin consultas por entrada ni por obra."""
 
     def setUp(self) -> None:
         self.world = World()
 
-    def count(self) -> int:
-        request = RequestFactory().get(HOME)
-        request.user = self.world.w.admin
+    def count(self, user: Any, value: str) -> int:
+        request = RequestFactory().get(HOME, {"proyecto": value})
+        request.user = user
         request.session = SessionStore()
         ctx = web_request_context(request)
         project_choice(request, ctx)
-        platform_navigation(ctx)
         with CaptureQueriesContext(connection) as captured:
             menu = sidebar_menu_for(request)
         self.assertTrue(menu.groups)
         return len([q for q in captured.captured_queries if "SAVEPOINT" not in q["sql"]])
 
     def test_bounded(self) -> None:
-        self.assertEqual(self.count(), 1)
+        world = self.world
+        cases = [
+            (label, value)
+            for label in ("admin", "costos-por-obra", "gestor-correspondencia-por-obra")
+            for value in ("todos", str(world.a.pk))
+        ]
+        before = {case: self.count(world.users[case[0]], case[1]) for case in cases}
         for n in range(18):
-            Project.objects.create(
-                org=self.world.w.org, name=f"Más {n}", created_by=self.world.w.admin
-            )
-        self.assertEqual(self.count(), 1)
+            Project.objects.create(org=world.w.org, name=f"Más {n}", created_by=world.w.admin)
+        for case in cases:
+            with self.subTest(case=case):
+                # El superusuario, `settings_projects` y la insignia, como mucho.
+                self.assertLessEqual(before[case], 3)
+                self.assertEqual(self.count(world.users[case[0]], case[1]), before[case])
 
 
 @skip_without_db
@@ -435,6 +445,9 @@ class SwitchProjectKeepsTheToolTests(TestCase):
         self.client.force_login(world.w.admin)
         back = f"/plataforma/proyectos/{a.pk}/presupuestos/"
         self.assertEqual(self.go(str(b.pk), back), f"/plataforma/proyectos/{b.pk}/presupuestos/")
+        # Sin vista de organización: su elegidor (abre en A y en B).
+        self.assertEqual(self.go("todos", back), "/plataforma/elegir-obra/presupuestos/")
+        back = f"/plataforma/proyectos/{a.pk}/ficha/"
         self.assertEqual(self.go("todos", back), "/plataforma/proyectos/")
         back = f"/plataforma/proyectos/{a.pk}/cierres/"
         self.assertEqual(self.go("todos", back), "/plataforma/cierres/")
@@ -488,3 +501,90 @@ class ProjectPageTests(TestCase):
         self.assertContains(
             self.client.get("/plataforma/proyectos/"), f'href="/plataforma/proyectos/{a.pk}/ficha/"'
         )
+
+
+@skip_without_db
+class ReviewFixesTests(TestCase):
+    """Hallazgos de la revisión de código de la entrega 3."""
+
+    def setUp(self) -> None:
+        self.world = World()
+
+    def test_closing_links_the_whole_organization(self) -> None:
+        a = self.world.a
+        url = f"/plataforma/proyectos/{a.pk}/cierres/"
+        link = 'href="/plataforma/cierres/">Todas las obras</a>'
+        self.client.force_login(self.world.w.admin)
+        self.client.get(HOME, {"proyecto": str(a.pk)})
+        self.assertContains(self.client.get(url), link)
+
+    def test_closing_link_follows_the_org_rule(self) -> None:
+        from suno.core.menu import closing_org
+
+        world = self.world
+        for label, user in world.users.items():
+            ctx = world.w.ctx(user)
+            self.client.force_login(user)
+            opens = self.client.get("/plataforma/cierres/").status_code == 200
+            with self.subTest(user=label):
+                self.assertEqual(closing_org(ctx), opens)
+
+    def test_equipment_options_and_ignored_value(self) -> None:
+        world = self.world
+        user = make_user(world.w.org, username="equipos-obra", role=Role.VIEWER)
+        set_section_grant(
+            world.w.ctx(), user_id=user.pk, section=Section.EQUIPMENT, role=SectionRole.VIEWER,
+            scope=AccessScope.PROJECTS, project_ids=[world.a.pk],
+        )  # fmt: skip
+        self.client.force_login(user)
+        self.client.get(HOME, {"proyecto": str(world.a.pk)})
+        for url in ("/plataforma/equipos/", "/plataforma/equipos/usos/"):
+            with self.subTest(url=url):
+                page = self.client.get(url, {"project": str(world.foreign.pk)})
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual([p.pk for p in page.context["projects"]], [world.a.pk])
+                # El valor ajeno se ignora: la página usa la obra de la barra, que no cambia.
+                self.assertEqual(page.context["selected_project"], str(world.a.pk))
+                self.assertEqual(self.client.session.get(SESSION_KEY), str(world.a.pk))
+                self.assertNotContains(page, world.foreign.name)
+
+    def test_pending_export_does_not_move_the_bar(self) -> None:
+        world = self.world
+        self.client.force_login(world.w.admin)
+        self.client.get(HOME, {"proyecto": str(world.a.pk)})
+        response = self.client.get(
+            "/plataforma/correspondencia/pendientes/todas.xlsx", {"obra": str(world.b.pk)}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.session.get(SESSION_KEY), str(world.a.pk))
+
+    def test_unreadable_obra_uses_the_bar(self) -> None:
+        world = self.world
+        self.client.force_login(world.w.admin)
+        self.client.get(HOME, {"proyecto": str(world.a.pk)})
+        page = self.client.get("/plataforma/correspondencia/pendientes/todas/", {"obra": "x"})
+        self.assertEqual(page.context["filters"].project_id, world.a.pk)
+
+    def test_history_download_marks_history(self) -> None:
+        tool = tool_for_route("projects", "import_xml")
+        self.assertIsNotNone(tool)
+        self.assertEqual(tool.key if tool else "", "history")
+
+    def test_task_page_shows_planning(self) -> None:
+        from suno.core.models import Task
+
+        a = self.world.a
+        task = Task.objects.create(
+            org=a.org,
+            project=a,
+            uid=1,
+            outline_number="1",
+            outline_level=1,
+            sort_order=0,
+            name="Excavación",
+            finish=date(2026, 3, 31),
+        )
+        self.client.force_login(self.world.w.admin)
+        page = self.client.get(f"/plataforma/proyectos/{a.pk}/tareas/{task.pk}/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'aria-label="Planificación de la obra"')

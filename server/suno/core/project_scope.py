@@ -154,24 +154,29 @@ def selected_project(request: HttpRequest, ctx: RequestContext) -> Project | Non
     return project_choice(request, ctx).selected
 
 
-def follow_page_filter(request: HttpRequest, ctx: RequestContext, raw: str) -> None:
+def page_project_filter(
+    request: HttpRequest, ctx: RequestContext, raw: str, *, follow: bool = True
+) -> Project | None:
     """Hallazgo 9 de la entrega 1 (ADR-0058 ⚑9): el filtro de proyecto propio de una página
-    (`?project=` de Equipos, `?obra=` de los pendientes) **mueve la barra**, para que nunca se
-    contradigan. Vacío es «Todos»; una obra elegible, esa obra. Un valor ajeno o ilegible no
-    cambia la barra (la página sigue recortando por su acceso). Con una sola obra no hay nada que
-    mover (⚑4)."""
+    (`?project=` de Equipos, `?obra=` de los pendientes) y la barra nunca se contradicen.
+
+    Devuelve la obra por la que filtra la página. Vacío (o «todos») es «Todos»; una obra que
+    se puede elegir en la barra, esa obra; y con `follow` las dos **mueven la barra**. Un valor
+    ilegible, de otra organización o que no se puede elegir **se ignora**: la página filtra por
+    la obra de la barra, que no cambia. `follow=False` (p. ej. una exportación) no toca la
+    barra. Con una sola obra la barra no filtra ni guarda nada (⚑4)."""
     choice = project_choice(request, ctx)
-    if not choice.many:
-        return
     if raw in ("", ALL):
         project = None
     else:
         wanted = _uuid(raw)
         project = next((found for found in choice.projects if found.pk == wanted), None)
         if project is None:
-            return
-    _remember(request, project)
-    setattr(request, _REQUEST_ATTR, replace(choice, selected=project))
+            return choice.selected
+    if follow and choice.many:
+        _remember(request, project)
+        setattr(request, _REQUEST_ATTR, replace(choice, selected=project))
+    return project
 
 
 def current_choice(request: HttpRequest) -> ProjectChoice:
@@ -216,9 +221,10 @@ def _back(request: HttpRequest, choice: ProjectChoice) -> str:
 def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
     """Desde una página de obra (ADR-0058 ⚑7): la misma herramienta en la obra elegida si abre
     ahí; si no, su ficha (o Inicio si la obra no se ve en Proyectos). Con «Todos», la vista de
-    la organización de la herramienta si abre; si no, la lista de proyectos."""
+    la organización de la herramienta si abre; si no, su elegidor de obra si abre en alguna, y
+    si no, la lista de proyectos."""
     # Import diferido: `core.menu` usa `ProjectChoice` de este módulo.
-    from suno.core.menu import tool_for_route, visible
+    from suno.core.menu import pick_url, projects_for, tool_for_route, visible
 
     try:
         match = resolve(urlsplit(back).path)
@@ -235,6 +241,8 @@ def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
         return reverse("platform_home")
     if tool is not None and tool.opens_in_org(ctx):
         return tool.org_url()
+    if tool is not None and projects_for(ctx, choice, tool):
+        return pick_url(tool)
     return reverse("projects:list")
 
 
