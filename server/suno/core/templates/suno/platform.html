@@ -22,7 +22,7 @@
     <div class="workspace-frame">
       <header class="workspace-topbar">
         <button class="sidebar-toggle" type="button" aria-controls="workspace-sidebar" aria-expanded="false" data-sidebar-toggle><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#menu"></use></svg><span class="sr-only">Abrir navegación</span></button>
-        <div class="project-selector"><span>Organización</span><strong>{{ organization.name }}</strong></div>
+        {% include "suno/_project_selector.html" %}
         <label class="global-search"><span class="sr-only">Buscar proyectos, registros o ubicaciones</span><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#search"></use></svg><input type="search" placeholder="Buscar registros o ubicaciones" data-platform-search></label>
         <div class="topbar-actions"><button type="button" aria-label="Notificaciones" title="Notificaciones"><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#bell"></use></svg></button><span class="topbar-avatar">{{ request.user.display_name|default:request.user.username|first|upper }}</span></div>
       </header>

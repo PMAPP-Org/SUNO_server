@@ -7,6 +7,7 @@ from django.urls import include, path
 from django.views.generic import TemplateView
 
 from config.api import api
+from suno.core.project_scope import select_project
 from suno.core.views import platform_home, platform_login, platform_logout
 from suno.health.metrics import metrics_view
 
@@ -17,6 +18,7 @@ urlpatterns = [
     path("plataforma/", platform_home, name="platform_home"),
     path("plataforma/ingresar/", platform_login, name="platform_login"),
     path("plataforma/salir/", platform_logout, name="platform_logout"),
+    path("plataforma/elegir-proyecto/", select_project, name="platform_select_project"),
     path("plataforma/accesos/", include("suno.core.access_urls")),
     path("plataforma/organizacion/", include("suno.core.organization_urls")),
     path("plataforma/mapa/", include("suno.maps.urls")),

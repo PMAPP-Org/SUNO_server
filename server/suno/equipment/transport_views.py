@@ -24,6 +24,7 @@ from suno.core.models import (
     TransportMaterial,
     TransportSettlement,
 )
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 from suno.equipment.forms import (
     FuelConfirmForm,
@@ -83,6 +84,8 @@ def transport_panel(request: HttpRequest) -> HttpResponse:
     settled = {"settled": True, "pending": False}.get(get.get("state", ""))
     contractor_id = _uuid(get.get("contractor", ""))
     material_id = _uuid(get.get("material", ""))
+    # Selector global (ADR-0056): los viajes del proyecto elegido.
+    project = selected_project(request, ctx)
     report = trip_report(
         ctx,
         date_from=_date(get.get("from", "")),
@@ -91,6 +94,7 @@ def transport_panel(request: HttpRequest) -> HttpResponse:
         contractor_id=contractor_id,
         material_id=material_id,
         settled=settled,
+        project_id=project.pk if project is not None else None,
     )
     page = Paginator(report.trips, PAGE_SIZE).get_page(get.get("page"))
     show_costs = can_view_costs(ctx)

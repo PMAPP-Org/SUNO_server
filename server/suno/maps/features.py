@@ -25,20 +25,26 @@ MAX_RECORDS = 5000
 _NOT_SHOWN = {*GEOMETRY_LABELS, "repeat"}
 
 
-def record_features(ctx: RequestContext, template_id: uuid.UUID) -> dict[str, Any]:
+def record_features(
+    ctx: RequestContext, template_id: uuid.UUID, project_id: uuid.UUID | None = None
+) -> dict[str, Any]:
     """Los registros vivos del formulario, sin los que supervisión rechazó: la decisión
     vigente es la revisión más reciente (`RecordReview`), y validar después de rechazar
-    lo vuelve a mostrar."""
+    lo vuelve a mostrar. Con `project_id` (el selector global, ADR-0056), solo los de las
+    tareas de ese proyecto."""
     review = (
         scoped_qs(ctx, RecordReview)
         .filter(record=OuterRef("pk"))
         .order_by("-created_at")
         .values("status")[:1]
     )
+    rows = scoped_qs(ctx, Record).filter(
+        template_version__template_id=template_id, deleted_at__isnull=True
+    )
+    if project_id is not None:
+        rows = rows.filter(task__project_id=project_id)
     records = list(
-        scoped_qs(ctx, Record)
-        .filter(template_version__template_id=template_id, deleted_at__isnull=True)
-        .annotate(review_status=Subquery(review))
+        rows.annotate(review_status=Subquery(review))
         .filter(Q(review_status__isnull=True) | ~Q(review_status=RecordReviewStatus.REJECTED))
         .select_related("template_version", "created_by")
         .order_by("-captured_at")[: MAX_RECORDS + 1]

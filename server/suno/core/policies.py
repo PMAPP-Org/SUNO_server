@@ -34,7 +34,13 @@ from uuid import UUID
 
 from ninja.errors import HttpError
 
-from suno.core.access import Capability, Section, role_has_capability
+from suno.core.access import (
+    PROJECT_SCOPED_SECTIONS,
+    AccessScope,
+    Capability,
+    Section,
+    role_has_capability,
+)
 from suno.core.context import RequestContext, RoleValue
 from suno.core.models import Role
 
@@ -104,6 +110,7 @@ __all__ = [
     "check_manage_deliverables",
     "check_reschedule_deliverable",
     "check_update_deliverable",
+    "selectable_project_ids",
     "can_manage_labor_registry",
     "can_read_labor",
     "can_read_labor_registry",
@@ -1378,3 +1385,40 @@ def check_manage_deliverables(ctx: RequestContext, project: ProjectResource) -> 
 def check_reschedule_deliverable(ctx: RequestContext, item: AssignableResource) -> None:
     if not can_reschedule_deliverable(ctx, item):
         raise _denial(ctx, item.org_id)
+
+
+# ---------------------------------------------------------------------------
+# Selector global de proyecto (navegación por proyecto, entrega 1, ADR-0056)
+# ---------------------------------------------------------------------------
+
+
+#: Secciones cuyo trabajo es por proyecto: un acceso de toda la organización en cualquiera de
+#: ellas deja elegir cualquier proyecto en el selector (ADR-0056). Quedan fuera las que no
+#: dicen nada de proyectos (Registros de campo, Formularios, Mapas, Reportes, Operación), que
+#: `LEGACY_GRANTS` da en toda la organización incluso al agente de campo.
+SELECTOR_PROJECT_SECTIONS: frozenset[str] = frozenset(
+    str(section) for section in (*PROJECT_SCOPED_SECTIONS, Section.BUDGETS)
+)
+
+
+def selectable_project_ids(ctx: RequestContext) -> frozenset[UUID] | None:
+    """Proyectos que la persona puede elegir en el selector de la barra superior.
+
+    `None` significa "todos los de la organización": tiene un acceso de toda la organización
+    en alguna sección que trabaja por proyecto (`SELECTOR_PROJECT_SECTIONS`). Si no, la unión
+    de los proyectos de sus accesos **por proyecto** (ADR-0047) en cualquier sección. Sin
+    membresía, ninguno.
+
+    Elegir un proyecto solo **reduce** lo que cada módulo ya muestra: cada uno sigue aplicando
+    su propia regla de acceso, así que esta lista no concede nada.
+    """
+    if not ctx.is_member:
+        return frozenset()
+    found: set[UUID] = set()
+    for access in ctx.section_access:
+        if access.scope == AccessScope.ORGANIZATION:
+            if str(access.section) in SELECTOR_PROJECT_SECTIONS:
+                return None
+        else:
+            found |= access.project_ids
+    return frozenset(found)

@@ -4,7 +4,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, cast
+from typing import Any
 from uuid import UUID
 
 from django.contrib import messages
@@ -22,9 +22,11 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from suno.core.access import Capability, Section, SectionRole
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.models import (
-    AppUser,
     AuditEvent,
     Equipment,
     EquipmentDocument,
@@ -38,6 +40,7 @@ from suno.core.models import (
     Project,
 )
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import selected_project as chosen_project
 from suno.core.scoping import get_organization, scoped_qs
 from suno.equipment.charts import (
     CURRENCY,
@@ -110,8 +113,7 @@ from suno.equipment.services import (
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not ctx.has_section_access(Section.EQUIPMENT):
         raise PermissionDenied
     return ctx
@@ -132,6 +134,23 @@ def _render(
             **context,
         },
     )
+
+
+def _uuid_or_none(value: str) -> UUID | None:
+    """Un filtro de la URL que no es UUID se ignora (antes era un 500 al filtrar)."""
+    try:
+        return UUID(value) if value else None
+    except ValueError:
+        return None
+
+
+def _project_param(request: HttpRequest, ctx: RequestContext) -> str:
+    """El filtro de proyecto de la página: el de la URL (`?project=`) o, si no trae, el del
+    selector global (ADR-0056). Así el filtro de la página muestra lo elegido y lo respeta."""
+    if "project" in request.GET:
+        return request.GET.get("project", "")
+    chosen = chosen_project(request, ctx)
+    return str(chosen.pk) if chosen is not None else ""
 
 
 def _message_validation(request: HttpRequest, exc: ValidationError) -> None:
@@ -197,7 +216,7 @@ def equipment_list(request: HttpRequest) -> HttpResponse:
     query = request.GET.get("q", "").strip()
     selected_type = request.GET.get("type", "")
     selected_status = request.GET.get("status", "")
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     if query:
         queryset = queryset.filter(
             Q(code__icontains=query)
@@ -209,8 +228,14 @@ def equipment_list(request: HttpRequest) -> HttpResponse:
         queryset = queryset.filter(equipment_type_id=selected_type)
     if selected_status:
         queryset = queryset.filter(status=selected_status)
-    if selected_project:
-        queryset = queryset.filter(project_links__project_id=selected_project).distinct()
+    project_id = _uuid_or_none(selected_project)
+    if project_id is not None:
+        # Solo los asignados hoy (vínculo vigente, en el mismo `filter()` para que ambas
+        # condiciones sean del mismo vínculo): un equipo que pasó de A a B ya no es de A. Es la
+        # misma regla para el filtro de la página y para el selector global (ADR-0056).
+        queryset = queryset.filter(
+            project_links__project_id=project_id, project_links__ended_on__isnull=True
+        ).distinct()
 
     page = Paginator(_with_current_projects(ctx, queryset.order_by("code")), 25).get_page(
         request.GET.get("page")
@@ -255,7 +280,7 @@ def usage_list(request: HttpRequest) -> HttpResponse:
     queryset = visible_usage(ctx).select_related("equipment", "project", "operator")
     date_from = request.GET.get("date_from", "")
     date_to = request.GET.get("date_to", "")
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     selected_equipment = request.GET.get("equipment", "")
     selected_operator = request.GET.get("operator", "")
     selected_status = request.GET.get("status", "")
@@ -894,7 +919,7 @@ def equipment_costs(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
     if not can_view_costs(ctx):
         raise PermissionDenied
-    selected_project = request.GET.get("project", "")
+    selected_project = _project_param(request, ctx)
     date_from = request.GET.get("date_from", "")
     date_to = request.GET.get("date_to", "")
     include_scheduled = request.GET.get("scheduled") == "1"

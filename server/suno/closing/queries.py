@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from django.db.models import QuerySet
 from django.urls import reverse
@@ -220,15 +221,17 @@ class OrgMatrix:
     rows: tuple[MatrixRow, ...]
 
 
-def org_matrix(ctx: RequestContext, *, until: date, month: date) -> OrgMatrix:
+def org_matrix(
+    ctx: RequestContext, *, until: date, month: date, only: UUID | None = None
+) -> OrgMatrix:
     """Obras que el usuario lee × los 12 meses hasta `until`; los bloqueantes de cada obra para
-    `month`, el mes que se quiere cerrar (⚑D23)."""
+    `month`, el mes que se quiere cerrar (⚑D23). Con `only` (el selector global, ADR-0056), solo
+    esa obra si la lee."""
     months = tuple(add_months(until, -back) for back in reversed(range(MATRIX_MONTHS)))
-    projects = [
-        project
-        for project in visible_projects(ctx).order_by("name")
-        if can_read_closing(ctx, project)
-    ]
+    candidates = visible_projects(ctx).order_by("name")
+    if only is not None:
+        candidates = candidates.filter(pk=only)
+    projects = [project for project in candidates if can_read_closing(ctx, project)]
     statuses = {
         (project_id, period_month): status
         for project_id, period_month, status in scoped_qs(ctx, PeriodClose)

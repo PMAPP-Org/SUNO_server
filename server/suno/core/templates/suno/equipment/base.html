@@ -25,7 +25,7 @@
           <svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#menu"></use></svg>
           <span class="sr-only">Abrir navegación</span>
         </button>
-        <div class="project-selector"><span>Organización</span><strong>{{ organization.name }}</strong></div>
+        {% include "suno/_project_selector.html" %}
       </header>
       <main id="workspace-content" class="workspace-content">
         {% if messages %}

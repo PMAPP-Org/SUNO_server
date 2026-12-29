@@ -5,7 +5,6 @@ importar piden `can_manage_material_catalog` (si no, 403)."""
 
 from __future__ import annotations
 
-from typing import cast
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -19,11 +18,16 @@ from django.shortcuts import redirect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from suno.budgets.excel import MAX_BYTES, ExcelRejected, check_file_name
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.download import content_disposition
-from suno.core.models import AppUser, Material
+from suno.core.models import Material, Project
 from suno.core.policies import can_manage_material_catalog, can_read_material_catalog
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
+from suno.costs.access import get_costs_project
 from suno.projects.views import _render
 
 from . import catalog_import
@@ -37,8 +41,7 @@ STATES = {"activos": "Activos", "inactivos": "Inactivos", "todos": "Todos"}
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not can_read_material_catalog(ctx, ctx.org_id):
         raise Http404
     return ctx
@@ -87,7 +90,20 @@ def catalog_list(request: HttpRequest) -> HttpResponse:
     return _page(
         request, ctx, "suno/materials/catalog.html", page=page, text=text, category=category,
         state=state, states=STATES, categories=categories(ctx), query=query,
+        materials_project=_materials_project(request, ctx),
     )  # fmt: skip
+
+
+def _materials_project(request: HttpRequest, ctx: RequestContext) -> Project | None:
+    """El catálogo es de la organización y no se filtra (ADR-0056). Con un proyecto elegido en
+    el selector, la página enlaza a sus materiales si la persona los puede ver."""
+    project = selected_project(request, ctx)
+    if project is None:
+        return None
+    try:
+        return get_costs_project(ctx, project.pk)
+    except Http404:
+        return None
 
 
 def _form(request: HttpRequest, material: Material | None) -> HttpResponse:

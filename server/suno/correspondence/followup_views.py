@@ -8,7 +8,7 @@ el resumen diario (decisiones 1 y 2 de la spec).
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date
 from typing import NamedTuple
 
@@ -28,6 +28,7 @@ from suno.core.context import RequestContext
 from suno.core.download import content_disposition
 from suno.core.models import AppUser, Communication, CorrespondenceEntity, Deliverable
 from suno.core.policies import can_export_correspondence, can_manage_correspondence_followup
+from suno.core.project_scope import selected_project
 from suno.core.scoping import scoped_qs
 
 from .access import readable_projects
@@ -108,6 +109,17 @@ def pending_line(
     )
 
 
+def _filters(request: HttpRequest, ctx: RequestContext) -> FollowupFilters:
+    """Los filtros de la URL. Si no traen `obra`, la del selector global (ADR-0056): así la
+    lista, su filtro y el enlace al Excel muestran el proyecto elegido."""
+    filters = FollowupFilters.from_query(request.GET)
+    if "obra" not in request.GET:
+        project = selected_project(request, ctx)
+        if project is not None:
+            filters = replace(filters, project_id=project.pk)
+    return filters
+
+
 #: El filtro "Sentido" habla de la obligación (⚑D22); en la URL siguen IN y OUT.
 DIRECTIONS = [(INBOUND, "Debemos"), (OUTBOUND, "Nos deben")]
 
@@ -117,7 +129,8 @@ DIRECTIONS = [(INBOUND, "Debemos"), (OUTBOUND, "Nos deben")]
 def followup(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
     today = timezone.localdate()
-    summary = followup_summary(ctx, today)
+    project = selected_project(request, ctx)
+    summary = followup_summary(ctx, today, project.pk if project is not None else None)
     return _page(
         request,
         ctx,
@@ -142,7 +155,7 @@ def followup_list(request: HttpRequest) -> HttpResponse:
     ctx = _ctx(request)
     today = timezone.localdate()
     settings = load_settings(ctx)
-    filters = FollowupFilters.from_query(request.GET)
+    filters = _filters(request, ctx)
     projects = list(readable_projects(ctx).order_by("name"))
     page, items = pending_page(ctx, filters, today, request.GET.get("pagina"))
     return _page(
@@ -175,7 +188,7 @@ def followup_export(request: HttpRequest) -> HttpResponse:
         raise PermissionDenied
     today = timezone.localdate()
     settings = load_settings(ctx)
-    filters = FollowupFilters.from_query(request.GET)
+    filters = _filters(request, ctx)
     parts = [
         rows.filter(project__in=allowed)
         for rows in pending_querysets(ctx, filters, today, settings)

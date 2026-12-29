@@ -203,7 +203,12 @@ class ProjectAccessTests(TestCase):
         self.assertContains(page, "Norte")
         for hidden in ("Sur", "Por usuario", "suelto", "role_USERS_ACCESS"):
             self.assertNotContains(page, hidden)
-        self.assertEqual(self.client.get(f"{URL}?proyecto={self.south.pk}").status_code, 404)
+        # Un proyecto que no administra no da 404 (es el parámetro del selector, ADR-0056):
+        # abre uno suyo y no muestra nada del ajeno.
+        page = self.client.get(f"{URL}?proyecto={self.south.pk}")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["selected"], self.north)
+        self.assertNotContains(page, "Sur")
         self.assertContains(self.post(other, self.north, COSTS="VIEWER"), "guardados")
         self.assertTrue(
             self.ctx(other).has_capability(Section.COSTS, Capability.READ, self.north.pk)
@@ -259,7 +264,11 @@ class ProjectAccessTests(TestCase):
         page = self.client.get(URL)
         self.assertNotContains(page, "externo")
         self.assertNotContains(page, "Ajeno")
-        self.assertEqual(self.client.get(f"{URL}?proyecto={foreign.pk}").status_code, 404)
+        # Sin 404 (es el parámetro del selector, ADR-0056) y sin nada de la otra organización.
+        page = self.client.get(f"{URL}?proyecto={foreign.pk}")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotEqual(page.context["selected"], foreign)
+        self.assertNotContains(page, "Ajeno")
         self.assertEqual(self.post(self.agent, foreign, COSTS="VIEWER").status_code, 404)
         response = self.client.post(
             URL, {"action": "add_member", "user_id": str(outsider.pk), "role": "VIEWER"}

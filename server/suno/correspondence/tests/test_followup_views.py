@@ -20,6 +20,7 @@ from suno.core.tests.dbsupport import (
     setup_test_database,
     teardown_test_database,
 )
+from suno.core.tests.project_selector_support import without_topbar
 
 from .factories import TODAY, corr_world, grant_correspondence
 from .followup_factories import comm
@@ -127,7 +128,8 @@ class ListPageTests(OrgPagesCase):
         self.client.force_login(w.contributor)
         page = self.client.get(LIST, {"obra": str(w.project.pk), "estado": "todas"})
         self.assertNotContains(page, "oculta")
-        self.assertNotContains(page, w.project.name)
+        # El selector de la barra sí la nombra (Proyectos en toda la organización, ADR-0056).
+        self.assertNotIn(w.project.name, without_topbar(page))
 
     def sheet(self, **query: str) -> str:
         response = self.client.get(EXPORT, query)

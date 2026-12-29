@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 from suno.core.access import Section
 from suno.core.context import RequestContext
 from suno.core.policies import can_read_closing
+from suno.core.project_scope import selected_project
 from suno.projects.access import visible_projects
 from suno.projects.views import _ctx, _render
 
@@ -72,7 +73,11 @@ def _page(
 ) -> HttpResponse:
     asked = request.GET.get("hasta")
     until = _chosen(asked) if asked else _last_finished()
-    matrix = org_matrix(ctx, until=max(until, month), month=month)
+    # Selector global (ADR-0056): con un proyecto, solo su fila.
+    chosen = selected_project(request, ctx)
+    matrix = org_matrix(
+        ctx, until=max(until, month), month=month, only=chosen.pk if chosen is not None else None
+    )
     # El mes elegido puede quedar fuera de los 12 de la tabla: igual se ofrece (y se marca).
     options = sorted({*matrix.months, month}, reverse=True)
     response = _render(

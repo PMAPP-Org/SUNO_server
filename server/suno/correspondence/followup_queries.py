@@ -331,12 +331,17 @@ def _counts(rows: QuerySet[Any], filters: dict[str, Q], fresh: Q) -> dict[str, i
     return found
 
 
-def followup_summary(ctx: RequestContext, today: date) -> FollowupSummary:
+def followup_summary(
+    ctx: RequestContext, today: date, project_id: UUID | None = None
+) -> FollowupSummary:
     """Las secciones con las dos clases (⚑D19): la configuración, una agregada por clase y, por
-    sección no vacía, una consulta por clase con filas."""
+    sección no vacía, una consulta por clase con filas. Con `project_id` (el selector global,
+    ADR-0056), solo esa obra si la persona la lee; si no, nada."""
     settings = load_settings(ctx)
     cut = cutoffs(today, settings)
     projects = readable_projects(ctx)
+    if project_id is not None:
+        projects = projects.filter(pk=project_id)
     audience = audience_for(ctx)
     responses = open_rows(ctx, projects)
     deliverables = open_deliverables(ctx, projects)

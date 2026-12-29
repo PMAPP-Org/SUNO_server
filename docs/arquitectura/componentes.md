@@ -151,6 +151,20 @@ Inventario de obra por proyecto ([ADR-0054](../adr/0054-inventario-por-proyecto.
 |---|---|
 | `inventory` (`services.py`, `forms.py`, `views.py`) | Catálogos (unidades, categorías, artículos, proveedores, lugares, unidades serializadas) y solicitudes de insumos: solicitar, aprobar o rechazar, despachar y recibir, con bloqueo de la fila, capacidad por proyecto y auditoría. Despachar graba el único asiento del libro (`InventoryMovement`, solo inserción). Entradas, conteos, reversas y saldos llegan en una fase posterior. |
 
+## Navegación por proyecto (selector global)
+
+La barra superior de la web lleva un selector «Todos los proyectos» / un proyecto ([ADR-0056](../adr/0056-selector-global-de-proyecto.md)). La elección vive en la sesión; `?proyecto=<uuid>` la cambia y las páginas de un proyecto la fijan.
+
+| Pieza | Responsabilidad |
+|---|---|
+| `core/policies.py` (`selectable_project_ids`) | Proyectos elegibles, sin consultas: todos con un acceso de toda la organización en una sección que trabaja por proyecto (`SELECTOR_PROJECT_SECTIONS`); si no, la unión de los accesos por proyecto (ADR-0047). Registros de campo, Formularios y Mapas no cuentan. |
+| `core/context.py` (`web_request_context`) | El `RequestContext` de la web, memorizado en la request: lo usan las vistas de la plataforma y la barra, que así solo suma la consulta de proyectos elegibles. |
+| `core/project_scope.py` | `project_choice(request, ctx)` y `selected_project(...)`: resuelve una vez por request la elección (página de proyecto > `?proyecto=` > sesión), descarta en silencio lo ajeno o sin acceso, y no filtra con un solo proyecto. La vista `select_project` (`/plataforma/elegir-proyecto/`) guarda y vuelve solo a rutas de `/plataforma/`. |
+| `core/context_processors.py` | `project_selector`, perezoso, para el parcial `suno/_project_selector.html` que incluyen las seis plantillas con barra. |
+| Módulos | Aplican su regla de acceso y después `selected_project`: `inventory.views`, `equipment` (lista, usos, costos, preoperacionales, combustible, transporte), `core.views` (Inicio), `maps` (entidades de formularios), `correspondence.followup_views`, `closing.org_views`; `materials.catalog_views` solo enlaza. |
+
+Las pruebas de cada módulo heredan `core/tests/project_selector_support.SelectorContract`.
+
 ## Pruebas y guardias de arquitectura
 
 - `core/tests/test_architecture.py`: falla si un servicio usa `Model.objects` sin `scoped_qs` (RD-11).

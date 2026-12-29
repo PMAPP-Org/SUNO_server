@@ -11,7 +11,6 @@ from __future__ import annotations
 import gzip
 from datetime import date
 from decimal import Decimal
-from typing import cast
 from uuid import UUID
 
 from django import forms
@@ -29,10 +28,12 @@ from suno.budgets.totals import money
 from suno.core import audit
 from suno.core.access import Section
 from suno.core.audit import AuditAction
-from suno.core.context import Principal, RequestContext, resolve_request_context
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.download import ascii_filename
 from suno.core.models import (
-    AppUser,
     Budget,
     BudgetItemVersion,
     BudgetRowKind,
@@ -83,8 +84,7 @@ QUANTITY_HISTORY_RECORDS = 50
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not ctx.is_member or not ctx.has_section_access(Section.PROJECTS):
         raise PermissionDenied
     return ctx

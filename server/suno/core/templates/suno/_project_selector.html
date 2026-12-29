@@ -1,0 +1,21 @@
+{% comment %}Selector global de proyecto (ADR-0056). Formulario GET nativo: con JS se envía al cambiar (`data-autosubmit`, web.js); sin JS, con el botón «Ver».{% endcomment %}
+{% with choice=project_selector %}
+        <div class="project-selector">
+          <span>{{ organization.name|default:"Organización" }}</span>
+          {% if choice.many %}
+          <form class="project-picker" method="get" action="{% url 'platform_select_project' %}" data-autosubmit>
+            <input type="hidden" name="volver" value="{{ request.path }}">
+            <label class="sr-only" for="project-picker">Proyecto</label>
+            <select id="project-picker" name="proyecto" data-project-picker>
+              <option value="todos"{% if not choice.selected %} selected{% endif %}>Todos los proyectos</option>
+              {% for project in choice.projects %}<option value="{{ project.pk }}"{% if project.pk == choice.selected_id %} selected{% endif %}>{{ project.name }}</option>{% endfor %}
+            </select>
+            <noscript><button type="submit">Ver</button></noscript>
+          </form>
+          {% elif choice.shown %}
+          <strong data-project-current>{{ choice.shown.name }}</strong>
+          {% else %}
+          <strong>Organización</strong>
+          {% endif %}
+        </div>
+{% endwith %}

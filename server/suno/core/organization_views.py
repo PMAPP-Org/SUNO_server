@@ -3,8 +3,6 @@ obras. Hoy, solo "Días de pago". Acceso: `can_manage_organization` (403 sin él
 
 from __future__ import annotations
 
-from typing import cast
-
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -13,8 +11,10 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
-from suno.core.context import Principal, RequestContext, resolve_request_context
-from suno.core.models import AppUser
+from suno.core.context import (
+    RequestContext,
+    web_request_context,
+)
 from suno.core.models.tenancy import MAX_PAYMENT_DAYS
 from suno.core.navigation import platform_navigation
 from suno.core.organization_services import set_payment_days
@@ -33,8 +33,7 @@ class PaymentDaysForm(forms.Form):
 
 
 def _ctx(request: HttpRequest) -> RequestContext:
-    user = cast(AppUser, request.user)
-    ctx = resolve_request_context(Principal(user_id=user.pk, org_id=user.org_id))
+    ctx = web_request_context(request)
     if not can_manage_organization(ctx, ctx.org_id):
         raise PermissionDenied
     return ctx
