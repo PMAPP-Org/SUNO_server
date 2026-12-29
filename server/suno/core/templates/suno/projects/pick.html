@@ -1,0 +1,18 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}{{ tool.label }} · Elige la obra{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div><p class="editorial-label">{{ tool.label }}</p><h1>Elige la obra</h1><p>{{ tool.label }} es de cada obra. Estas son las obras donde puedes abrirla.</p></div>
+</section>
+
+<section class="pj-panel">
+  <table class="pj-table">
+    <thead><tr><th>Obra</th></tr></thead>
+    <tbody>
+    {% for project, url in choices %}
+      <tr><td class="pj-name"><a href="{{ url }}"><strong>{{ project.name }}</strong></a></td></tr>{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

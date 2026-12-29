@@ -309,8 +309,9 @@ class ProjectSelectorTests(TestCase):
         self.assertIsNone(selectable_project_ids(ctx_of(agent)))
 
     def test_the_bar_costs_one_query_on_a_project_page(self) -> None:
-        """La barra reutiliza el contexto que la vista ya resolvió: solo suma la consulta de
-        los proyectos elegibles (la elección ya está guardada)."""
+        """La barra y el menú reutilizan el contexto que la vista ya resolvió: entre los dos solo
+        suman la consulta de los proyectos elegibles (la elección ya está guardada) y la de la
+        insignia de Correspondencia del menú (ADR-0058)."""
         self.client.force_login(self.admin)
         url = f"/plataforma/proyectos/{self.alpha.pk}/"
         self.client.get(url)  # guarda la elección y calienta las cachés de Django
@@ -318,12 +319,14 @@ class ProjectSelectorTests(TestCase):
         def count() -> int:
             with CaptureQueriesContext(connection) as queries:
                 self.assertEqual(self.client.get(url).status_code, 200)
-            return len(queries)
+            # Sin los puntos de guardado de la insignia (en producción no hay transacción).
+            return len([q for q in queries if "SAVEPOINT" not in q["sql"]])
 
         with_bar = count()
         templates = copy.deepcopy(settings.TEMPLATES)
         processors = templates[0]["OPTIONS"]["context_processors"]
         processors.remove("suno.core.context_processors.project_selector")
+        processors.remove("suno.core.context_processors.sidebar_menu")
         with override_settings(TEMPLATES=templates):
             without_bar = count()
-        self.assertEqual(with_bar - without_bar, 1)
+        self.assertEqual(with_bar - without_bar, 2)

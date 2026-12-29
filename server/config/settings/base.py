@@ -105,6 +105,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "suno.core.context_processors.project_selector",
+                "suno.core.context_processors.sidebar_menu",
             ],
         },
     },

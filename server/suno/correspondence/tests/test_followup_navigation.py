@@ -13,8 +13,10 @@ from django.test.utils import CaptureQueriesContext
 
 from suno.authn.tests.factories import make_user
 from suno.core.context import RequestContext
+from suno.core.menu import build_menu
 from suno.core.models import Role
 from suno.core.navigation import platform_navigation
+from suno.core.project_scope import ProjectChoice
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -31,6 +33,14 @@ skip_without_db = unittest.skipUnless(SKIP_REASON is None, SKIP_REASON or "")
 PAGE = "/plataforma/configuracion/correspondencia/tipos/"  # ADR-0057
 
 
+def urgent(ctx: RequestContext) -> int | None:
+    """La insignia de la entrada Correspondencia del menú (ADR-0058), con «Todos»; `None` si la
+    entrada no se pinta."""
+    menu = build_menu(ctx, ProjectChoice(), platform_navigation(ctx), route_active="")
+    entries = [entry for group in menu.groups for entry in group.entries]
+    return next((entry.count for entry in entries if entry.key == "correspondence"), None)
+
+
 @skip_without_db
 class CounterTests(TestCase):
     def setUp(self) -> None:
@@ -43,7 +53,7 @@ class CounterTests(TestCase):
         """El contador y sus consultas, sin los puntos de guardado (en la prueba ya hay una
         transacción; en producción no)."""
         with CaptureQueriesContext(connection) as captured:
-            found = platform_navigation(ctx)["CORRESPONDENCE_URGENT"]
+            found = urgent(ctx)
         sql = [q["sql"] for q in captured.captured_queries]
         # Solo las del contador: el menú hace otras (p. ej. la de superusuario de #222).
         return found, [s for s in sql if "SAVEPOINT" not in s and '"communication"' in s]
@@ -69,7 +79,7 @@ class CounterTests(TestCase):
 
     def page(self, count: int) -> str:
         self.client.force_login(self.w.admin)
-        with mock.patch("suno.core.navigation.urgent_count", return_value=count):
+        with mock.patch("suno.core.menu.urgent_count", return_value=count):
             return self.client.get(PAGE).content.decode()
 
     def test_the_badge(self) -> None:
@@ -91,8 +101,8 @@ class CounterTests(TestCase):
 
         self.client.force_login(self.w.admin)
         with (
-            mock.patch("suno.core.navigation.urgent_count", side_effect=broken),
-            self.assertLogs("suno.core.navigation", logging.ERROR),
+            mock.patch("suno.core.menu.urgent_count", side_effect=broken),
+            self.assertLogs("suno.core.menu", logging.ERROR),
         ):
             page = self.client.get(PAGE)
         self.assertEqual(page.status_code, 200)

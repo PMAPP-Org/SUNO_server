@@ -426,11 +426,14 @@ def _urgent(
     ).filter(urgent)
 
 
-def urgent_count(ctx: RequestContext, today: date) -> int:
+def urgent_count(ctx: RequestContext, today: date, *, project_id: UUID | None = None) -> int:
     """Contador del menú (spec 4 de C4a y 3.7 de C4b): vencidas y que vencen hoy a mi cargo y,
     para el Gestor, las escaladas, de las dos clases; sin las antiguas. Una consulta: la de las
-    comunicaciones, con los entregables como subconsulta (⚑D20)."""
+    comunicaciones, con los entregables como subconsulta (⚑D20). Con `project_id` (la obra
+    elegida en la barra, ADR-0058), solo esa obra si la persona la lee; si no, cero."""
     projects = readable_projects(ctx)
+    if project_id is not None:
+        projects = projects.filter(pk=project_id)
     escalated = escalated_reach(ctx)
     responses = _urgent(ctx, open_rows(ctx, projects), _RESPONSES, today, escalated)
     deliverables = _urgent(ctx, open_deliverables(ctx, projects), _DELIVERABLES, today, escalated)
