@@ -54,10 +54,7 @@ from suno.core.policies import (
     can_export_schedule,
     can_manage_budgets,
     can_manage_projects,
-    can_read_closing,
-    can_read_correspondence,
     can_read_costs,
-    can_read_labor,
     can_view_budgets,
 )
 from suno.core.scoping import get_organization, scoped_qs
@@ -194,16 +191,9 @@ def _project_context(ctx: RequestContext, project: Project) -> dict[str, object]
         "project": project,
         "can_manage": can_manage_projects(ctx, ctx.org_id),
         "can_export": can_export_schedule(ctx, ctx.org_id),
-        # Pestaña "Presupuestos" de la cabecera (costos, pieza 3).
-        "can_view_budgets": can_view_budgets(ctx, ctx.org_id),
-        # Pestaña "Costos" de la cabecera (costos, pieza 6a): por proyecto.
+        # Las cifras de costo del control (costos, pieza 6a): por proyecto. Las pestañas del
+        # encabezado salen de `core/menu.py` (ADR-0058).
         "can_view_costs": can_read_costs(ctx, project),
-        # Pestaña "Tareo" (costos, pieza 6d): Mano de obra en ese proyecto.
-        "can_view_labor": can_read_labor(ctx, project),
-        # Pestaña "Cierres" (costos, pieza 7a, ⚑D17): quien lee Costos en el proyecto.
-        "can_view_closing": can_read_closing(ctx, project),
-        # Pestaña "Correspondencia" (pieza C1, ⚑D19): la sección en ese proyecto.
-        "can_view_correspondence": can_read_correspondence(ctx, project),
     }
 
 

@@ -39,7 +39,6 @@ from suno.core.policies import (
     can_read_correspondence_directory,
     can_read_costs,
     can_read_labor,
-    can_read_labor_registry,
     can_read_material_catalog,
     can_view_budgets,
 )
@@ -136,7 +135,7 @@ def _correspondence(ctx: RequestContext, project: Project) -> bool:
     )
 
 
-def _closing_org(ctx: RequestContext) -> bool:
+def closing_org(ctx: RequestContext) -> bool:
     """`closing.org_views._org_ctx`: `_ctx` y la sección Costos."""
     return project_pages(ctx) and ctx.has_section_access(Section.COSTS)
 
@@ -216,16 +215,16 @@ TOOLS: tuple[Tool, ...] = (
     Tool("cashflow", "Flujo de caja", "activity", COSTS, "cashflow:dashboard", _costs,
          slug="flujo-de-caja"),
     Tool("closing", "Cierres", "report", COSTS, "closing:list", _costs,
-         org_route="closing_org:matrix", org_check=_closing_org, slug="cierres"),
+         org_route="closing_org:matrix", org_check=closing_org, slug="cierres"),
     Tool("contracts", "Contratos", "form", COSTS, "contracts:list", _costs, slug="contratos"),
     Tool("records", "Registros", "record", OPERATION, org_route="platform_home",
          org_check=_section(Section.FIELD_RECORDS), org_suffix="#actividad"),
     Tool("correspondence", "Correspondencia", "mail", OPERATION, "correspondence:list",
          _correspondence, org_route="correspondence_org:followup",
          org_check=_org(can_read_correspondence_directory), slug="correspondencia"),
-    Tool("labor", "Tareo", "team", OPERATION, "labor:timesheets", _labor,
-         org_route="labor_registry:list", org_check=_org(can_read_labor_registry),
-         slug="tareo"),
+    # Con «Todos», el elegidor como las demás de obra (ADR-0058, revisión): Trabajadores se
+    # enlaza desde la subnavegación de Mano de obra (`labor/_nav.html`).
+    Tool("labor", "Tareo", "team", OPERATION, "labor:timesheets", _labor, slug="tareo"),
     Tool("equipment", "Equipos", "equipment", OPERATION, org_route="equipment:list",
          org_check=_section(Section.EQUIPMENT)),
     Tool("inventory", "Inventario", "inventory", OPERATION, org_route="inventory:dashboard",
@@ -318,9 +317,6 @@ class Menu:
     #: Clave activa según la ruta resuelta (⚑11); `sidebar_active` explícito manda.
     route_active: str
 
-    def urls(self) -> dict[str, str]:
-        return {entry.key: entry.url for group in self.groups for entry in group.entries}
-
 
 #: Ruta resuelta → entrada activa. Por espacio de nombres; los nombres sueltos, aparte.
 _ACTIVE_BY_NAMESPACE = {
@@ -348,7 +344,7 @@ _ACTIVE_IN_PROJECTS = {
     "gantt": "gantt",
     "history": "history",
     "import": "import",
-    "import_xml": "import",
+    "import_xml": "history",
     "import_preview": "import",
 }
 
