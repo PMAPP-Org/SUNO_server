@@ -19,7 +19,7 @@ from suno.core.models import (
     Role,
 )
 from suno.core.tests.dbsupport import SKIP_REASON, setup_test_database, teardown_test_database
-from suno.core.tests.project_selector_support import SelectorContract
+from suno.core.tests.project_selector_support import SelectorContract, make_narrow_user
 from suno.inventory.services import submit_material_request
 
 setUpModule = setup_test_database
@@ -85,6 +85,10 @@ class InventorySelectorTests(SelectorContract, TestCase):
         self.beta_marks = marks["BET"]
         # Bodega sin proyecto, catálogo y proveedores: de la organización, siempre.
         self.org_marks = ("Bodega Generalísima", "SEN-0001")
+        self.narrow_user = make_narrow_user(
+            self.user, self.alpha, self.beta,
+            module={"INVENTORY": "INVENTORY_REQUESTER"}, other={"CORRESPONDENCE": "VIEWER"},
+        )  # fmt: skip
 
     def test_metrics_follow_the_project(self) -> None:
         everything = self.page()

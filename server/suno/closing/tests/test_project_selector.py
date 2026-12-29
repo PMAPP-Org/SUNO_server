@@ -10,7 +10,7 @@ from django.test import TestCase
 from suno.authn.tests.factories import make_org, make_user
 from suno.core.models import Project, Role
 from suno.core.tests.dbsupport import SKIP_REASON, setup_test_database, teardown_test_database
-from suno.core.tests.project_selector_support import SelectorContract
+from suno.core.tests.project_selector_support import SelectorContract, make_narrow_user
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -37,6 +37,10 @@ class ClosingMatrixSelectorTests(SelectorContract, TestCase):
         # El enlace de cada fila (el nombre también sale en el selector).
         self.alpha_marks = (f'href="/plataforma/proyectos/{self.alpha.pk}/cierres/"',)
         self.beta_marks = (f'href="/plataforma/proyectos/{self.beta.pk}/cierres/"',)
+        self.narrow_user = make_narrow_user(
+            self.user, self.alpha, self.beta,
+            module={"COSTS": "VIEWER"}, other={"INVENTORY": "INVENTORY_REQUESTER"},
+        )  # fmt: skip
 
     def test_rows_follow_the_project(self) -> None:
         rows = self.page(proyecto=str(self.beta.pk)).context["matrix"].rows

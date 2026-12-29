@@ -12,7 +12,7 @@ from django.test import TestCase
 from suno.authn.tests.factories import make_org, make_user
 from suno.core.models import Project, Role
 from suno.core.tests.dbsupport import SKIP_REASON, setup_test_database, teardown_test_database
-from suno.core.tests.project_selector_support import SelectorContract
+from suno.core.tests.project_selector_support import SelectorContract, make_narrow_user
 
 from .factories import TODAY, corr_world
 from .followup_factories import comm
@@ -42,6 +42,10 @@ class CorrespondenceWorld:
         )
         self.alpha_marks: tuple[str, ...] = ("Asunto Alfazeta",)
         self.beta_marks: tuple[str, ...] = ("Asunto Betaomega",)
+        self.narrow_user = make_narrow_user(
+            self.user, self.alpha, self.beta,
+            module={"CORRESPONDENCE": "VIEWER"}, other={"INVENTORY": "INVENTORY_REQUESTER"},
+        )  # fmt: skip
 
 
 @skip_without_db
