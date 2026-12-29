@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 
 from suno.backoffice.export import to_xlsx_book
-from suno.core.models import Material
+from suno.core.models import Material, Project
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -74,5 +74,14 @@ class CatalogPageTests(TestCase):
         self.assertEqual(template.status_code, 200)
 
     def test_the_sidebar_links_the_catalog(self) -> None:
+        """Con una sola obra el menú abre los materiales de esa obra (ADR-0058, decisión 9) y su
+        subnavegación enlaza el catálogo; con dos o más, el menú enlaza el catálogo."""
         self.client.force_login(self.world.admin)
+        project = self.world.project
+        page = self.client.get("/plataforma/proyectos/")
+        self.assertContains(page, f'href="/plataforma/proyectos/{project.pk}/materiales/"')
+        self.assertContains(
+            self.client.get(f"/plataforma/proyectos/{project.pk}/materiales/"), f'href="{BASE}"'
+        )
+        Project.objects.create(org=self.world.org, name="Obra B", created_by=self.world.admin)
         self.assertContains(self.client.get("/plataforma/proyectos/"), f'href="{BASE}"')
