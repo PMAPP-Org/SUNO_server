@@ -508,7 +508,7 @@ class DriftInvariantTests(TestCase):
         self.foreign = corr_world("Ajena").project
         org = w.org
 
-        def user(name: str, role: str) -> Any:
+        def user(name: str, role: Any) -> Any:
             return make_user(org, username=name, role=role)
 
         supervisor = user("supervision", Role.SUPERVISOR)
