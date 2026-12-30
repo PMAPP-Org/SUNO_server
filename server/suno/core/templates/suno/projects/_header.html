@@ -1,9 +1,7 @@
-{% load menu_tags %}
 <section class="workspace-heading">
   <div>
     <p class="editorial-label"><a href="{% url 'projects:list' %}">Proyectos</a> · <a href="{% url 'projects:overview' project.pk %}">Ficha de la obra</a></p>
     <h1>{{ project.name }}</h1>
-    {% project_area_nav tab %}
   </div>
   <p class="workspace-scope">Fecha de corte<br><span>{% if header_cut %}{{ header_cut|date:"d/m/Y" }}{% elif schedule %}{{ schedule.cut|date:"d/m/Y" }}{% else %}{{ project.status_date|date:"d/m/Y"|default:"sin importar" }}{% endif %}</span></p>
 </section>

@@ -191,8 +191,8 @@ def _project_context(ctx: RequestContext, project: Project) -> dict[str, object]
         "project": project,
         "can_manage": can_manage_projects(ctx, ctx.org_id),
         "can_export": can_export_schedule(ctx, ctx.org_id),
-        # Las cifras de costo del control (costos, pieza 6a): por proyecto. Las pestañas del
-        # encabezado salen de `core/menu.py` (ADR-0058).
+        # Las cifras de costo del control (costos, pieza 6a): por proyecto. Las pestañas de cada
+        # módulo salen de `core/menu.py` (ADR-0060).
         "can_view_costs": can_read_costs(ctx, project),
     }
 

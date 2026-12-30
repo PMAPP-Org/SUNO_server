@@ -2,7 +2,7 @@
 {% load money_tags %}
 {% block title %}Importar tareo · {{ sheet.code }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="labor" %}
+{% include "suno/projects/_header.html" %}
 <section class="pj-panel">
   <h2>Importar tareo a {{ sheet.code }} ({{ sheet.starts_on|date:"d/m/Y" }} – {{ sheet.ends_on|date:"d/m/Y" }})</h2>
   <p><a href="{% url 'labor:template' project.pk %}">Descarga la plantilla</a>: hoja «Tareo» con Tipo de documento, Número de documento, Fecha, Destino («Indirecto», «2.1», «Capítulo 2» o «2.1, 2.2»), Tarea (número de esquema, opcional) y Fracción. Se agrega a lo que ya tiene la planilla; una línea igual se suma.</p>

@@ -24,6 +24,7 @@ Las herramientas de una obra vivían como ~14 pestañas en el encabezado del pro
 
 - Las URL de siempre no cambian; las rutas nuevas son la ficha y el elegidor. Sin migraciones, sin JS y sin CSS nuevos.
 - La página intermedia del elegidor cambió por un aviso que pide elegir en la barra, y con «Todos» se abre la última obra usada ([ADR-0059](0059-un-solo-selector-de-obra.md)).
+- Planificación y Costos pasaron a cinco módulos (Cronograma; Presupuesto · Control de costos · Flujo de caja · Contratos), con sus vistas como pestañas de una sola fila y las acciones como botones, y el encabezado de la obra perdió la fila del área (decisiones 1 y 5 ajustadas por [ADR-0060](0060-menu-en-cinco-modulos-y-una-fila-de-pestanas.md)).
 - Una herramienta nueva de obra entra en `TOOLS` con su área, sus rutas y la misma cadena de comprobaciones de su vista; la prueba de invariante la cubre sola.
 - Quien trabaja en una sola obra llega desde el menú a las herramientas de esa obra, también en Correspondencia, Cierres y Materiales (decisión 9).
 - Con una obra elegida, Correspondencia abre el registro de la obra; «Mis pendientes» queda en su subnavegación y con «Todos». Cierres hace lo mismo con «Todas las obras».

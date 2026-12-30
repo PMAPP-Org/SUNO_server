@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Versión {{ version.number }} · {{ budget.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="budgets" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/budgets/_nav.html" with sub="history" %}
 <section class="pj-panel">
   <h2>Versión {{ version.number }}{% if version.label %} · {{ version.label }}{% endif %}{% if is_contractual %} <span class="bg-label bg-label-contractual">contractual</span>{% endif %}</h2>

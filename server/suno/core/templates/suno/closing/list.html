@@ -3,6 +3,7 @@
 {% block title %}Cierres · {{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
+{% load menu_tags %}{% module_tabs "cost_control" active="closing" %}{% endmodule_tabs %}
 <section class="cl-panel" aria-labelledby="cl-evolution">
   <div class="cl-head">
     <h2 id="cl-evolution">Evolución de los cierres</h2>

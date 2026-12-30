@@ -1,7 +1,7 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}{% if contract %}Editar contrato{% else %}Nuevo contrato{% endif %} · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="contracts" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/contracts/_nav.html" with sub="new" %}
 {% if not contract %}
 <section class="pj-panel">

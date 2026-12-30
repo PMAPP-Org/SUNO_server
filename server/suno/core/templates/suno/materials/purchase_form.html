@@ -2,7 +2,7 @@
 {% load money_tags %}
 {% block title %}{% if purchase %}Editar {{ purchase.code }}{% else %}Nueva compra{% endif %} · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="materials" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/materials/_nav.html" with sub="purchases" %}
 <section class="pj-panel">
   <h2>{% if purchase %}Editar compra {{ purchase.code }}{% else %}Nueva compra{% endif %}</h2>

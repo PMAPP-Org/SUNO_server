@@ -2,6 +2,7 @@
 {% block title %}Cerrar {{ month_label }} · {{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
+{% load menu_tags %}{% module_tabs "cost_control" active="closing" %}{% endmodule_tabs %}
 <p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a></p>
 <h2>Cerrar {{ month_label }}</h2>
 {% if period.reopened_at %}<p class="cl-note">El mes está reabierto: al cerrarlo se toma la versión {{ period.version|add:1 }}. Motivo de la reapertura: <q>{{ period.reopen_reason }}</q></p>{% endif %}

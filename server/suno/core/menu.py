@@ -1,8 +1,11 @@
-"""Menú lateral por áreas (navegación por proyecto, entrega 3, ADR-0058).
+"""Menú lateral por áreas (ADR-0058) con cinco módulos de obra (ADR-0060).
 
-General · Planificación · Costos · Operación · ⚙ Configuración. Las herramientas de obra son
-entradas de primer nivel: con un proyecto elegido en la barra (ADR-0056) abren la herramienta de
-ese proyecto; con «Todos», su vista de la organización si existe o el **elegidor de obra**
+General · Planificación · Costos · Operación · ⚙ Configuración. Planificación y Costos pintan
+**módulos** (Cronograma; Presupuesto · Control de costos · Flujo de caja · Contratos): cada uno
+agrupa herramientas (`Tool`) que son sus **pestañas**. La entrada de un módulo se pinta si alguna
+de sus pestañas abre y lleva a la primera que abra. General y Operación pintan herramientas
+sueltas, como antes: con un proyecto elegido en la barra (ADR-0056) abren la herramienta de ese
+proyecto; con «Todos», su vista de la organización si existe o el **elegidor de obra**
 (`/plataforma/elegir-obra/<herramienta>/`), y directo a la obra si hay una sola posible. Con una
 sola obra elegible (la barra la nombra sin filtrar, ⚑4 de ADR-0056) la herramienta abre la de esa
 obra aunque tenga vista de la organización (decisión del usuario del 2026-12-29).
@@ -35,6 +38,7 @@ from suno.core.context import RequestContext, web_request_context
 from suno.core.models import Project
 from suno.core.navigation import platform_navigation
 from suno.core.policies import (
+    can_approve_costs,
     can_manage_projects,
     can_read_basemaps,
     can_read_correspondence,
@@ -117,6 +121,11 @@ def _costs(ctx: RequestContext, project: Project) -> bool:
     )
 
 
+def _cost_inbox(ctx: RequestContext, project: Project) -> bool:
+    """Costos ▸ Por aprobar: lo anterior y `can_approve_costs` (`costs.views.inbox`)."""
+    return _costs(ctx, project) and can_approve_costs(ctx, project)
+
+
 def _labor(ctx: RequestContext, project: Project) -> bool:
     """Tareo: `_ctx` y `get_labor_project`."""
     return (
@@ -165,8 +174,9 @@ def _member(ctx: RequestContext) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Tool:
-    #: Clave de la entrada activa (`sidebar_active`) y de la pestaña del encabezado del proyecto.
+    #: Clave de la entrada activa (`sidebar_active`) o de la pestaña de su módulo.
     key: str
+    #: Nombre en el menú, la ficha y el elegidor.
     label: str
     icon: str
     area: str
@@ -180,9 +190,19 @@ class Tool:
     org_suffix: str = ""
     #: Segmento del elegidor de obra (`/plataforma/elegir-obra/<slug>/`).
     slug: str = ""
+    #: Nombre de la pestaña, si no es `label` (Cronograma ▸ Actividades).
+    tab: str = ""
+
+    @property
+    def tab_label(self) -> str:
+        return self.tab or self.label
 
     def project_url(self, project: Project) -> str:
         return reverse(self.project_route, args=[project.pk])
+
+    def url_in(self, ctx: RequestContext, project: Project) -> str | None:
+        """La URL en la obra si abre ahí (la misma firma que `Module.url_in`)."""
+        return self.project_url(project) if self.opens_in(ctx, project) else None
 
     def org_url(self) -> str:
         return reverse(self.org_route) + self.org_suffix
@@ -201,7 +221,7 @@ TOOLS: tuple[Tool, ...] = (
     Tool("map", "Mapa y capas", "map", GENERAL, org_route="maps:home",
          org_check=_org(can_read_basemaps)),
     Tool("schedule", "Cronograma", "activity", PLANNING, "projects:schedule", _schedule,
-         slug="cronograma"),
+         slug="cronograma", tab="Actividades"),
     Tool("gantt", "Gantt", "layers", PLANNING, "projects:gantt", _schedule, slug="gantt"),
     Tool("history", "Historial", "record", PLANNING, "projects:history", _schedule,
          slug="historial"),
@@ -211,13 +231,13 @@ TOOLS: tuple[Tool, ...] = (
          slug="presupuestos"),
     Tool("matrix", "Matriz de homologación", "layers", COSTS, "matrix:items", _budgets,
          slug="matriz"),
-    Tool("control", "Control (valor ganado)", "activity", COSTS, "control:dashboard", _budgets,
+    Tool("control", "Valor ganado", "activity", COSTS, "control:dashboard", _budgets,
          slug="control"),
-    Tool("costs", "Costos", "report", COSTS, "costs:list", _costs, slug="costos"),
-    Tool("cashflow", "Flujo de caja", "activity", COSTS, "cashflow:dashboard", _costs,
-         slug="flujo-de-caja"),
+    Tool("costs", "Costo real", "report", COSTS, "costs:list", _costs, slug="costos"),
     Tool("closing", "Cierres", "report", COSTS, "closing:list", _costs,
          org_route="closing_org:matrix", org_check=closing_org, slug="cierres"),
+    Tool("cashflow", "Flujo de caja", "activity", COSTS, "cashflow:dashboard", _costs,
+         slug="flujo-de-caja"),
     Tool("contracts", "Contratos", "form", COSTS, "contracts:list", _costs, slug="contratos"),
     Tool("records", "Registros", "record", OPERATION, org_route="platform_home",
          org_check=_section(Section.FIELD_RECORDS), org_suffix="#actividad"),
@@ -237,23 +257,101 @@ TOOLS: tuple[Tool, ...] = (
 )  # fmt: skip
 
 BY_KEY: dict[str, Tool] = {tool.key: tool for tool in TOOLS}
-BY_SLUG: dict[str, Tool] = {tool.slug: tool for tool in TOOLS if tool.slug}
+
+#: Costos ▸ Por aprobar como pestaña de Contratos (ADR-0060, decisión 5). No es una entrada del
+#: menú ni de la ficha: su página es una subvista de Costo real (Control de costos).
+COST_INBOX = Tool("cost_inbox", "Por aprobar", "form", COSTS, "costs:inbox", _cost_inbox)
+
+
+# --- Los módulos (ADR-0060) -----------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Module:
+    """Una entrada de Planificación o Costos: herramientas que son pestañas de una sola fila."""
+
+    key: str
+    label: str
+    icon: str
+    area: str
+    #: Segmento del elegidor de obra; si coincide con el de su primera pestaña, la reemplaza
+    #: (la primera pestaña que abre es esa, porque las demás piden lo mismo o más).
+    slug: str
+    tabs: tuple[Tool, ...]
+    #: Páginas del módulo que se abren con un botón, no con una pestaña (Importar XML).
+    actions: tuple[Tool, ...] = ()
+
+    def first_tab(self, ctx: RequestContext, project: Project) -> Tool | None:
+        return next((tab for tab in self.tabs if tab.opens_in(ctx, project)), None)
+
+    def opens_in(self, ctx: RequestContext, project: Project) -> bool:
+        return self.first_tab(ctx, project) is not None
+
+    def url_in(self, ctx: RequestContext, project: Project) -> str | None:
+        """La primera pestaña que abre en la obra, o `None` si no abre ninguna."""
+        tab = self.first_tab(ctx, project)
+        return tab.project_url(project) if tab is not None else None
+
+    def org_tab(self, ctx: RequestContext) -> Tool | None:
+        """La primera pestaña con vista de la organización que abre (Cierres)."""
+        return next((tab for tab in self.tabs if tab.opens_in_org(ctx)), None)
+
+
+MODULES: tuple[Module, ...] = (
+    Module("schedule", "Cronograma", "activity", PLANNING, "cronograma",
+           (BY_KEY["schedule"], BY_KEY["gantt"], BY_KEY["history"]),
+           actions=(BY_KEY["import"],)),
+    Module("budgets", "Presupuesto", "report", COSTS, "presupuestos",
+           (BY_KEY["budgets"], BY_KEY["matrix"])),
+    Module("cost_control", "Control de costos", "activity", COSTS, "control-de-costos",
+           (BY_KEY["control"], BY_KEY["costs"], BY_KEY["closing"])),
+    Module("cashflow", "Flujo de caja", "activity", COSTS, "flujo-de-caja",
+           (BY_KEY["cashflow"],)),
+    Module("contracts", "Contratos", "form", COSTS, "contratos",
+           (BY_KEY["contracts"], COST_INBOX)),
+)  # fmt: skip
+
+MODULES_BY_KEY: dict[str, Module] = {module.key: module for module in MODULES}
+#: La herramienta → su módulo (la entrada activa de sus páginas). Por aprobar es de Costo real.
+MODULE_OF: dict[str, Module] = {
+    tool.key: module
+    for module in MODULES
+    for tool in (*module.tabs, *module.actions)
+    if tool is not COST_INBOX
+}
+#: Lo que pinta el menú: los módulos en Planificación y Costos, las herramientas en el resto.
+MENU: tuple[Tool | Module, ...] = (
+    *(tool for tool in TOOLS if tool.key not in MODULE_OF),
+    *MODULES,
+)
+#: El elegidor: las herramientas (los enlaces viejos siguen abriendo la suya) y los módulos.
+BY_SLUG: dict[str, Tool | Module] = {
+    **{tool.slug: tool for tool in TOOLS if tool.slug},
+    **{module.slug: module for module in MODULES},
+}
+
+
+def menu_key(key: str) -> str:
+    """La entrada del menú de una herramienta: su módulo si tiene, si no ella misma."""
+    module = MODULE_OF.get(key)
+    return module.key if module is not None else key
 
 
 #: Parámetro del elegidor que pide el aviso aunque haya una última obra (ADR-0059).
 PICK_ASK = "elegir"
 
 
-def pick_url(tool: Tool, *, ask: bool = False) -> str:
-    url = reverse("platform_pick_project", args=[tool.slug])
+def pick_url(target: Tool | Module, *, ask: bool = False) -> str:
+    url = reverse("platform_pick_project", args=[target.slug])
     return f"{url}?{PICK_ASK}=1" if ask else url
 
 
-def projects_for(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> list[Project]:
-    """Las obras de la barra donde la herramienta abre (las únicas que el elegidor nombra)."""
-    if tool.project_check is None:
-        return []
-    return [project for project in choice.projects if tool.opens_in(ctx, project)]
+def projects_for(
+    ctx: RequestContext, choice: ProjectChoice, target: Tool | Module
+) -> list[Project]:
+    """Las obras de la barra donde la herramienta o el módulo abre (las que el elegidor
+    nombra)."""
+    return [project for project in choice.projects if target.opens_in(ctx, project)]
 
 
 def only_project(choice: ProjectChoice) -> Project | None:
@@ -261,8 +359,28 @@ def only_project(choice: ProjectChoice) -> Project | None:
     return choice.shown if choice.selected is None else None
 
 
-def destination(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> str | None:
+def module_destination(ctx: RequestContext, choice: ProjectChoice, module: Module) -> str | None:
+    """A dónde lleva la entrada de un módulo, o `None` si no se pinta (ADR-0060).
+
+    - Con una obra elegida: la primera pestaña que abre en ella.
+    - Si no: con una sola obra donde abre, su primera pestaña ahí; con varias, el elegidor del
+      módulo (la obra elegida, la última usada o el aviso, ADR-0059).
+    - Si no abre en ninguna obra: la vista de la organización de una pestaña, si abre (la
+      matriz de Cierres para quien solo tiene esa). Así la entrada se pinta si y solo si alguno
+      de sus destinos abre."""
+    if choice.selected is not None:
+        return module.url_in(ctx, choice.selected)
+    found = projects_for(ctx, choice, module)
+    if found:
+        return module.url_in(ctx, found[0]) if len(found) == 1 else pick_url(module)
+    org = module.org_tab(ctx)
+    return org.org_url() if org is not None else None
+
+
+def destination(ctx: RequestContext, choice: ProjectChoice, tool: Tool | Module) -> str | None:
     """A dónde lleva la entrada, o `None` si no se pinta (⚑3 del plan).
+
+    Un módulo sigue `module_destination`. Una herramienta:
 
     - Con una obra elegida: la herramienta de esa obra si abre ahí; las de organización pura, su
       página de siempre (ya filtrada por la barra).
@@ -271,6 +389,8 @@ def destination(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> str |
       Materiales); si no, lo de «Todos».
     - Con «Todos»: la vista de la organización si abre; si no, la única obra posible o el
       elegidor."""
+    if isinstance(tool, Module):
+        return module_destination(ctx, choice, tool)
     selected = choice.selected
     if selected is not None and tool.project_check is not None:
         return tool.project_url(selected) if tool.opens_in(ctx, selected) else None
@@ -336,7 +456,8 @@ class Menu:
     route_active: str
 
 
-#: Ruta resuelta → entrada activa. Por espacio de nombres; los nombres sueltos, aparte.
+#: Ruta resuelta → herramienta (la pestaña activa; `menu_key` da la entrada del menú). Por
+#: espacio de nombres; los nombres sueltos, aparte.
 _ACTIVE_BY_NAMESPACE = {
     "budgets": "budgets",
     "matrix": "matrix",
@@ -367,8 +488,8 @@ _ACTIVE_IN_PROJECTS = {
 }
 
 
-def active_key(request: HttpRequest) -> str:
-    """La entrada del módulo que se está viendo, por la ruta (⚑11)."""
+def active_tool_key(request: HttpRequest) -> str:
+    """La herramienta que se está viendo, por la ruta (⚑11): la pestaña activa de su módulo."""
     match = getattr(request, "resolver_match", None)
     if match is None:
         return ""
@@ -376,11 +497,17 @@ def active_key(request: HttpRequest) -> str:
     if namespace == "projects":
         return _ACTIVE_IN_PROJECTS.get(name, "schedule")
     if not namespace and name == "platform_pick_project":
-        tool = BY_SLUG.get(str(match.kwargs.get("slug", "")))
-        return tool.key if tool is not None else ""
+        target = BY_SLUG.get(str(match.kwargs.get("slug", "")))
+        return target.key if target is not None else ""
     if not namespace and name == "platform_home":
         return "home"
     return _ACTIVE_BY_NAMESPACE.get(namespace, "")
+
+
+def active_key(request: HttpRequest) -> str:
+    """La entrada del menú que se está viendo: la de su módulo (la Matriz activa Presupuesto;
+    Costos, Cierres y su matriz de la organización activan Control de costos)."""
+    return menu_key(active_tool_key(request))
 
 
 def build_menu(
@@ -389,7 +516,7 @@ def build_menu(
     groups = []
     for area, label in AREAS:
         entries = []
-        for tool in TOOLS:
+        for tool in MENU:
             if tool.area != area:
                 continue
             url = destination(ctx, choice, tool)
@@ -412,7 +539,7 @@ def build_menu(
     )
 
 
-# --- La subnavegación del proyecto (⚑5) y la ficha (⚑6) -------------------------------------
+# --- Las pestañas de cada módulo (ADR-0060) y la ficha (⚑6) ---------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,13 +555,19 @@ class ProjectArea:
     label: str
     tabs: tuple[ProjectTab, ...]
 
-    @property
-    def keys(self) -> tuple[str, ...]:
-        return tuple(tab.key for tab in self.tabs)
+
+def module_tabs(ctx: RequestContext, project: Project, module: Module) -> tuple[ProjectTab, ...]:
+    """Las pestañas del módulo que abren en la obra para la persona, en orden (sin consultas)."""
+    return tuple(
+        ProjectTab(tab.key, tab.tab_label, tab.project_url(project))
+        for tab in module.tabs
+        if tab.opens_in(ctx, project)
+    )
 
 
 def project_areas(ctx: RequestContext, project: Project) -> tuple[ProjectArea, ...]:
-    """Las herramientas de la obra que abren para la persona, por área (sin consultas)."""
+    """Las herramientas de la obra que abren para la persona, por área (sin consultas): los
+    accesos de la ficha."""
     found = []
     for area, label in AREAS:
         tabs = tuple(

@@ -85,7 +85,7 @@ def _page(
         ctx,
         "suno/closing/org.html",
         {
-            "sidebar_active": "closing",
+            "sidebar_active": "cost_control",
             "matrix": matrix,
             "month": month,
             "month_label": label(month),

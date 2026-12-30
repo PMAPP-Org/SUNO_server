@@ -106,7 +106,6 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 .metrics-strip article:has(.bg-money), .metrics-strip .bg-money { min-width: 0; }
 @media (max-width: 767px) { .metrics-strip strong.bg-money, .metrics-strip .bg-money strong { font-size: 16px; } }
 /* Matriz de homologación (costos, pieza 4). */
-.mx-nav { margin: 12px 0 16px; }
 .mx-items td.pj-name { min-width: 260px; max-width: 420px; }
 .bg-label.mx-over { --tone: var(--suno-amber); }
 .bg-label.mx-under { --tone: var(--suno-topography); }
@@ -188,7 +187,6 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 }
 
 /* Libro de costos (costos, pieza 6a). */
-.cst-nav { margin: 0 0 16px; }
 .cst-ledger td.pj-name { min-width: 200px; max-width: 320px; }
 .cst-ledger tr.cst-auto td { color: var(--suno-muted); }
 .cst-ledger tfoot th { text-align: right; font-weight: 600; }
@@ -218,7 +216,6 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 }
 
 /* Contratos (costos, pieza 6b) */
-.ctr-nav { margin: 0 0 16px; }
 .ctr-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 /* Las etiquetas ocultas (position: absolute) de las filas quedan dentro del desplazamiento. */
 .ctr-form .pj-scroll { position: relative; }

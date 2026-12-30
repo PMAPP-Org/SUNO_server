@@ -1,7 +1,7 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}Asignaciones · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="labor" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/labor/_nav.html" with sub="assignments" %}
 {% if can_create_labor %}
 <section class="pj-panel">

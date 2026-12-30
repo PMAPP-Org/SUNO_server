@@ -1,9 +1,9 @@
-"""Menú lateral por áreas (navegación por proyecto, entrega 3, ADR-0058).
+"""Menú lateral por áreas (ADR-0058) con cinco módulos de obra (ADR-0060).
 
 Cada entrada se ve **si y solo si** su destino abre (200) para esa persona y esa elección de la
-barra; el elegidor de obra solo nombra obras donde la herramienta abre; la insignia de
-Correspondencia sigue a la obra elegida; la entrada activa sigue a la ruta; y el menú no hace
-consultas por entrada ni por obra.
+barra, y la de un módulo lleva a la primera de sus pestañas que abre; el elegidor de obra solo
+nombra obras donde la herramienta abre; la insignia de Correspondencia sigue a la obra elegida;
+la entrada activa sigue a la ruta; y el menú no hace consultas por entrada ni por obra.
 """
 
 from __future__ import annotations
@@ -23,7 +23,15 @@ from suno.authn.tests.factories import make_user
 from suno.core.access import AccessScope, Section, SectionRole
 from suno.core.access_services import set_project_roles, set_section_grant
 from suno.core.context import web_request_context
-from suno.core.menu import BY_KEY, TOOLS, Tool, pick_url, sidebar_menu_for, tool_for_route
+from suno.core.menu import (
+    BY_KEY,
+    MENU,
+    Module,
+    Tool,
+    pick_url,
+    sidebar_menu_for,
+    tool_for_route,
+)
 from suno.core.models import Project, Role
 from suno.core.project_scope import LAST_KEY, SESSION_KEY, project_choice
 from suno.core.tests.dbsupport import (
@@ -55,6 +63,21 @@ def links(page: str) -> set[str]:
 
 def path_of(url: str) -> str:
     return url.split("#")[0]
+
+
+def entry_href(menu: str, label: str) -> str:
+    """El enlace de la entrada del menú con ese nombre ("" si no está)."""
+    found = re.search(
+        rf'<a (?:class="active" )?href="([^"]+)"><svg[^>]*><use[^>]*></use></svg> {label}<', menu
+    )
+    return found.group(1) if found else ""
+
+
+def active_label(page: str) -> str:
+    found = re.search(
+        r'<a class="active" href="[^"]+"><svg[^>]*><use[^>]*></use></svg> ([^<]+)<', sidebar(page)
+    )
+    return found.group(1) if found else ""
 
 
 class World:
@@ -126,7 +149,10 @@ class World:
 class DriftInvariantTests(TestCase):
     """Sin deriva en los dos sentidos, como la de ADR-0057: una entrada se pinta **si y solo si**
     su destino abre (200) con esa elección; si no se pinta, ninguno de sus destinos posibles
-    abre. Falla si alguien endurece o abre una vista sin tocar `core/menu.py`, o al revés."""
+    abre (ninguna pestaña del módulo en ninguna obra, ni su elegidor, ni la vista de la
+    organización de una pestaña). Con una obra elegida, la entrada de un módulo lleva a la primera
+    pestaña que abre (ADR-0060). Falla si alguien endurece o abre una vista sin tocar
+    `core/menu.py`, o al revés."""
 
     def setUp(self) -> None:
         self.world = World()
@@ -140,16 +166,26 @@ class DriftInvariantTests(TestCase):
         return Project.objects.get(pk=raw) if raw else None
 
     def opens(self, url: str) -> bool:
-        return self.client.get(path_of(url)).status_code == 200
+        """El destino abre: 200, también tras la redirección del elegidor (a la obra elegida o a
+        la última usada, que abrir otras páginas de obra en esta misma prueba puede fijar)."""
+        return self.client.get(path_of(url), follow=True).status_code == 200
 
-    def candidates(self, tool: Tool, selected: Project | None) -> list[str]:
-        """Todos los destinos posibles de la herramienta con esa elección."""
+    def candidates(self, item: Tool | Module, selected: Project | None) -> list[str]:
+        """Todos los destinos posibles de la entrada con esa elección (los de un módulo, en el
+        orden de sus pestañas)."""
         world = self.world
-        if selected is not None and tool.project_route:
-            return [tool.project_url(selected)]
-        found = [tool.org_url()] if tool.org_route else []
-        if tool.project_route:
-            found += [pick_url(tool), tool.project_url(world.a), tool.project_url(world.b)]
+        if isinstance(item, Module):
+            if selected is not None:
+                return [tab.project_url(selected) for tab in item.tabs]
+            found = [pick_url(item)]
+            for project in (world.a, world.b):
+                found += [tab.project_url(project) for tab in item.tabs]
+            return found + [tab.org_url() for tab in item.tabs if tab.org_route]
+        if selected is not None and item.project_route:
+            return [item.project_url(selected)]
+        found = [item.org_url()] if item.org_route else []
+        if item.project_route:
+            found += [pick_url(item), item.project_url(world.a), item.project_url(world.b)]
         return found
 
     def check(self, label: str, value: str) -> set[str]:
@@ -158,19 +194,22 @@ class DriftInvariantTests(TestCase):
         selected = self.selected()
         menu_urls = {}
         for href in shown:
-            for tool in TOOLS:
-                if href in self.candidates(tool, selected) or (
-                    tool.org_route and href == tool.org_url()
+            for item in MENU:
+                if href in self.candidates(item, selected) or (
+                    isinstance(item, Tool) and item.org_route and href == item.org_url()
                 ):
-                    menu_urls[tool.key] = href
+                    menu_urls[item.key] = href
         keys = set()
-        for tool in TOOLS:
-            with self.subTest(user=label, choice=value, tool=tool.key):
-                if tool.key in menu_urls:
-                    keys.add(tool.key)
-                    self.assertTrue(self.opens(menu_urls[tool.key]), menu_urls[tool.key])
+        for item in MENU:
+            with self.subTest(user=label, choice=value, entry=item.key):
+                if item.key in menu_urls:
+                    keys.add(item.key)
+                    self.assertTrue(self.opens(menu_urls[item.key]), menu_urls[item.key])
+                    if isinstance(item, Module) and selected is not None:
+                        first = next(u for u in self.candidates(item, selected) if self.opens(u))
+                        self.assertEqual(menu_urls[item.key], first)
                 else:
-                    for url in self.candidates(tool, selected):
+                    for url in self.candidates(item, selected):
                         self.assertFalse(self.opens(url), url)
         # Sin fugas: el menú no nombra obras de otra organización ni de las que no se ven.
         self.assertNotIn(str(self.world.foreign.pk), sidebar(page))
@@ -185,13 +224,13 @@ class DriftInvariantTests(TestCase):
             for value in ("todos", str(world.a.pk), str(world.b.pk)):
                 seen[f"{label}/{value}"] = self.check(label, value)
             self.client.logout()
-        # Que no pase en vacío: cada herramienta se ve para alguien y falta para alguien.
+        # Que no pase en vacío: cada entrada se ve para alguien y falta para alguien.
         everything = set().union(*seen.values())
-        self.assertEqual(everything, {tool.key for tool in TOOLS})
-        for tool in TOOLS:
+        self.assertEqual(everything, {item.key for item in MENU})
+        for item in MENU:
             # Inicio, Proyectos, Mapa y Registros los tiene todo miembro (`LEGACY_GRANTS`).
-            if tool.key not in ("home", "projects", "map", "records"):
-                self.assertTrue(any(tool.key not in keys for keys in seen.values()), tool.key)
+            if item.key not in ("home", "projects", "map", "records"):
+                self.assertTrue(any(item.key not in keys for keys in seen.values()), item.key)
 
     def test_one_project_profile_never_names_the_other(self) -> None:
         world = self.world
@@ -219,6 +258,15 @@ class MenuShapeTests(TestCase):
         menu = self.page("admin")
         labels = re.findall(r"<p>([^<]+)</p>", menu)
         self.assertEqual(labels, ["General", "Planificación", "Costos", "Operación"])
+        entries = re.findall(r"</svg> ([^<]+)<", menu)
+        self.assertEqual(
+            entries[entries.index("Cronograma") : entries.index("Registros")],
+            ["Cronograma", "Presupuesto", "Control de costos", "Flujo de caja", "Contratos"],
+        )
+        # Salen del menú (quedan como pestañas o botones de su módulo, ADR-0060).
+        for gone in ("Gantt", "Historial", "Importar XML", "Matriz de homologación", "Costos",
+                     "Cierres", "Presupuestos", "Control (valor ganado)"):  # fmt: skip
+            self.assertNotIn(gone, entries)
         self.assertIn("Configuración", menu)
         self.assertNotIn("Usuarios y accesos", menu)  # ⚑10: va dentro de Configuración
         agent = self.page("agente")
@@ -228,7 +276,9 @@ class MenuShapeTests(TestCase):
         menu = self.page("admin")
         self.assertIn('href="/plataforma/elegir-obra/presupuestos/"', menu)
         self.assertIn('href="/plataforma/elegir-obra/cronograma/"', menu)
-        self.assertIn('href="/plataforma/cierres/"', menu)
+        # Control de costos sigue ADR-0059 (última obra o aviso), no la matriz de cierres.
+        self.assertIn('href="/plataforma/elegir-obra/control-de-costos/"', menu)
+        self.assertNotIn('href="/plataforma/cierres/"', menu)
         self.assertIn('href="/plataforma/correspondencia/pendientes/"', menu)
         self.assertIn('href="/plataforma/materiales/"', menu)
         # Tareo solo existe por obra: elegidor, aunque lea Trabajadores (revisión de ADR-0058).
@@ -237,8 +287,12 @@ class MenuShapeTests(TestCase):
     def test_chosen_project_opens_its_tools(self) -> None:
         a = self.world.a
         menu = self.page("admin", str(a.pk))
-        for key in ("budgets", "closing", "correspondence", "labor", "materials", "schedule"):
+        for key in ("budgets", "control", "cashflow", "contracts", "correspondence", "labor",
+                    "materials", "schedule"):  # fmt: skip
             self.assertIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
+        self.assertEqual(entry_href(menu, "Control de costos"), BY_KEY["control"].project_url(a))
+        for key in ("gantt", "history", "import", "matrix", "costs", "closing"):
+            self.assertNotIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
         self.assertNotIn("/plataforma/elegir-obra/", menu)
 
     def test_per_project_role_hides_the_tool_in_the_other_project(self) -> None:
@@ -249,7 +303,12 @@ class MenuShapeTests(TestCase):
         self.assertIn(f'href="/plataforma/proyectos/{world.a.pk}/correspondencia/"', menu)
         menu = self.page("costos-por-obra")
         # Con «Todos», la única obra donde lee Costos va directo, sin elegidor.
-        self.assertIn(f'href="{BY_KEY["costs"].project_url(world.a)}"', menu)
+        self.assertEqual(entry_href(menu, "Contratos"), BY_KEY["contracts"].project_url(world.a))
+        self.assertEqual(entry_href(menu, "Flujo de caja"), BY_KEY["cashflow"].project_url(world.a))
+        # Valor ganado abre en las dos (lee Presupuestos en toda la organización): elegidor.
+        self.assertEqual(
+            entry_href(menu, "Control de costos"), "/plataforma/elegir-obra/control-de-costos/"
+        )
 
 
 @skip_without_db
@@ -268,8 +327,10 @@ class OneProjectOpensItsToolsTests(TestCase):
     def test_correspondence_closing_and_materials_open_the_project(self) -> None:
         a = self.world.a
         menu = self.menu("una-obra-costos")
-        for key in ("costs", "cashflow", "closing", "contracts", "materials"):
+        for key in ("costs", "cashflow", "contracts", "materials"):
             self.assertIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
+        # Sin Presupuestos, Control de costos abre su primera pestaña que abre: Costo real.
+        self.assertEqual(entry_href(menu, "Control de costos"), BY_KEY["costs"].project_url(a))
         self.assertNotIn('href="/plataforma/cierres/"', menu)
         self.assertNotIn('href="/plataforma/materiales/"', menu)
         # La vista de la organización no se cierra: solo deja de ser el destino del menú.
@@ -284,8 +345,12 @@ class OneProjectOpensItsToolsTests(TestCase):
 
     def test_with_two_projects_the_org_view_stays(self) -> None:
         menu = self.menu("costos-por-obra")
-        self.assertIn('href="/plataforma/cierres/"', menu)
         self.assertIn('href="/plataforma/materiales/"', menu)
+        # Control de costos no usa la matriz de cierres: sigue ADR-0059 (ADR-0060).
+        self.assertNotIn('href="/plataforma/cierres/"', menu)
+        self.assertEqual(
+            entry_href(menu, "Control de costos"), "/plataforma/elegir-obra/control-de-costos/"
+        )
         menu = self.menu("gestor-correspondencia-por-obra")
         self.assertIn('href="/plataforma/correspondencia/pendientes/"', menu)
 
@@ -299,9 +364,13 @@ class OneProjectOpensItsToolsTests(TestCase):
             scope=AccessScope.PROJECTS, project_ids=[world.b.pk],
         )  # fmt: skip
         menu = self.menu("una-obra")
-        self.assertIn('href="/plataforma/cierres/"', menu)
+        # Solo la matriz de cierres de la organización abre: Control de costos lleva a ella, para
+        # que la entrada se pinte si y solo si alguno de sus destinos abre (ADR-0060).
+        self.assertEqual(entry_href(menu, "Control de costos"), "/plataforma/cierres/")
         self.assertIn('href="/plataforma/materiales/"', menu)
         self.assertNotIn(f'href="{BY_KEY["costs"].project_url(world.a)}"', menu)
+        page = self.client.get("/plataforma/cierres/")
+        self.assertEqual(active_label(page.content.decode()), "Control de costos")
 
     def test_the_selector_keeps_the_same_rule(self) -> None:
         a = self.world.a
@@ -440,14 +509,33 @@ class ActiveEntryTests(TestCase):
     def setUp(self) -> None:
         self.world = World()
 
-    def test_project_pages_mark_their_tool(self) -> None:
+    def test_project_pages_mark_their_module(self) -> None:
         a = self.world.a
         self.client.force_login(self.world.w.admin)
-        for key in ("budgets", "matrix", "costs", "schedule", "gantt", "correspondence", "labor"):
+        cases = {
+            "schedule": "Cronograma", "gantt": "Cronograma", "history": "Cronograma",
+            "import": "Cronograma", "budgets": "Presupuesto", "matrix": "Presupuesto",
+            "control": "Control de costos", "costs": "Control de costos",
+            "closing": "Control de costos", "cashflow": "Flujo de caja",
+            "contracts": "Contratos", "correspondence": "Correspondencia", "labor": "Tareo",
+        }  # fmt: skip
+        for key, label in cases.items():
             url = BY_KEY[key].project_url(a)
             page = self.client.get(url)
             self.assertEqual(page.status_code, 200, key)
-            self.assertIn(f'class="active" href="{url}"', sidebar(page.content.decode()), key)
+            self.assertEqual(active_label(page.content.decode()), label, key)
+        for url, label in (
+            (f"/plataforma/proyectos/{a.pk}/costos/por-aprobar/", "Control de costos"),
+            ("/plataforma/cierres/", "Control de costos"),
+            ("/plataforma/elegir-obra/gantt/?elegir=1", "Cronograma"),
+            ("/plataforma/elegir-obra/matriz/?elegir=1", "Presupuesto"),
+            ("/plataforma/elegir-obra/cierres/?elegir=1", "Control de costos"),
+        ):
+            # Con «Todos» y `?elegir=1`, el elegidor pinta su aviso (no redirige).
+            self.client.get(HOME, {"proyecto": "todos"})
+            page = self.client.get(url)
+            self.assertEqual(page.status_code, 200, url)
+            self.assertEqual(active_label(page.content.decode()), label, url)
         page = self.client.get(f"/plataforma/proyectos/{a.pk}/ficha/").content.decode()
         self.assertIn('class="active" href="/plataforma/proyectos/"', sidebar(page))
 
@@ -571,22 +659,29 @@ class SwitchProjectKeepsTheToolTests(TestCase):
 
 @skip_without_db
 class ProjectPageTests(TestCase):
-    """⚑5 y ⚑6: el encabezado de la obra lleva solo las herramientas del área, y la ficha los
-    accesos a todas las que abren."""
+    """ADR-0060: el encabezado de la obra ya no lleva pestañas (las pone cada módulo, en una
+    sola fila); la ficha conserva los accesos a todas las herramientas que abren (⚑6)."""
 
     def setUp(self) -> None:
         self.world = World()
 
-    def test_header_shows_the_area_of_the_page(self) -> None:
+    def test_header_has_no_area_row(self) -> None:
         a = self.world.a
         self.client.force_login(self.world.w.admin)
         page = self.client.get(f"/plataforma/proyectos/{a.pk}/presupuestos/").content.decode()
         heading = page.split('<section class="workspace-heading">', 1)[1].split("</section>")[0]
-        for label in ("Presupuestos", "Matriz de homologación", "Flujo de caja", "Contratos"):
-            self.assertIn(f">{label}</a>", heading)
-        for label in ("Gantt", "Tareo", "Correspondencia"):
-            self.assertNotIn(f">{label}</a>", heading)
+        self.assertNotIn("<nav", heading)
         self.assertIn(f'href="/plataforma/proyectos/{a.pk}/ficha/"', heading)
+        self.assertIn('href="/plataforma/proyectos/"', heading)
+        self.assertIn("Fecha de corte", page)
+
+    def test_overview_keeps_every_tool(self) -> None:
+        a = self.world.a
+        self.client.force_login(self.world.w.admin)
+        page = self.client.get(f"/plataforma/proyectos/{a.pk}/ficha/")
+        for key in ("schedule", "gantt", "history", "import", "budgets", "matrix", "control",
+                    "costs", "closing", "cashflow", "contracts"):  # fmt: skip
+            self.assertContains(page, f'href="{BY_KEY[key].project_url(a)}"')
 
     def test_overview_links_only_what_opens(self) -> None:
         world = self.world
@@ -693,4 +788,5 @@ class ReviewFixesTests(TestCase):
         self.client.force_login(self.world.w.admin)
         page = self.client.get(f"/plataforma/proyectos/{a.pk}/tareas/{task.pk}/")
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, 'aria-label="Planificación de la obra"')
+        self.assertContains(page, '<nav class="pj-tabs" aria-label="Cronograma">')
+        self.assertContains(page, 'aria-current="page">Actividades</a>')

@@ -67,12 +67,12 @@ class ControlPageTests(TestCase):
         self.client.force_login(other.admin)
         self.assertEqual(self.client.get(self.base).status_code, 404)
 
-    def test_tab_in_the_project_header(self) -> None:
-        # En la ficha de la obra y en la subnavegación de Costos (ADR-0058).
+    def test_tab_in_the_module_row(self) -> None:
+        # En la ficha de la obra y en la fila de Control de costos (ADR-0060).
         self.assertContains(self.client.get(f"{self.project_url}ficha/"), f'href="{self.base}"')
         self.client.force_login(self.world.supervisor)
         response = self.client.get(self.base)
-        self.assertContains(response, 'aria-current="page">Control (valor ganado)</a>')
+        self.assertContains(response, 'aria-current="page">Valor ganado</a>')
 
     def test_indicators_at_the_cut(self) -> None:
         response = self.client.get(self.base + AT_CUT)
