@@ -128,12 +128,29 @@ abiertos antes del despliegue) → **308**, que conserva método y cuerpo (⚑3)
   para registrar un tanqueo o un viaje. Configuración = un parámetro que cambia cómo se comporta
   el sistema para toda la organización o toda la obra.
 - **⚑9 Tipos de comunicación es configuración aunque lo lea cualquier rol.** Fija los plazos de
-  respuesta por defecto. Su pestaña se ve con `can_read_correspondence_directory` (como hoy) y
+  respuesta por defecto. ~~Su pestaña se ve con `can_read_correspondence_directory` (como hoy) y
   solo el Gestor de la organización la edita (como hoy). Consecuencia: la entrada
-  «⚙ Configuración» aparece para cualquier rol de Correspondencia.
-  **Pendiente de confirmar por el usuario** (decisión provisional del coordinador, 2026-12-28): se
-  mantiene así; si el usuario prefiere que solo la vea quien puede editarla, basta con exigir
-  `can_manage_correspondence_directory` en la pestaña y en `org_views.types`.
+  «⚙ Configuración» aparece para cualquier rol de Correspondencia.~~ (decisión provisional del
+  coordinador, 2026-12-28, revertida).
+  **Resuelto por el usuario (2026-12-29): Configuración solo para quien puede cambiar algo.**
+  Cada pestaña se pinta solo si la persona puede **modificar** algo en ella, y la entrada
+  «⚙ Configuración» solo si hay al menos una así. Revisadas todas las de `core/settings_nav.py`:
+  - *Tipos de comunicación*: ahora exige `can_manage_correspondence_directory` (lo que pide
+    `_type_form`). Cuentas, Reglas y Seguimiento ya exigían su política de gestión.
+  - *Mano de obra* (factor prestacional): se leía con `can_read_labor_registry`; ahora exige
+    además `can_manage_labor_registry` (lo que pide `registry_manager` al guardar).
+  - General (organización), Usuarios y accesos (su único rol administra) y las dos del proyecto
+    (niveles y correspondencia de la obra) ya solo abrían para quien cambia algo: sin cambio.
+
+  La **lectura no se quita**: `org_views.types` y `factor_list` siguen abriendo en solo lectura
+  por su URL para quien los lee, y la entrada `settings:correspondence` lleva a quien solo lee a
+  los Tipos (un enlace guardado no se rompe). Lo que desaparece para esa gente son los enlaces:
+  la pestaña, la entrada del menú, la cabecera común de Configuración (que llevaría a una
+  portada con 403) y el enlace «Configuración» de las subnavegaciones de Correspondencia y de
+  Mano de obra. La invariante `DriftInvariantTests` pasa de «pestaña ⇔ 200» a «pestaña ⇔ puede
+  modificar» (en Tipos y el factor, la acción de escribir: `tipos/nuevo/` y un POST vacío) y se
+  añade una prueba aparte de que la lectura sigue abriendo, con un perfil nuevo que solo lee Mano
+  de obra.
 - **⚑10 Menú lateral.** Entra «⚙ Configuración» (`navigation.SETTINGS`, icono `settings`) si hay
   al menos una pestaña visible, y sale «Organización» (su página es ahora una pestaña). El resto
   del menú no se toca. `navigation.SETTINGS` primero mira las pestañas de la organización (sin

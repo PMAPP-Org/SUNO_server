@@ -422,17 +422,28 @@ class CorrespondenceRoleTests(TestCase):
         self.w = corr_world()
 
     def test_the_contributor_only_reads_the_types(self) -> None:
+        """⚑9 (decisión del usuario, 2026-12-29): leer no es configurar. Sin pestaña ni entrada,
+        pero los Tipos se siguen leyendo por su URL (y la de la entrada de Correspondencia)."""
         user = self.w.contributor
         ctx = self.w.ctx(user)
-        self.assertEqual(keys(org_tabs(ctx)), ["correspondence"])
-        self.assertEqual(keys(correspondence_tabs(ctx)), ["types"])
+        self.assertEqual(org_tabs(ctx), [])
+        self.assertEqual(correspondence_tabs(ctx), [])
         self.assertEqual(project_tabs(ctx, self.w.project), [])
+        self.assertFalse(has_settings(ctx))
         self.client.force_login(user)
+        self.assertNotContains(self.client.get("/plataforma/"), f'href="{HOME}"')
         page = self.client.get(TYPES)
         self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Tipos de comunicación")
+        self.assertNotContains(page, 'aria-label="Nivel de la configuración"')
         self.assertNotContains(page, f'href="{ACCOUNTS}"')
         self.assertNotContains(page, f'href="{ORG_GENERAL}"')
         self.assertNotContains(page, "Nuevo tipo")
+        self.assertRedirects(self.client.get(CORR), TYPES, fetch_redirect_response=False)
+        # La subnavegación de Correspondencia ya no le ofrece «Configuración».
+        page = self.client.get("/plataforma/correspondencia/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, f'href="{CORR}"')
         for url, code in (
             (ACCOUNTS, 403),
             (RULES, 403),
@@ -441,12 +452,10 @@ class CorrespondenceRoleTests(TestCase):
             (ORG_GENERAL, 403),
             (project_corr(self.w.project), 403),
             (f"/plataforma/proyectos/{self.w.project.pk}/configuracion/", 403),
+            (HOME, 403),
         ):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, code)
-        page = self.client.get(HOME)
-        self.assertEqual(page.status_code, 200)
-        self.assertContains(page, "No tienes configuración de ningún proyecto.")
 
     def test_a_project_manager_sees_only_that_project(self) -> None:
         user = self.w.viewer
@@ -456,8 +465,9 @@ class CorrespondenceRoleTests(TestCase):
         ctx = self.w.ctx(user)
         self.assertEqual(keys(project_tabs(ctx, self.w.project)), ["correspondence"])
         self.assertEqual(project_tabs(ctx, self.w.other_project), [])
-        # Las cuentas y el seguimiento piden el Gestor de toda la organización.
-        self.assertEqual(keys(correspondence_tabs(ctx)), ["types"])
+        # Tipos, cuentas y seguimiento piden el Gestor de toda la organización (⚑9).
+        self.assertEqual(correspondence_tabs(ctx), [])
+        self.assertEqual(org_tabs(ctx), [])
         self.client.force_login(user)
         self.assertEqual(self.client.get(project_corr(self.w.project)).status_code, 200)
         self.assertEqual(self.client.get(project_corr(self.w.other_project)).status_code, 404)
@@ -511,9 +521,12 @@ class ProjectBudgetManagerTests(TestCase):
 
 @skip_without_db
 class DriftInvariantTests(TestCase):
-    """Sin deriva en los dos sentidos: una pestaña se muestra **si y solo si** su URL abre (200)
-    para esa persona. Falla si alguien endurece o abre una vista sin tocar `settings_nav`, o al
-    revés."""
+    """Sin deriva en los dos sentidos: una pestaña se muestra **si y solo si** la persona puede
+    cambiar algo en ella (⚑9, decisión del usuario del 2026-12-29). Casi todas las páginas solo
+    abren para quien las cambia, y ahí la prueba es abrirla (200); en las que también se leen
+    (Tipos y el factor prestacional) es la acción de escribir (`PROBES`). Aparte, la lectura de
+    siempre sigue abriendo. Falla si alguien endurece o abre una vista sin tocar `settings_nav`,
+    o al revés."""
 
     def setUp(self) -> None:
         self.w = w = corr_world()
@@ -545,6 +558,11 @@ class DriftInvariantTests(TestCase):
                 str(Section.CORRESPONDENCE): str(SectionRole.MANAGER),
             },
         )
+        labor_reader = user("lector-mano-de-obra", Role.FIELD_AGENT)
+        set_section_grant(
+            w.ctx(), user_id=labor_reader.pk, section=Section.LABOR, role=SectionRole.VIEWER,
+            scope=AccessScope.ORGANIZATION,
+        )  # fmt: skip
         self.users = {
             "admin": w.admin,
             "supervision": supervisor,
@@ -555,7 +573,16 @@ class DriftInvariantTests(TestCase):
             "gestor-presupuestos": budgets,
             "lector": reader,
             "una-obra": one_project,
+            "lector-mano-de-obra": labor_reader,
         }
+
+    #: Las páginas que también se leen: (método, URL) de lo que solo hace quien las cambia. Un
+    #: POST vacío al factor no guarda nada (formulario inválido) y pasa por `registry_manager`.
+    PROBES = {TYPES: ("get", TYPES + "nuevo/"), FACTORS: ("post", FACTORS)}
+
+    def can_change(self, url: str) -> bool:
+        method, target = self.PROBES.get(url, ("get", url))
+        return getattr(self.client, method)(target).status_code == 200
 
     def universe(self) -> list[str]:
         urls = [ORG_GENERAL, ACCESS, FACTORS, TYPES, ACCOUNTS, RULES, FOLLOWUP]
@@ -570,7 +597,7 @@ class DriftInvariantTests(TestCase):
             urls |= {tab.url for tab in project_tabs(ctx, project)}
         return urls
 
-    def test_shown_if_and_only_if_it_opens(self) -> None:
+    def test_shown_if_and_only_if_it_can_change_something(self) -> None:
         universe = self.universe()
         for label, user in self.users.items():
             shown = self.shown(user)
@@ -578,7 +605,28 @@ class DriftInvariantTests(TestCase):
             self.client.force_login(user)
             for url in universe:
                 with self.subTest(user=label, url=url):
-                    self.assertEqual(url in shown, self.client.get(url).status_code == 200)
+                    self.assertEqual(url in shown, self.can_change(url))
+                    if url in shown:
+                        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_reading_still_opens_without_a_tab(self) -> None:
+        """Quitar la pestaña no quita la lectura: Tipos para todo rol de Correspondencia y el
+        factor para quien lee Mano de obra de la organización, sin entrada ⚙ si no hay más."""
+        readers = {
+            TYPES: ("colaborador", "consulta-correspondencia", "gestor-por-obra", "una-obra"),
+            FACTORS: ("lector-mano-de-obra",),
+        }
+        for url, labels in readers.items():
+            for label in labels:
+                user = self.users[label]
+                self.client.force_login(user)
+                with self.subTest(user=label, url=url):
+                    self.assertNotIn(url, self.shown(user))
+                    self.assertEqual(self.client.get(url).status_code, 200)
+                    self.assertFalse(self.can_change(url))
+        for label in ("colaborador", "consulta-correspondencia", "lector-mano-de-obra"):
+            with self.subTest(user=label):
+                self.assertFalse(has_settings(self.w.ctx(self.users[label])))
 
     def test_the_set_of_users_covers_both_outcomes(self) -> None:
         """Que la prueba anterior no pase en vacío: alguien ve cada URL propia y alguien no."""

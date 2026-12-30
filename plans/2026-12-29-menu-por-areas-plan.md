@@ -24,14 +24,14 @@ de `core/policies.py` y la misma visibilidad de proyectos que `projects.access.v
 | Costos | Control (valor ganado) | `control:dashboard` | elegidor | ídem |
 | Costos | Costos | `costs:list` | elegidor | páginas + sección Costos + visible + `can_read_costs` (`get_costs_project`) |
 | Costos | Flujo de caja | `cashflow:dashboard` | elegidor | ídem |
-| Costos | Cierres | `closing:list` | `closing_org:matrix` | obra: ídem; Todos: páginas + sección Costos (`_org_ctx`) |
+| Costos | Cierres | `closing:list` | `closing_org:matrix` (con una sola obra elegible, `closing:list` de esa obra, ⚑15) | obra: ídem; Todos: páginas + sección Costos (`_org_ctx`) |
 | Costos | Contratos | `contracts:list` | elegidor | ídem a Costos |
 | Operación | Registros | `platform_home#actividad` | igual | sección Registros de campo |
-| Operación | Correspondencia | `correspondence:list` | `correspondence_org:followup` | obra: páginas + sección + visible + `can_read_correspondence`; Todos: `can_read_correspondence_directory` (`org_views._ctx`) |
+| Operación | Correspondencia | `correspondence:list` | `correspondence_org:followup` (una sola obra: la de esa obra, ⚑15) | obra: páginas + sección + visible + `can_read_correspondence`; Todos: `can_read_correspondence_directory` (`org_views._ctx`) |
 | Operación | Tareo | `labor:timesheets` | elegidor (revisión, ⚑14) | páginas + sección Mano de obra + visible + `can_read_labor` |
 | Operación | Equipos | `equipment:list` | igual | sección Equipos |
 | Operación | Inventario | `inventory:dashboard` | igual | sección Inventario |
-| Operación | Materiales | `materials:inventory` | `materials_catalog:list` | obra: ídem a Costos; Todos: `can_read_material_catalog` |
+| Operación | Materiales | `materials:inventory` | `materials_catalog:list` (una sola obra: la de esa obra, ⚑15) | obra: ídem a Costos; Todos: `can_read_material_catalog` |
 | — | ⚙ Configuración | `settings:home` | igual | `navigation.SETTINGS` (ADR-0057) |
 
 «Elegidor» = `/plataforma/elegir-obra/<herramienta>/`: las obras elegibles en la barra donde la
@@ -103,6 +103,17 @@ deshabilitadas «Reportes · Próximamente» y «Formularios» y el enlace a Adm
     ofrece las obras de la barra que Equipos ve. La exportación de pendientes no mueve la barra.
   - Con «Todos», cambiar la barra desde una herramienta sin vista de organización lleva a su
     elegidor si abre en alguna obra; si no, a la lista de Proyectos.
+- **⚑15 Una sola obra elegible: la herramienta de su obra** (decisión del usuario,
+  2026-12-29). Antes, con una sola obra (la barra la nombra sin filtrar, ADR-0056 ⚑4) las
+  entradas con vista de organización abrían esa vista. Ahora `menu.destination` mira primero la
+  única obra (`menu.only_project`): toda herramienta con ruta de obra abre la de esa obra si abre
+  ahí; si no, lo de «Todos». Criterio uniforme para todas las herramientas de obra: Cronograma,
+  Presupuestos, Costos, Tareo… ya iban directo (única obra posible); cambian Correspondencia,
+  Cierres y Materiales. Las de organización pura no cambian, ni el resto de ⚑4 (los listados de
+  la organización no se filtran y siguen abriendo por su URL). `_same_tool` (⚑7) sigue la misma
+  regla. Pruebas: un perfil nuevo `una-obra-costos` en la invariante y
+  `OneProjectOpensItsToolsTests` (una obra → la de su obra; dos obras → la vista de
+  organización; herramienta que no abre en su obra → la vista de organización).
 - **⚑13 Sin migraciones, sin JS, sin CSS nuevo**: el menú usa las clases de siempre
   (`sidebar-nav`, `<p>` de grupo, `nav-count`), el encabezado `pj-tabs`, la ficha `pj-panel`.
 

@@ -58,8 +58,8 @@ def path_of(url: str) -> str:
 
 
 class World:
-    """Una organización con dos obras (A y B), otra organización con una obra ajena y los siete
-    perfiles del plan."""
+    """Una organización con dos obras (A y B), otra organización con una obra ajena, los siete
+    perfiles del plan y dos de una sola obra elegible."""
 
     def __init__(self) -> None:
         self.w = w = corr_world()
@@ -98,6 +98,17 @@ class World:
                 str(Section.CORRESPONDENCE): str(SectionRole.MANAGER),
             },
         )
+        # Una sola obra elegible con Costos: Cierres y Materiales tienen vista de organización.
+        one_project_costs = user("una-obra-costos", Role.FIELD_AGENT)
+        set_project_roles(
+            w.ctx(),
+            user_id=one_project_costs.pk,
+            project_id=self.a.pk,
+            roles={
+                str(Section.PROJECTS): str(SectionRole.VIEWER),
+                str(Section.COSTS): str(SectionRole.CONTRIBUTOR),
+            },
+        )
         self.users = {
             "admin": w.admin,
             "supervision": supervisor,
@@ -107,6 +118,7 @@ class World:
             "costos-por-obra": costs,
             "lector": reader,
             "una-obra": one_project,
+            "una-obra-costos": one_project_costs,
         }
 
 
@@ -183,13 +195,15 @@ class DriftInvariantTests(TestCase):
 
     def test_one_project_profile_never_names_the_other(self) -> None:
         world = self.world
-        self.client.force_login(world.users["una-obra"])
-        for value in ("todos", str(world.a.pk), str(world.b.pk)):
-            menu = sidebar(self.choose(value))
-            self.assertNotIn(str(world.b.pk), menu)
-            # Con una sola obra posible, las herramientas de obra van directo a ella.
-            self.assertIn(f'href="/plataforma/proyectos/{world.a.pk}/"', menu)
-            self.assertNotIn("/plataforma/elegir-obra/", menu)
+        for label in ("una-obra", "una-obra-costos"):
+            self.client.force_login(world.users[label])
+            for value in ("todos", str(world.a.pk), str(world.b.pk)):
+                with self.subTest(user=label, choice=value):
+                    menu = sidebar(self.choose(value))
+                    self.assertNotIn(str(world.b.pk), menu)
+                    # Con una sola obra posible, las herramientas de obra van directo a ella.
+                    self.assertIn(f'href="/plataforma/proyectos/{world.a.pk}/"', menu)
+                    self.assertNotIn("/plataforma/elegir-obra/", menu)
 
 
 @skip_without_db
@@ -236,6 +250,67 @@ class MenuShapeTests(TestCase):
         menu = self.page("costos-por-obra")
         # Con «Todos», la única obra donde lee Costos va directo, sin elegidor.
         self.assertIn(f'href="{BY_KEY["costs"].project_url(world.a)}"', menu)
+
+
+@skip_without_db
+class OneProjectOpensItsToolsTests(TestCase):
+    """Decisión del usuario del 2026-12-29: con una sola obra elegible (la barra la nombra sin
+    filtrar, ⚑4 de ADR-0056), las herramientas con vista de la organización abren la de su obra
+    si abren ahí. Los listados de la organización siguen abriendo por su URL, sin filtrar."""
+
+    def setUp(self) -> None:
+        self.world = World()
+
+    def menu(self, label: str) -> str:
+        self.client.force_login(self.world.users[label])
+        return sidebar(self.client.get(HOME).content.decode())
+
+    def test_correspondence_closing_and_materials_open_the_project(self) -> None:
+        a = self.world.a
+        menu = self.menu("una-obra-costos")
+        for key in ("costs", "cashflow", "closing", "contracts", "materials"):
+            self.assertIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
+        self.assertNotIn('href="/plataforma/cierres/"', menu)
+        self.assertNotIn('href="/plataforma/materiales/"', menu)
+        # La vista de la organización no se cierra: solo deja de ser el destino del menú.
+        for url in ("/plataforma/cierres/", "/plataforma/materiales/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        menu = self.menu("una-obra")
+        self.assertIn(f'href="{BY_KEY["correspondence"].project_url(a)}"', menu)
+        self.assertNotIn('href="/plataforma/correspondencia/pendientes/"', menu)
+        self.assertEqual(
+            self.client.get("/plataforma/correspondencia/pendientes/").status_code, 200
+        )
+
+    def test_with_two_projects_the_org_view_stays(self) -> None:
+        menu = self.menu("costos-por-obra")
+        self.assertIn('href="/plataforma/cierres/"', menu)
+        self.assertIn('href="/plataforma/materiales/"', menu)
+        menu = self.menu("gestor-correspondencia-por-obra")
+        self.assertIn('href="/plataforma/correspondencia/pendientes/"', menu)
+
+    def test_tools_without_the_project_keep_the_org_view(self) -> None:
+        """Si la herramienta no abre en su única obra, lo de siempre: la vista de la
+        organización (o nada)."""
+        world = self.world
+        user = world.users["una-obra"]
+        set_section_grant(
+            world.w.ctx(), user_id=user.pk, section=Section.COSTS, role=SectionRole.VIEWER,
+            scope=AccessScope.PROJECTS, project_ids=[world.b.pk],
+        )  # fmt: skip
+        menu = self.menu("una-obra")
+        self.assertIn('href="/plataforma/cierres/"', menu)
+        self.assertIn('href="/plataforma/materiales/"', menu)
+        self.assertNotIn(f'href="{BY_KEY["costs"].project_url(world.a)}"', menu)
+
+    def test_the_selector_keeps_the_same_rule(self) -> None:
+        a = self.world.a
+        self.client.force_login(self.world.users["una-obra-costos"])
+        back = f"/plataforma/proyectos/{a.pk}/cierres/"
+        response = self.client.get(
+            "/plataforma/elegir-proyecto/", {"proyecto": "todos", "volver": back}
+        )
+        self.assertEqual(response["Location"], back)
 
 
 @skip_without_db
@@ -378,7 +453,7 @@ class QueryCountTests(TestCase):
         world = self.world
         cases = [
             (label, value)
-            for label in ("admin", "costos-por-obra", "gestor-correspondencia-por-obra")
+            for label in ("admin", "costos-por-obra", "gestor-correspondencia-por-obra", "una-obra")
             for value in ("todos", str(world.a.pk))
         ]
         before = {case: self.count(world.users[case[0]], case[1]) for case in cases}

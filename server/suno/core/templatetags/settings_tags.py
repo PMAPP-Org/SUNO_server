@@ -42,6 +42,9 @@ def settings_nav(context: Any, level: str, tab: str = "", sub: str = "") -> dict
         project, project_url = None, ""
     tabs_of_org = org_tabs(ctx)
     return {
+        # Quien abre una página en solo lectura sin ninguna pestaña (⚑9) no ve la cabecera: su
+        # «Configuración» le daría 403.
+        "shown": bool(project_url or tabs_of_org),
         "level": level,
         "tab": tab,
         "sub": sub,
@@ -53,3 +56,10 @@ def settings_nav(context: Any, level: str, tab: str = "", sub: str = "") -> dict
             correspondence_tabs(ctx) if level == ORGANIZATION and tab == "correspondence" else []
         ),
     }
+
+
+@register.simple_tag(takes_context=True)
+def correspondence_settings(context: Any) -> bool:
+    """¿Lleva la subnavegación de Correspondencia el enlace «Configuración»? Solo si hay alguna
+    subpestaña que cambie algo (⚑9); quien solo lee no lo ve."""
+    return bool(correspondence_tabs(web_request_context(context["request"])))

@@ -2,8 +2,12 @@
 
 Qué pestañas ve cada persona. Cada pestaña es la página de siempre en su ruta nueva, y aquí se
 repite **la misma cadena de comprobaciones de su vista**, con las mismas funciones de
-`core/policies.py`: si la pestaña se ve, la vista deja entrar; si no se ve, la URL directa da el
-mismo 403/404 de antes. Esta capa nunca amplía un acceso: solo decide qué enlaces se pintan.
+`core/policies.py`. Una pestaña se pinta solo si la persona puede **cambiar algo** en ella (⚑9,
+decisión del usuario del 2026-12-29): quien solo lee los Tipos de comunicación o el factor
+prestacional no ve la pestaña ni, si no tiene otra, la entrada «⚙ Configuración»; la URL directa
+le sigue abriendo la página en solo lectura, como siempre. Si no se pinta y la persona tampoco
+lee, la URL directa da el mismo 403/404 de antes. Esta capa nunca amplía ni quita un acceso:
+solo decide qué enlaces se pintan.
 
 - Del proyecto: General (`matrix.views.levels`) y Correspondencia
   (`correspondence.views.settings_page`).
@@ -23,8 +27,10 @@ from suno.core.context import RequestContext
 from suno.core.models import Project
 from suno.core.policies import (
     can_manage_budgets,
+    can_manage_correspondence_directory,
     can_manage_correspondence_followup,
     can_manage_correspondence_terms,
+    can_manage_labor_registry,
     can_manage_mail_ingest,
     can_manage_organization,
     can_read_correspondence,
@@ -178,10 +184,13 @@ def can_open_access_page(ctx: RequestContext) -> bool:
 
 def correspondence_tabs(ctx: RequestContext) -> list[Tab]:
     """Subpestañas de Correspondencia: todas pasan por `org_views._ctx` (404 sin un rol de la
-    sección) y después por la política de cada página."""
+    sección) y después por la política de cada página. Tipos se lee con cualquier rol, pero solo
+    se pinta para quien los gestiona (`_type_form`, ⚑9)."""
     if not can_read_correspondence_directory(ctx, ctx.org_id):
         return []
-    tabs = [Tab("types", "Tipos de comunicación", reverse("correspondence_org:types"))]
+    tabs = []
+    if can_manage_correspondence_directory(ctx, ctx.org_id):
+        tabs.append(Tab("types", "Tipos de comunicación", reverse("correspondence_org:types")))
     if can_manage_mail_ingest(ctx, ctx.org_id):
         tabs.append(Tab("accounts", "Cuentas de correo", reverse("correspondence_org:accounts")))
         tabs.append(Tab("rules", "Reglas", reverse("correspondence_org:rules")))
@@ -205,7 +214,8 @@ def org_tabs(ctx: RequestContext, *, access_page: bool | None = None) -> list[Ta
                 "Quién entra y qué puede hacer en cada sección y proyecto.",
             )
         )
-    if can_read_labor_registry(ctx, ctx.org_id):
+    # `registry_ctx` para ver y `registry_manager` para registrar o corregir el factor (⚑9).
+    if can_read_labor_registry(ctx, ctx.org_id) and can_manage_labor_registry(ctx, ctx.org_id):
         tabs.append(
             Tab(
                 "labor",
