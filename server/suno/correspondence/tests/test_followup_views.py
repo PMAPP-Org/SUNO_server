@@ -71,10 +71,8 @@ class PendingPageTests(OrgPagesCase):
     def test_the_menu_opens_it(self) -> None:
         page = self.client.get(PENDING)
         self.assertContains(page, f'class="active" href="{PENDING}"')
-        # «Seguimiento» vive en ⚙ Configuración (ADR-0057): el encabezado enlaza allí.
-        self.assertContains(
-            page, 'href="/plataforma/configuracion/correspondencia/">Configuración</a>'
-        )
+        # «Seguimiento» vive en ⚙ Configuración (ADR-0057) y solo se entra por allí.
+        self.assertNotContains(page, "/plataforma/configuracion/correspondencia/")
 
     def test_the_contributor_takes_one_and_comes_back(self) -> None:
         w = self.w

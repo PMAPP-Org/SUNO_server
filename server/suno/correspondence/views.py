@@ -137,7 +137,6 @@ def _context(ctx: RequestContext, project: Project) -> dict[str, Any]:
         "header_cut": timezone.localdate(),
         "can_create_correspondence": can_create_correspondence(ctx, project),
         "can_export_correspondence": can_export_correspondence(ctx, project),
-        "can_manage_terms": can_manage_correspondence_terms(ctx, project),
         "inbox_count": inbox_count(ctx, project),
     }
 

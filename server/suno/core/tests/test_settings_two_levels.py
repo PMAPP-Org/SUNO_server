@@ -317,17 +317,27 @@ class AdministrationTests(TestCase):
         self.assertNotContains(page, "/plataforma/organizacion/")
         self.assertNotContains(page, "> Organización</a>")
 
-    def test_module_headings_link_to_the_new_tabs(self) -> None:
-        page = self.client.get(project_root(self.w.project) + "matriz/")
-        self.assertContains(page, f'href="{levels(self.w.project)}">Configuración</a>')
-        self.assertNotContains(page, ">Niveles de ubicación</a>")
-        page = self.client.get("/plataforma/trabajadores/")
-        self.assertContains(page, f'href="{FACTORS}">Configuración</a>')
-        self.assertNotContains(page, ">Factor prestacional</a>")
-        page = self.client.get("/plataforma/correspondencia/")
-        self.assertContains(page, f'href="{CORR}">Configuración</a>')
+    def test_settings_are_reached_only_from_configuracion(self) -> None:
+        """Decisión del usuario (2026-12-29): a la configuración solo se entra por ⚙
+        Configuración. Las páginas de los módulos no la enlazan (la URL sigue abriendo)."""
+        project = self.w.project
+        pages = {
+            project_root(project) + "matriz/": levels(project),
+            project_root(project) + "matriz/importar/": levels(project),
+            "/plataforma/trabajadores/": FACTORS,
+            "/plataforma/correspondencia/": CORR,
+            project_root(project) + "correspondencia/": project_corr(project),
+        }
+        for url, settings_url in pages.items():
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertEqual(page.status_code, 200)
+                self.assertNotContains(page, f'href="{settings_url}"')
+                self.assertNotContains(page, "/configuracion/correspondencia/")
+                self.assertNotContains(page, ">Configuración</a>")
         for gone in (">Tipos de comunicación</a>", ">Cuentas de correo</a>", ">Reglas</a>"):
             self.assertNotContains(page, gone)
+        self.assertEqual(self.client.get(levels(project)).status_code, 200)
         self.assertRedirects(self.client.get(CORR), TYPES, fetch_redirect_response=False)
 
     def test_saving_levels_still_works(self) -> None:
