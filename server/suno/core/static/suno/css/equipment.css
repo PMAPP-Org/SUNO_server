@@ -45,9 +45,9 @@
 .eq-table td { padding: 12px 14px; border-top: 1px solid var(--suno-line); vertical-align: middle; }
 .eq-table td:first-child { min-width: 210px; }
 .eq-table td small { display: block; margin-top: 2px; color: var(--suno-muted); font-family: var(--suno-font); font-size: 12px; }
-.eq-name { color: var(--suno-ink); font-weight: 650; text-decoration: none; }
-.eq-name:hover, .eq-open:hover { color: var(--suno-red); }
-.eq-open { color: var(--suno-muted); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+/* El nombre del equipo es el enlace de la fila (D5): petróleo, sin subrayado hasta el mouse o el foco. */
+.eq-name { color: var(--suno-link); font-weight: 650; text-decoration: none; text-underline-offset: 3px; }
+.eq-name:hover, .eq-name:focus-visible { text-decoration: underline; }
 .eq-muted { color: var(--suno-muted); }
 .eq-status { display: inline-flex; min-height: 24px; align-items: center; gap: 7px; padding: 3px 8px; border-radius: var(--suno-radius-xs); background: var(--suno-paper); color: var(--suno-ink); font-size: 12px; white-space: nowrap; }
 .eq-status i { width: 7px; height: 7px; border-radius: 50%; background: var(--suno-muted); }
@@ -192,8 +192,8 @@
   .eq-table tr { margin-bottom: 12px; padding: 15px 16px; border-top: 1px solid var(--suno-line-strong); background: var(--suno-white); }
   .eq-table td { display: grid; grid-template-columns: 112px 1fr; min-width: 0 !important; padding: 8px 0; border: 0; }
   .eq-table td::before { content: attr(data-label); color: var(--suno-muted); font-size: 12px; }
-  .eq-table td:last-child { display: block; padding-top: 13px; border-top: 1px solid var(--suno-line); text-align: right; }
-  .eq-table td:last-child::before { content: none; }
+  .eq-table td:last-child:not([data-label]) { display: block; padding-top: 13px; border-top: 1px solid var(--suno-line); text-align: right; }
+  .eq-table td:last-child:not([data-label])::before { content: none; }
   .eq-detail-grid { grid-template-columns: 1fr; gap: 42px; }
   .eq-detail-rail { grid-row: 1; }
   .eq-specs { grid-template-columns: 1fr; }

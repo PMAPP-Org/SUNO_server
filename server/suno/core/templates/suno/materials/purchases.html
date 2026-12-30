@@ -23,7 +23,7 @@
     <tbody>
     {% for p in rows %}
       <tr>
-        <td><a href="{% url 'materials:purchase' project.pk p.pk %}">{{ p.code }}</a></td>
+        <td><a class="row-link" href="{% url 'materials:purchase' project.pk p.pk %}">{{ p.code }}</a></td>
         <td>{{ p.purchased_on|date:"d/m/Y" }}</td>
         <td>{{ p.get_kind_display }}{% if p.warehouse %} · {{ p.warehouse.name }}{% endif %}</td>
         <td class="pj-name">{{ p.supplier }}</td>

@@ -27,7 +27,7 @@
       <thead><tr><th scope="col">Obra</th><th scope="col">Cerrar {{ month_label }}</th>{% for text in month_labels %}<th scope="col">{{ text }}</th>{% endfor %}</tr></thead>
       <tbody>{% for row in matrix.rows %}
         <tr>
-          <th scope="row"><a href="{% url 'closing:list' row.project.pk %}">{{ row.project.name }}</a></th>
+          <th scope="row"><a class="row-link" href="{% url 'closing:list' row.project.pk %}">{{ row.project.name }}</a></th>
           <td>{% if row.month_closed %}<span class="cl-status cl-closed">Cerrado</span>{% elif row.blocked %}<details><summary>{{ row.check.blocking|length }} bloqueante{{ row.check.blocking|length|pluralize }}</summary>{% with check=row.check %}{% include "suno/closing/_checks.html" %}{% endwith %}</details>{% elif row.can_close %}<label><input type="checkbox" name="obras" value="{{ row.project.pk }}"> Cerrar<span class="sr-only"> {{ row.project.name }}</span></label>{% else %}Lista{% endif %}</td>
           {% for m, status in row.cells %}<td>{% if status == "closed" %}<span class="cl-status cl-closed">Cerrado</span>{% else %}<span class="cl-status">Abierto</span>{% endif %}</td>{% endfor %}
         </tr>{% empty %}<tr><td colspan="{{ month_labels|length|add:2 }}">No hay obras con costos que puedas ver.</td></tr>{% endfor %}</tbody>

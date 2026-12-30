@@ -11,7 +11,7 @@
     <tbody>
     {% for v in versions %}
       <tr>
-        <td><a href="{% url 'budgets:version' project.pk budget.pk v.pk %}">v{{ v.number }}</a>{% if v.pk == budget.contractual_version_id %} <span class="bg-label bg-label-contractual">contractual</span>{% endif %}</td>
+        <td><a class="row-link" href="{% url 'budgets:version' project.pk budget.pk v.pk %}">v{{ v.number }}</a>{% if v.pk == budget.contractual_version_id %} <span class="bg-label bg-label-contractual">contractual</span>{% endif %}</td>
         <td>{{ v.label|default:"—" }}</td>
         <td class="pj-wrap">{{ v.file_name }}{% if can_export_budgets %} · <a href="{% url 'budgets:version_source' project.pk budget.pk v.pk %}">Excel</a>{% endif %}</td>
         <td>{{ v.uploaded_by.display_name|default:v.uploaded_by.username }}</td>

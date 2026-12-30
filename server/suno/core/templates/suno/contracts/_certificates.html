@@ -10,7 +10,7 @@
   <tbody>
   {% for c in sheet.certificates %}
     <tr>
-      <td><a href="{% url 'contracts:certificate' project.pk contract.pk c.pk %}">Acta {{ c.number }}</a>{% if c.is_settlement %} <small class="cst-mark">liquidación</small>{% endif %}</td>
+      <td><a class="row-link" href="{% url 'contracts:certificate' project.pk contract.pk c.pk %}">Acta {{ c.number }}</a>{% if c.is_settlement %} <small class="cst-mark">liquidación</small>{% endif %}</td>
       <td>{{ c.period_start|date:"d/m/Y" }} – {{ c.period_end|date:"d/m/Y" }}</td>
       <td class="num">{{ c.gross|signed }}</td>
       <td class="num">{{ c.net|signed }}</td>

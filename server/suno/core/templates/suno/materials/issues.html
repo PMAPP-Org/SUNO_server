@@ -45,7 +45,7 @@
     <tbody>
     {% for issue, label in rows %}
       <tr>
-        <td><a href="{% url 'materials:issue' project.pk issue.pk %}">{{ issue.code }}</a></td>
+        <td><a class="row-link" href="{% url 'materials:issue' project.pk issue.pk %}">{{ issue.code }}</a></td>
         <td>{{ issue.issued_on|date:"d/m/Y" }}</td>
         <td class="pj-wrap">{{ issue.warehouse.name }}</td>
         <td class="pj-name">{{ label }}</td>

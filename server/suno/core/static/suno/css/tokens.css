@@ -11,6 +11,8 @@
   --suno-accent: #ed4248;
   --suno-red-dark: #7f1d25;
   --suno-action: var(--suno-red);
+  /* Enlaces (D5, petróleo): 5,3:1 sobre blanco y 5,0:1 sobre --suno-paper. */
+  --suno-link: #1b7585;
   /* Referencias digitales PANTONE para la paleta 2026. */
   --suno-cloud-dancer: #ffffff;
   --suno-marshmallow: #f7f7f5;

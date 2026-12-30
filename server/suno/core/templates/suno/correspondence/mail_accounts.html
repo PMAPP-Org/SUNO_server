@@ -18,7 +18,7 @@
       <tbody>
       {% for row in rows %}{% with account=row.account counts=row.counts %}
         <tr>
-          <td class="pj-name"><a href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small>{% if account.is_shared %}<br><small class="cl-note co-break">Buzón compartido{% if account.ms_username %} · Conectada por {{ account.ms_username }}{% endif %}</small>{% endif %}</td>
+          <td class="pj-name"><a class="row-link" href="{% url 'correspondence_org:account_edit' account.pk %}">{{ account.address }}</a><br><small class="cl-note">{{ account.get_provider_display }} · {% if account.mode == "dedicated" %}dedicada{% else %}personal{% endif %}</small>{% if account.is_shared %}<br><small class="cl-note co-break">Buzón compartido{% if account.ms_username %} · Conectada por {{ account.ms_username }}{% endif %}</small>{% endif %}</td>
           <td class="pj-wrap">{{ account.default_project.name|default:"—" }}</td>
           <td>{% if account.status == "error" or account.status == "paused" or account.status == "pending" %}<span class="pj-late">{{ account.get_status_display }}</span>{% else %}{{ account.get_status_display }}{% endif %}<br><small class="cl-note">Última lectura: {{ account.last_sync_at|date:"d/m/Y H:i"|default:"nunca" }}</small></td>
           <td class="pj-wrap">{% if account.last_error %}<span class="pj-late">{{ account.last_error }}</span><br><small class="cl-note">{{ account.last_error_at|date:"d/m/Y H:i" }}</small>{% else %}—{% endif %}</td>

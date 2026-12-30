@@ -32,7 +32,7 @@
       {% for t in row.tasks %}
       <tr>
         <td></td>
-        <td class="pj-name"><a href="{% url 'projects:task' project.pk t.task.pk %}">{{ t.task.outline_number }} {{ t.task.name }}</a>{% if t.location %} <small class="pj-muted">· {{ t.location }}</small>{% endif %}</td>
+        <td class="pj-name"><a class="row-link" href="{% url 'projects:task' project.pk t.task.pk %}">{{ t.task.outline_number }} {{ t.task.name }}</a>{% if t.location %} <small class="pj-muted">· {{ t.location }}</small>{% endif %}</td>
         <td></td><td></td>
         <td class="num">{{ t.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ t.executed|floatformat:"-4g" }}</td>
