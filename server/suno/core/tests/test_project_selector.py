@@ -203,11 +203,11 @@ class ProjectSelectorTests(TestCase):
         self.assertRedirects(
             response, f"/plataforma/proyectos/{self.beta.pk}/", fetch_redirect_response=False
         )
-        # Con «Todos», el elegidor de la herramienta (el cronograma, ADR-0058); desde la ficha,
+        # Con «Todos», el aviso de elegir en la barra (cronograma, ADR-0059); desde la ficha,
         # que no es una herramienta, la lista de proyectos.
         response = self.client.get(SELECT, {"proyecto": "todos", "volver": back})
         self.assertRedirects(
-            response, "/plataforma/elegir-obra/cronograma/", fetch_redirect_response=False
+            response, "/plataforma/elegir-obra/cronograma/?elegir=1", fetch_redirect_response=False
         )
         self.assertIsNone(self.chosen())
         back = f"/plataforma/proyectos/{self.alpha.pk}/ficha/"

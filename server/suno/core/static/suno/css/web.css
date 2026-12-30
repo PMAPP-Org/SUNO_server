@@ -217,3 +217,8 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
   .inventory-row > span:nth-child(5) { grid-column: 1 / -1; padding-top: 5px; color: var(--suno-muted); }
   .inventory-secondary { grid-template-columns: 1fr; }
 }
+
+/* Aviso de elegir obra en la barra (ADR-0059): un solo selector, el de arriba, resaltado. */
+.project-selector.is-needed .project-picker select { border-color: var(--suno-red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--suno-red) 18%, transparent); }
+.project-selector .pick-hint { color: var(--suno-red); font-size: 12px; font-weight: 600; white-space: nowrap; }.project-selector .pick-hint::after { content: none; }
+.pick-notice p { margin: 0; padding: 18px 20px; color: var(--suno-muted); }.pick-notice strong { color: var(--suno-ink); }

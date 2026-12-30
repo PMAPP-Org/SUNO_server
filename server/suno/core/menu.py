@@ -240,8 +240,13 @@ BY_KEY: dict[str, Tool] = {tool.key: tool for tool in TOOLS}
 BY_SLUG: dict[str, Tool] = {tool.slug: tool for tool in TOOLS if tool.slug}
 
 
-def pick_url(tool: Tool) -> str:
-    return reverse("platform_pick_project", args=[tool.slug])
+#: Parámetro del elegidor que pide el aviso aunque haya una última obra (ADR-0059).
+PICK_ASK = "elegir"
+
+
+def pick_url(tool: Tool, *, ask: bool = False) -> str:
+    url = reverse("platform_pick_project", args=[tool.slug])
+    return f"{url}?{PICK_ASK}=1" if ask else url
 
 
 def projects_for(ctx: RequestContext, choice: ProjectChoice, tool: Tool) -> list[Project]:

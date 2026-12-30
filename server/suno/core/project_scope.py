@@ -43,6 +43,8 @@ from suno.core.scoping import scoped_qs
 
 #: Clave de la sesión con el UUID del proyecto elegido. Sin clave = «Todos».
 SESSION_KEY = "suno_project"
+#: Clave de la sesión con la última obra elegida; sobrevive a «Todos» (ADR-0059).
+LAST_KEY = "suno_last_project"
 #: Parámetro de la URL que cambia la elección.
 PARAM = "proyecto"
 #: Valor del parámetro para volver a «Todos».
@@ -63,6 +65,9 @@ class ProjectChoice:
     projects: tuple[Project, ...] = ()
     #: El que filtra los módulos; `None` = «Todos».
     selected: Project | None = None
+    #: Con «Todos», la última obra elegida que sigue siendo elegible (ADR-0059): la que abre una
+    #: herramienta que solo existe por obra. `None` con una obra elegida o con menos de dos.
+    last: Project | None = None
 
     @property
     def many(self) -> bool:
@@ -112,8 +117,11 @@ def _remember(request: HttpRequest, project: Project | None) -> None:
     if project is None:
         if SESSION_KEY in session:
             del session[SESSION_KEY]
-    elif session.get(SESSION_KEY) != str(project.pk):
-        session[SESSION_KEY] = str(project.pk)
+    else:
+        if session.get(SESSION_KEY) != str(project.pk):
+            session[SESSION_KEY] = str(project.pk)
+        if session.get(LAST_KEY) != str(project.pk):
+            session[LAST_KEY] = str(project.pk)
 
 
 def _resolve(request: HttpRequest, ctx: RequestContext) -> ProjectChoice:
@@ -137,7 +145,11 @@ def _resolve(request: HttpRequest, ctx: RequestContext) -> ProjectChoice:
         return ProjectChoice(projects=found)
     project = eligible.get(wanted) if wanted is not None else None
     _remember(request, project)
-    return ProjectChoice(projects=found, selected=project)
+    last = None
+    if project is None:
+        session = getattr(request, "session", None)
+        last = eligible.get(_uuid(session.get(LAST_KEY))) if session is not None else None
+    return ProjectChoice(projects=found, selected=project, last=last)
 
 
 def project_choice(request: HttpRequest, ctx: RequestContext) -> ProjectChoice:
@@ -176,7 +188,7 @@ def page_project_filter(
             return choice.selected
     if follow and choice.many:
         _remember(request, project)
-        setattr(request, _REQUEST_ATTR, replace(choice, selected=project))
+        setattr(request, _REQUEST_ATTR, replace(choice, selected=project, last=None))
     return project
 
 
@@ -223,8 +235,8 @@ def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
     """Desde una página de obra (ADR-0058 ⚑7): la misma herramienta en la obra elegida si abre
     ahí; si no, su ficha (o Inicio si la obra no se ve en Proyectos). Con una sola obra
     elegible, la herramienta de esa obra si abre ahí, como el menú. Con «Todos», la vista de la
-    organización de la herramienta si abre; si no, su elegidor de obra si abre en alguna, y si
-    no, la lista de proyectos."""
+    organización de la herramienta si abre; si no, su aviso de elegir obra en la barra (sin saltar
+    a la última obra, ADR-0059) si abre en alguna, y si no, la lista de proyectos."""
     # Import diferido: `core.menu` usa `ProjectChoice` de este módulo.
     from suno.core.menu import only_project, pick_url, projects_for, tool_for_route, visible
 
@@ -247,7 +259,8 @@ def _same_tool(request: HttpRequest, back: str, choice: ProjectChoice) -> str:
     if tool is not None and tool.opens_in_org(ctx):
         return tool.org_url()
     if tool is not None and projects_for(ctx, choice, tool):
-        return pick_url(tool)
+        # Quien pasa a «Todos» desde la obra no vuelve a ella: el aviso de elegir en la barra.
+        return pick_url(tool, ask=True)
     return reverse("projects:list")
 
 

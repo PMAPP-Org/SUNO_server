@@ -25,7 +25,7 @@ from suno.core.access_services import set_project_roles, set_section_grant
 from suno.core.context import web_request_context
 from suno.core.menu import BY_KEY, TOOLS, Tool, pick_url, sidebar_menu_for, tool_for_route
 from suno.core.models import Project, Role
-from suno.core.project_scope import SESSION_KEY, project_choice
+from suno.core.project_scope import LAST_KEY, SESSION_KEY, project_choice
 from suno.core.tests.dbsupport import (
     SKIP_REASON,
     setup_test_database,
@@ -318,15 +318,46 @@ class PickerTests(TestCase):
     def setUp(self) -> None:
         self.world = World()
 
-    def test_lists_only_projects_where_the_tool_opens(self) -> None:
+    def test_without_a_last_project_it_asks_in_the_bar(self) -> None:
+        """ADR-0059: un solo selector, el de la barra (resaltado); la página solo nombra obras."""
         world = self.world
         self.client.force_login(world.w.admin)
         page = self.client.get("/plataforma/elegir-obra/presupuestos/")
         self.assertEqual(page.status_code, 200)
-        self.assertContains(page, f'href="/plataforma/proyectos/{world.a.pk}/presupuestos/"')
-        self.assertContains(page, f'href="/plataforma/proyectos/{world.b.pk}/presupuestos/"')
+        self.assertContains(page, "Elige una obra en la barra superior")
+        self.assertContains(page, 'class="project-selector is-needed"')
+        self.assertContains(page, "autofocus")
+        notice = page.content.decode().split("data-pick-notice", 1)[1].split("</section>")[0]
+        self.assertIn(world.a.name, notice)
+        self.assertIn(world.b.name, notice)
+        self.assertNotIn("href=", notice)
         self.assertNotContains(page, world.foreign.name)
         self.assertContains(page, 'class="active" href="/plataforma/elegir-obra/presupuestos/"')
+
+    def test_with_todos_it_opens_the_last_project(self) -> None:
+        world = self.world
+        self.client.force_login(world.w.admin)
+        self.client.get(f"/plataforma/proyectos/{world.b.pk}/presupuestos/")
+        self.client.get(HOME, {"proyecto": "todos"})
+        self.assertIsNone(self.client.session.get(SESSION_KEY))
+        response = self.client.get("/plataforma/elegir-obra/cronograma/")
+        self.assertRedirects(
+            response, BY_KEY["schedule"].project_url(world.b), fetch_redirect_response=False
+        )
+        # Pasar a «Todos» desde la obra pide el aviso: no la vuelve a abrir.
+        page = self.client.get("/plataforma/elegir-obra/cronograma/", {"elegir": "1"})
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Elige una obra en la barra superior")
+
+    def test_a_last_project_that_is_no_longer_eligible_is_ignored(self) -> None:
+        world = self.world
+        self.client.force_login(world.w.admin)
+        session = self.client.session
+        session[LAST_KEY] = str(world.foreign.pk)
+        session.save()
+        page = self.client.get("/plataforma/elegir-obra/presupuestos/")
+        self.assertEqual(page.status_code, 200)
+        self.assertNotContains(page, world.foreign.name)
 
     def test_choosing_fixes_the_bar(self) -> None:
         world = self.world
@@ -521,7 +552,7 @@ class SwitchProjectKeepsTheToolTests(TestCase):
         back = f"/plataforma/proyectos/{a.pk}/presupuestos/"
         self.assertEqual(self.go(str(b.pk), back), f"/plataforma/proyectos/{b.pk}/presupuestos/")
         # Sin vista de organización: su elegidor (abre en A y en B).
-        self.assertEqual(self.go("todos", back), "/plataforma/elegir-obra/presupuestos/")
+        self.assertEqual(self.go("todos", back), "/plataforma/elegir-obra/presupuestos/?elegir=1")
         back = f"/plataforma/proyectos/{a.pk}/ficha/"
         self.assertEqual(self.go("todos", back), "/plataforma/proyectos/")
         back = f"/plataforma/proyectos/{a.pk}/cierres/"
