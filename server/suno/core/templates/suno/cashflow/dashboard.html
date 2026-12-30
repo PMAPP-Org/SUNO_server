@@ -4,13 +4,16 @@
 {% block content %}
 {% include "suno/projects/_header.html" %}
 {% if range_error %}<div class="cl-block" role="alert">{{ range_error }}</div>{% else %}
+{% include "suno/_notices.html" %}
+{% include "suno/_summary_cards.html" with label="Resumen del flujo de caja" %}
 <section class="cl-panel" aria-labelledby="cf-title">
   <div class="cl-head">
     <h2 id="cf-title">Flujo de caja proyectado</h2>
     {% if can_export %}<a class="button secondary" href="{% url 'cashflow:xlsx' project.pk %}">Exportar (Excel)</a>{% endif %}
   </div>
   <p class="cl-note">Pagos esperados según Días de pago ({{ flow.payment_days }} día{{ flow.payment_days|pluralize }}). SUNO no registra pagos.</p>
-  {% for notice in flow.notices %}<p class="cl-warn">{{ notice }}</p>{% endfor %}
+  <details class="cf-detail-block">
+  <summary>Ver detalle: meses, retenciones, anticipos y desviación frente al último cierre</summary>
   <div class="cl-metrics cf-metrics">
     <article>
       <span>Pagos de los próximos 3 meses</span>
@@ -28,6 +31,7 @@
       {% if deviation %}<strong>{{ deviation.diff|money }}{% if deviation.pct is not None %} ({{ deviation.pct|floatformat:1 }}&nbsp;%){% endif %}</strong><small>{{ deviation_months }}: proyectado en el cierre de {{ closed_label }} {{ deviation.projected|money }}, hoy {{ deviation.now|money }}</small>{% else %}<strong>—</strong><small>Sin un cierre con flujo de caja.</small>{% endif %}
     </article>
   </div>
+  </details>
 </section>
 <section class="cl-panel" aria-labelledby="cf-chart-title">
   <h2 id="cf-chart-title">Pagos por mes</h2>

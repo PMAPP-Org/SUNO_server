@@ -3,6 +3,7 @@
 {% block content %}
 {% include "suno/projects/_header.html" %}
 {% load menu_tags %}{% module_tabs "budgets" active="budgets" %}{% if can_manage_budgets %}<a class="button" href="#nuevo-presupuesto">Nuevo presupuesto</a>{% endif %}{% endmodule_tabs %}
+{% include "suno/_summary_cards.html" with label="Resumen de los presupuestos" %}
 
 <section class="pj-panel">
   <h2>Presupuestos del proyecto</h2>

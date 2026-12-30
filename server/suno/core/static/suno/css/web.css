@@ -243,3 +243,42 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
    hasta el mouse o el foco. Las tablas `.pj-table` y `.cl-table` lo aplican a todos sus enlaces. */
 .row-link { color: var(--suno-link); font-weight: 600; text-decoration: none; text-underline-offset: 3px; }
 .row-link:hover, .row-link:focus-visible { text-decoration: underline; }
+/* Resumen arriba (D3, ADR-0061): de 2 a 5 tarjetas, cifras abreviadas sin partirse; el valor completo va en el title. */
+.metrics-strip.summary-cards { margin: 16px 0 0; }
+.summary-cards.summary-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.summary-cards.summary-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary-cards.summary-n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.summary-cards strong { white-space: nowrap; }
+.summary-cards strong[title] { cursor: help; }
+.summary-tone.summary-red { color: var(--suno-red); }
+.summary-tone.summary-amber { color: var(--suno-amber); }
+.summary-cards small .bg-label { margin: 0; font-size: 11px; font-weight: 600; }
+@media (min-width: 768px) and (max-width: 1100px) {
+  .summary-cards.summary-n3, .summary-cards.summary-n5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .summary-cards.summary-n3 article:nth-child(odd), .summary-cards.summary-n5 article:nth-child(odd) { border-left: 1px solid var(--suno-line); }
+  .summary-cards.summary-n3 article:nth-child(n + 3), .summary-cards.summary-n5 article:nth-child(n + 3) { border-top: 0; }
+  .summary-cards.summary-n3 article:first-child, .summary-cards.summary-n5 article:first-child, .summary-cards.summary-n5 article:nth-child(4) { border-left: 0; }
+  .summary-cards.summary-n5 article:nth-child(n + 4) { border-top: 1px solid var(--suno-line); }
+}
+@media (max-width: 767px) {
+  .summary-cards.summary-n3, .summary-cards.summary-n5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-cards article:nth-child(odd) { border-left: 0; }
+  .summary-cards article:nth-child(n + 3) { border-top: 1px solid var(--suno-line); }
+}
+/* Marca en el dato (D4, nivel 1): «⚠» con el detalle en el title. */
+.flag { color: var(--suno-amber); font-weight: 600; cursor: help; }
+/* Una sola franja de avisos por página, bajo las pestañas (D4, nivel 2): plegada, de más grave a menos grave. */
+.notices { margin: 12px 0 0; padding: 8px 14px; border: 1px solid var(--suno-line); border-left: 3px solid var(--suno-amber); border-radius: var(--suno-radius-sm); background: var(--suno-white); font-size: 13px; }
+.notices > summary { cursor: pointer; font-weight: 600; }
+.notices-list { margin: 8px 0 0; padding-left: 20px; }
+.notices-list > li { margin: 4px 0; }
+.notices-list details summary { cursor: pointer; }
+.notices-list details .pj-scroll, .notices-list details ul { margin-top: 6px; }
+.notice-important::marker { color: var(--suno-red); }
+.notice-level { color: var(--suno-red); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+/* «Ver detalle» (D3): el resto de la página, plegado. */
+.ctl-detail > summary, .ctl-breakdown-panel > summary, .cf-detail-block > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.ctl-breakdown-panel > summary h2 { display: inline; margin: 0; }
+.ctl-detail[open] > summary, .ctl-breakdown-panel[open] > summary { margin-bottom: 12px; }
+.cf-detail-block { margin-top: 12px; }
+.cf-detail-block[open] > summary { margin-bottom: 12px; }

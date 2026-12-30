@@ -127,6 +127,8 @@ def progress_by_contract(ctx: RequestContext, project: Project) -> dict[UUID, Pr
 class ContractRow:
     contract: Contract
     progress: Progress
+    #: El texto de sus avisos, para la marca «⚠» de la fila (`summary.flag_rows`, ADR-0061).
+    flag: str = ""
 
     @property
     def executed_pct(self) -> Decimal | None:

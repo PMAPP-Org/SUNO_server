@@ -4,6 +4,7 @@
 {% block content %}
 {% include "suno/projects/_header.html" %}
 {% include "suno/costs/_nav.html" with sub="list" %}
+{% include "suno/_summary_cards.html" with label="Resumen del libro" %}
 <section class="pj-panel">
   <form method="get" class="pj-filters" aria-label="Filtros del libro">
     <label>Estado <select name="estado"><option value="">Todos</option>{% for key, label in statuses %}<option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>

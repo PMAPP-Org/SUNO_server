@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -129,6 +130,8 @@ class BudgetSummary:
     contractual_total: Decimal | None
     current_total: Decimal | None
     current_number: int | None
+    #: Cuándo se aplicó la versión vigente (la tarjeta de la lista, ADR-0061).
+    current_applied_at: datetime | None = None
 
     @property
     def diff(self) -> Decimal | None:
@@ -393,21 +396,22 @@ def budget_summaries(
     """Los presupuestos del proyecto con sus totales y el total del proyecto. 2 consultas."""
     budgets = list(scoped_qs(ctx, Budget).filter(project=project).order_by("name"))
     totals_by_version: dict[UUID, Decimal] = {}
-    latest: dict[UUID, tuple[int, Decimal]] = {}
-    for budget_id, version_id, number, total in (
+    latest: dict[UUID, tuple[int, Decimal, datetime | None]] = {}
+    for budget_id, version_id, number, total, applied_at in (
         scoped_qs(ctx, BudgetVersion)
         .filter(budget__project=project, status=BudgetVersionStatus.APPLIED)
-        .values_list("budget_id", "id", "number", "total")
+        .values_list("budget_id", "id", "number", "total", "applied_at")
     ):
         totals_by_version[version_id] = total
         if budget_id not in latest or number > latest[budget_id][0]:
-            latest[budget_id] = (number, total)
+            latest[budget_id] = (number, total, applied_at)
     summaries = [
         BudgetSummary(
             budget=budget,
             contractual_total=totals_by_version.get(budget.contractual_version_id),
             current_total=latest[budget.pk][1] if budget.pk in latest else None,
             current_number=latest[budget.pk][0] if budget.pk in latest else None,
+            current_applied_at=latest[budget.pk][2] if budget.pk in latest else None,
         )
         for budget in budgets
     ]

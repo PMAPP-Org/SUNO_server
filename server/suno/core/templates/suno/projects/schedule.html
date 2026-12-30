@@ -3,7 +3,7 @@
 {% block title %}{{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
-{% include "suno/projects/_tabs.html" %}
+{% include "suno/projects/_tabs.html" with show_export=True %}
 
 <section class="pj-panel">
   <form method="get" class="pj-filters">
@@ -13,18 +13,10 @@
     <label><span><input type="checkbox" name="criticas" value="1" {% if filters.criticas %}checked{% endif %}> Solo críticas</span></label>
     <label><span><input type="checkbox" name="atrasadas" value="1" {% if filters.atrasadas %}checked{% endif %}> Solo atrasadas</span></label>
     <button class="button" type="submit">Aplicar</button>
-    {% if can_export %}<a class="text-link" href="{% url 'projects:export' project.pk %}?corte={{ schedule.cut|date:'Y-m-d' }}">Exportar cronograma completo (Excel)</a>{% endif %}
   </form>
 </section>
 
-{% if schedule.total %}
-<section class="metrics-strip" aria-label="Avance del proyecto">
-  <article><span>% programado</span><strong>{{ schedule.total.planned_pct|floatformat:1 }}</strong><small>Según línea base a la fecha de corte</small></article>
-  <article><span>% SUNO</span><strong>{{ schedule.total.suno.actual_pct|floatformat:1 }}</strong><small>Avance de campo validado</small></article>
-  <article><span>% Project</span><strong>{{ schedule.total.project.actual_pct|floatformat:1 }}</strong><small>Avance del archivo de Project</small></article>
-  <article><span>Atraso en días hábiles</span><strong>{{ schedule.total.suno.delay_days|default_if_none:"—" }} / {{ schedule.total.project.delay_days|default_if_none:"—" }}</strong><small>SUNO / Project</small></article>
-</section>
-{% endif %}
+{% include "suno/_summary_cards.html" with label="Avance del proyecto" %}
 
 <section class="pj-panel">
   <p class="pj-tree-actions"><button type="button" class="text-link" data-expand-all>Expandir todo</button> · <button type="button" class="text-link" data-collapse-all>Contraer todo</button></p>

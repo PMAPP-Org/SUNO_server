@@ -260,3 +260,48 @@ class ContractPagesTests(TestCase):
         )
         self.client.force_login(self.cw.viewer)  # lee pero no aprueba
         self.assertNotContains(self.client.get(url), "está cerrado")
+
+
+@skip_without_db
+class ContractListSummaryTests(TestCase):
+    """D3 y D4 (ADR-0061): tarjetas, franja de avisos bajo las pestañas y «⚠» en la fila."""
+
+    def setUp(self) -> None:
+        patcher = mock.patch("django.utils.timezone.localdate", return_value=TODAY)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.cw = contract_world()
+        self.base = f"/plataforma/proyectos/{self.cw.project.pk}/contratos/"
+        self.overdue = make_contract(self.cw, ends_on=date(2026, 4, 30))
+        self.client.force_login(self.cw.world.admin)
+
+    def test_cards(self) -> None:
+        html = self.client.get(self.base).content.decode()
+        top = html[html.index("summary-cards") : html.index('class="pj-filters"')]
+        for label in ("Valor contratado", "Ejecutado", "Por ejecutar", "Vencidos sin liquidar"):
+            with self.subTest(label=label):
+                self.assertIn(f"<span>{label}</span>", top)
+        self.assertIn('<strong title="$8.224.600,00">$8,2\u00a0M', top)
+        self.assertIn('class="summary-tone summary-red">1', top)
+
+    def test_notices_strip_under_the_tabs_most_severe_first(self) -> None:
+        make_contract(self.cw, number="SC-002")  # cubre lo mismo que SC-001: se traslapan
+        html = self.client.get(self.base).content.decode()
+        strip = html.index('<details class="notices">')
+        self.assertLess(html.index('class="module-tabs"'), strip)
+        self.assertLess(strip, html.index('class="pj-filters"'))
+        self.assertIn("⚠</span> 3 avisos · Ver", html)  # vencido y dos ítems traslapados
+        overdue = html.index("SC-001: venció el 30/04/2026")
+        self.assertLess(overdue, html.index("lo cubren en las mismas tareas"))
+        self.assertIn(f'<a href="{self.base}{self.overdue.pk}/">SC-001: venció', html)
+        self.assertNotIn("ctr-warning", html)
+
+    def test_affected_row_is_flagged(self) -> None:
+        make_contract(self.cw, number="SC-009", lines=(("2.4", "40", "3000.00", ()),))
+        html = self.client.get(self.base).content.decode()
+        self.assertIn(
+            '>SC-001</a> <span class="flag" title="SC-001: venció el 30/04/2026 y no está '
+            'liquidado.">',
+            html,
+        )
+        self.assertIn(">SC-009</a></td>", html)  # sin avisos: sin marca

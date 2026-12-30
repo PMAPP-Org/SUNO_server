@@ -101,7 +101,16 @@ class CostPagesTests(TestCase):
         self.assertContains(response, "Cemento gris")
         self.assertContains(response, "Papelería")
         self.assertContains(response, "Total aprobado")
+        # D3 (ADR-0061): las tarjetas del libro, con el total completo en el title.
+        html = response.content.decode()
+        top = html[html.index("summary-cards") : html.index('class="pj-filters"')]
+        for label in ("Total real", "Sin asignar", "Movimientos"):
+            with self.subTest(label=label):
+                self.assertIn(f"<span>{label}</span>", top)
+        self.assertIn("<span>Movimientos</span><strong>2</strong>", top)
+        self.assertIn('<strong title="$1.000,00">$1\u00a0mil', top)
         drafts = self.client.get(self.base + "?estado=draft")
+        self.assertContains(drafts, "Sin aprobados con estos filtros")
         self.assertNotContains(drafts, "Cemento gris")
         self.assertContains(drafts, '<option value="draft" selected>')
 

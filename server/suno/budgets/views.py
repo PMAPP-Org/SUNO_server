@@ -70,6 +70,7 @@ from .mapping import (
     MappingError,
     suggest_mapping,
 )
+from .summary import budget_cards
 from .totals import (
     BASE_DIRECT,
     BASE_SUBTOTAL,
@@ -160,7 +161,13 @@ def budget_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
         request,
         ctx,
         "suno/budgets/list.html",
-        {**_budget_context(ctx, project), "summaries": summaries, "totals": totals, "form": form},
+        {
+            **_budget_context(ctx, project),
+            "summaries": summaries,
+            "totals": totals,
+            "cards": budget_cards(summaries, totals),  # D3 (ADR-0061)
+            "form": form,
+        },
     )
 
 

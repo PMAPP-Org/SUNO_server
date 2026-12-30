@@ -59,6 +59,24 @@ class CashflowPageTests(TestCase):
         self.assertContains(response, 'class="cf-chart"', html=False)
         self.assertContains(response, "15/05/2026")  # fecha de corte de la cabecera
 
+    def test_summary_cards_notices_and_detail(self) -> None:
+        # D3 y D4 (ADR-0061): tres tarjetas arriba, la nota del cálculo en la franja de avisos
+        # y el resto de las cifras en «Ver detalle».
+        html = self.client.get(self.base).content.decode()
+        strip = html.index('<details class="notices">')
+        self.assertLess(strip, html.index("summary-cards"))
+        self.assertIn("⚠</span> 1 aviso · Ver", html)
+        self.assertIn("El cronograma no tiene trabajo pendiente", html[strip:])
+        self.assertNotIn('class="cl-warn"', html)
+        top = html[html.index("summary-cards") : html.index('id="cf-title"')]
+        for label in ("Por pagar estimado", "Pagos de los próximos 3 meses", "Mes pico"):
+            with self.subTest(label=label):
+                self.assertIn(f"<span>{label}</span>", top)
+        self.assertIn('title="$1.800.000,00">$1,8\u00a0M', top)
+        detail = html[html.index('<details class="cf-detail-block">') :]
+        self.assertIn("Retenciones por devolver", detail)
+        self.assertIn("Desviación frente al último cierre", detail)
+
     def test_payable_does_not_go_negative_and_explains_the_reversals(self) -> None:
         """M4: la reversa del 10/05 (pago esperado el 09/06) supera lo pendiente."""
         original = CostEntry.objects.get(project=self.cw.project, amount=Decimal("600000.00"))
