@@ -2,7 +2,7 @@
 {% load money_tags %}
 {% block title %}Ajustes · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="materials" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/materials/_nav.html" with sub="adjustments" %}
 <section class="pj-panel">
   {% if can_create_material %}<p class="ctr-actions"><a class="button" href="{% url 'materials:new_adjustment' project.pk %}">Nuevo conteo</a></p>{% endif %}

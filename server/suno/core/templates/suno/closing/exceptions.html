@@ -3,6 +3,7 @@
 {% block title %}Excepciones del cierre {{ month_label }} · {{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
+{% load menu_tags %}{% module_tabs "cost_control" active="closing" %}{% endmodule_tabs %}
 <p class="editorial-label"><a href="{% url 'closing:list' project.pk %}">Cierres</a> · <a href="{% url 'closing:detail' project.pk month_slug %}">{{ month_label }}</a></p>
 <h2>Excepciones de {{ month_label }}</h2>
 <section class="cl-panel" aria-labelledby="cl-late">

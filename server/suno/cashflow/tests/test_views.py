@@ -39,7 +39,9 @@ class CashflowPageTests(TestCase):
 
     def test_the_page_with_cards_chart_table_notice_and_note(self) -> None:
         response = self.client.get(self.base)
-        self.assertContains(response, 'aria-current="page">Flujo de caja</a>', html=False)
+        # Una sola vista: sin fila de pestañas; el menú marca Flujo de caja (ADR-0060).
+        self.assertContains(response, f'class="active" href="{self.base}"', html=False)
+        self.assertNotContains(response, 'class="module-tabs"', html=False)
         for text in (
             "Pagos de los próximos 3 meses",
             "Por pagar estimado",

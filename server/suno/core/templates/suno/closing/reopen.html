@@ -2,6 +2,7 @@
 {% block title %}Reabrir {{ month_label }} · {{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
+{% load menu_tags %}{% module_tabs "cost_control" active="closing" %}{% endmodule_tabs %}
 <p class="editorial-label"><a href="{% url 'closing:detail' project.pk month_slug %}">{{ month_label }}</a></p>
 <h2>Reabrir {{ month_label }}</h2>
 <p>La versión {{ period.version }} queda guardada. Mientras el mes esté abierto, lo que se apruebe con su fecha entra en él; al volver a cerrarlo se toma la versión {{ period.version|add:1 }}.</p>

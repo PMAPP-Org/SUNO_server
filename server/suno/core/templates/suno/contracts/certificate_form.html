@@ -2,7 +2,7 @@
 {% load money_tags %}
 {% block title %}{% if settlement %}Acta de liquidación{% else %}Acta{% endif %} · {{ contract.number }} · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="contracts" %}
+{% include "suno/projects/_header.html" %}
 {% include "suno/contracts/_nav.html" with sub="detail" %}
 {% if no_period %}
 <section class="pj-panel">

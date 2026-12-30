@@ -1,0 +1,6 @@
+<div class="module-tabs">
+  {% if tabs %}<nav class="pj-tabs" aria-label="{{ module.label }}">
+    {% for t in tabs %}<a href="{{ t.url }}"{% if t.key == active %} aria-current="page"{% endif %}>{{ t.label }}</a>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  </nav>{% endif %}
+  {% if actions %}<div class="module-actions">{{ actions }}</div>{% endif %}
+</div>

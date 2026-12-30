@@ -96,7 +96,8 @@ class CostPagesTests(TestCase):
         entry(self.world, status=CostStatus.APPROVED, description="Cemento gris")
         entry(self.world, description="Papelería")
         response = self.client.get(self.base)
-        self.assertContains(response, 'aria-current="page">Costos</a>')
+        # La pestaña Costo real de Control de costos (ADR-0060).
+        self.assertContains(response, 'aria-current="page">Costo real</a>')
         self.assertContains(response, "Cemento gris")
         self.assertContains(response, "Papelería")
         self.assertContains(response, "Total aprobado")

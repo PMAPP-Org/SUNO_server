@@ -1,0 +1,1 @@
+{% load menu_tags %}{% module_tabs "schedule" %}{% if can_manage %}<a class="button secondary" href="{% url 'projects:import' project.pk %}"{% if request.resolver_match.url_name == "import" or request.resolver_match.url_name == "import_preview" %} aria-current="page"{% endif %}>Importar XML</a>{% endif %}{% endmodule_tabs %}

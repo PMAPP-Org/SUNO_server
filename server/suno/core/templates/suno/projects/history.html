@@ -1,7 +1,8 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}Historial · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="history" %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/projects/_tabs.html" %}
 <section class="pj-panel">
   <table class="pj-table">
     <thead><tr><th>Versión</th><th>Archivo</th><th>Subido por</th><th>Aplicado</th><th>Corte</th><th class="num">Nuevas</th><th class="num">Retiradas</th><th class="num">Modificadas</th><th>Línea base</th><th></th></tr></thead>

@@ -1,7 +1,8 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}{{ task.name }} · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="schedule" %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/projects/_tabs.html" %}
 
 {% if retired %}<p class="pj-message pj-message-warning" role="status">Tarea retirada en la versión v{{ retired_version }}</p>{% endif %}
 <section class="pj-panel">

@@ -16,6 +16,11 @@ h1, h2, h3, p { margin-top: 0; }
 .editorial-label, .editorial-index, .form-kicker { margin-bottom: 16px; color: var(--suno-text-soft); font-size: 13px; font-weight: 500; line-height: 1.4; }
 .button { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--suno-red); border-radius: var(--suno-radius-sm); background: var(--suno-red); box-shadow: var(--suno-shadow-control); color: var(--suno-white); font-size: 13px; font-weight: 550; line-height: 1.2; text-decoration: none; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease; }
 .button:hover { border-color: var(--suno-red-dark); background: var(--suno-red-dark); box-shadow: 0 0 0 4px color-mix(in srgb, var(--suno-red) 12%, transparent); }
+/* Botón secundario (ADR-0060): Importar, Exportar, Descargar plantilla y las acciones que no crean nada. */
+.button.secondary { border-color: var(--suno-line-strong); background: var(--suno-white); color: var(--suno-ink); }
+.button.secondary:hover { border-color: var(--suno-muted); background: var(--suno-paper); box-shadow: 0 0 0 4px var(--suno-hover-soft); }
+.button:focus-visible { outline: 2px solid var(--suno-link); outline-offset: 2px; }
+.button[aria-current] { box-shadow: inset 0 -2px 0 var(--suno-red); }
 .text-link { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; padding: 6px 2px; color: var(--suno-link); font-size: 13px; font-weight: 550; text-decoration: none; text-underline-offset: 3px; }
 .text-link:hover, .text-link:focus-visible { text-decoration: underline; text-decoration-thickness: 2px; }
 
@@ -134,14 +139,17 @@ h1, h2, h3, p { margin-top: 0; }
   .pj-tabs, .co-subnav, .eq-tabs, .access-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .pj-tabs a[aria-current]::after, .co-subnav a[aria-current]::after, .eq-tabs a[aria-current]::after, .access-tabs a[aria-current]::after { bottom: -4px; }
 }
-/* Cabecera de proyecto: las pestañas usan todo el ancho y la fecha de corte queda arriba a la derecha. */
-@media (min-width: 768px) {
-  .workspace-heading:has(> div > .pj-tabs) { position: relative; display: block; }
-  .workspace-heading:has(> div > .pj-tabs) h1 { padding-right: 160px; }
-  .workspace-heading:has(> div > .pj-tabs) .workspace-scope { position: absolute; top: 0; right: 0; }
-  .workspace-heading .pj-tabs { gap: 0; font-size: 13px; }
-  .workspace-heading .pj-tabs a { padding-inline: 9px; }
-  .workspace-heading .pj-tabs a[aria-current]::after { right: 9px; left: 9px; }
+/* Una fila por módulo (ADR-0060): las pestañas (vistas) a la izquierda y los botones (acciones) a la derecha. */
+.module-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; margin: 16px 0 0; border-bottom: 1px solid var(--suno-line); }
+.module-tabs .pj-tabs { flex: 1 1 auto; min-width: 0; margin: 0; border-bottom: 0; }
+.module-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px auto; }
+/* Segunda fila, más pequeña, solo para las subvistas de una vista (Matriz, Costo real, un presupuesto). */
+.pj-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 12px 0 16px; padding: 2px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); background: var(--suno-paper); font-size: 13px; }
+.pj-segments a { padding: 4px 10px; border-radius: var(--suno-radius-xs); color: var(--suno-text-soft); font-weight: 500; line-height: 1.4; text-decoration: none; white-space: nowrap; }
+.pj-segments a:hover { background: var(--suno-hover-soft); color: var(--suno-ink); }
+.pj-segments a[aria-current] { background: var(--suno-white); box-shadow: var(--suno-shadow-control); color: var(--suno-ink); font-weight: 550; }
+@media (max-width: 767px) {
+  .module-actions { margin-left: 0; }
 }
 
 /* Vista rápida: panel flotante lateral con opción de expandir. */

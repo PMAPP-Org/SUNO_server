@@ -52,8 +52,12 @@ class OrgClosingTests(TestCase):
 
     def test_matrix_and_sidebar_link(self) -> None:
         response = self.client.get(URL + "?mes=2026-04")
-        self.assertContains(response, " Cierres</a>", html=False)
-        self.assertContains(response, 'class="active" href="/plataforma/cierres/"', html=False)
+        # La matriz de la organización activa Control de costos (ADR-0060).
+        self.assertRegex(
+            response.content.decode(),
+            r'<a class="active" href="[^"]+"><svg[^>]*><use[^>]*></use></svg> Control de costos<',
+        )
+        self.assertNotContains(response, " Cierres</a>", html=False)
         self.assertContains(response, self.cw.project.name)
         self.assertContains(response, "Obra bloqueada")
         self.assertContains(response, "Pendiente")  # el bloqueante del mes elegido

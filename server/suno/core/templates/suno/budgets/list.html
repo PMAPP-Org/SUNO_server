@@ -1,7 +1,8 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}Presupuestos · {{ project.name }}{% endblock %}
 {% block content %}
-{% include "suno/projects/_header.html" with tab="budgets" %}
+{% include "suno/projects/_header.html" %}
+{% load menu_tags %}{% module_tabs "budgets" active="budgets" %}{% if can_manage_budgets %}<a class="button" href="#nuevo-presupuesto">Nuevo presupuesto</a>{% endif %}{% endmodule_tabs %}
 
 <section class="pj-panel">
   <h2>Presupuestos del proyecto</h2>
@@ -31,7 +32,7 @@
 </section>
 
 {% if can_manage_budgets %}
-<section class="pj-panel">
+<section class="pj-panel" id="nuevo-presupuesto">
   <h2>Nuevo presupuesto</h2>
   <p class="pj-muted">Un proyecto puede tener varios (p. ej. por contrato o fuente de financiación); cada uno con su versión contractual y su vigente.</p>
   <form method="post" class="pj-form">
