@@ -24,7 +24,7 @@ from django.template.base import FilterExpression, NodeList, Parser, Token
 from django.template.context import Context
 
 from suno.core.context import web_request_context
-from suno.core.menu import MODULE_OF, MODULES_BY_KEY, active_tool_key, module_tabs
+from suno.core.menu import MODULE_OF, MODULES_BY_KEY, Module, active_tool_key, module_tabs
 
 register = template.Library()
 
@@ -47,6 +47,7 @@ class ModuleTabsNode(template.Node):
         project = context.get("project")
         routed = active_tool_key(request) if request is not None else ""
         active = str(self.active.resolve(context)) if self.active is not None else routed
+        module: Module | None
         if self.module is not None:
             key = str(self.module.resolve(context))
             if key not in MODULES_BY_KEY:
