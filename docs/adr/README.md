@@ -63,3 +63,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0056](0056-selector-global-de-proyecto.md) | Selector global de proyecto, guardado en la sesión, que solo reduce lo que cada módulo ya muestra | Aceptada |
 | [0057](0057-configuracion-en-dos-niveles.md) | ⚙ Configuración en dos niveles, con las páginas de siempre en rutas nuevas y las viejas redirigidas | Aceptada |
 | [0058](0058-menu-lateral-por-areas.md) | Menú lateral por áreas, con las herramientas de obra como entradas de primer nivel que replican la regla de su vista | Aceptada |
+| [0059](0059-un-solo-selector-de-obra.md) | Un solo selector de obra, el de la barra superior, y la última obra usada abre las herramientas de obra | Aceptada |

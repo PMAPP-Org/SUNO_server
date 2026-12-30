@@ -1,18 +1,12 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}{{ tool.label }} · Elige la obra{% endblock %}
 {% block content %}
+{% comment %}ADR-0059: un solo selector de obra, el de la barra superior (resaltado con `highlight_selector`). Aquí solo se nombran, como texto, las obras donde abre la herramienta.{% endcomment %}
 <section class="workspace-heading">
-  <div><p class="editorial-label">{{ tool.label }}</p><h1>Elige la obra</h1><p>{{ tool.label }} es de cada obra. Estas son las obras donde puedes abrirla.</p></div>
+  <div><p class="editorial-label">{{ tool.label }}</p><h1>Elige una obra en la barra superior</h1><p>{{ tool.label }} es de cada obra. Elige la obra en el selector de arriba y se abre aquí mismo.</p></div>
 </section>
 
-<section class="pj-panel">
-  <table class="pj-table">
-    <thead><tr><th>Obra</th></tr></thead>
-    <tbody>
-    {% for project, url in choices %}
-      <tr><td class="pj-name"><a href="{{ url }}"><strong>{{ project.name }}</strong></a></td></tr>{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
-    {% endfor %}
-    </tbody>
-  </table>
+<section class="pj-panel pick-notice" data-pick-notice>
+  <p>Disponible en: {% for project in choices %}<strong>{{ project.name }}</strong>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
 </section>
 {% endblock %}

@@ -179,7 +179,7 @@ Una sola entrada del menú, «⚙ Configuración» (`/plataforma/configuracion/`
 
 ## Menú lateral por áreas
 
-El menú lateral agrupa las herramientas en **General · Planificación · Costos · Operación** y deja «⚙ Configuración» al final ([ADR-0058](../adr/0058-menu-lateral-por-areas.md)). Las herramientas de obra son entradas de primer nivel: con un proyecto elegido en la barra abren la de ese proyecto; con «Todos», la vista de la organización si existe o un elegidor de obra (directo si hay una sola posible). Las URL de siempre no cambian; la ficha del proyecto (`…/proyectos/<id>/ficha/`) y el elegidor (`/plataforma/elegir-obra/<herramienta>/`) son las únicas rutas nuevas.
+El menú lateral agrupa las herramientas en **General · Planificación · Costos · Operación** y deja «⚙ Configuración» al final ([ADR-0058](../adr/0058-menu-lateral-por-areas.md)). Las herramientas de obra son entradas de primer nivel: con un proyecto elegido en la barra abren la de ese proyecto; con «Todos», la vista de la organización si existe; si no, la última obra usada o la única posible, y si no hay ninguna, un aviso que pide elegir en la barra superior (un solo selector, [ADR-0059](../adr/0059-un-solo-selector-de-obra.md)). Las URL de siempre no cambian; la ficha del proyecto (`…/proyectos/<id>/ficha/`) y el elegidor (`/plataforma/elegir-obra/<herramienta>/`) son las únicas rutas nuevas.
 
 | Pieza | Responsabilidad |
 |---|---|

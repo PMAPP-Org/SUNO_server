@@ -1,10 +1,15 @@
-"""Elegidor de obra del menú lateral (ADR-0058).
+"""Entrada de una herramienta de obra con la barra en «Todos» (ADR-0058, ADR-0059).
 
-`/plataforma/elegir-obra/<herramienta>/`: la entrada de una herramienta que solo existe por obra
-cuando la barra está en «Todos». Lista **solo** las obras de la barra donde esa herramienta abre
-(las mismas comprobaciones de su vista, `core/menu.py`); elegir una abre la herramienta, y la
-página de la obra fija la elección de la barra (ADR-0056 ⚑6). Con una obra elegida que la abre,
-o con una sola obra posible, redirige directo. Sin ninguna, 404 (como la herramienta).
+`/plataforma/elegir-obra/<herramienta>/` abre la herramienta, en este orden:
+
+1. en la obra elegida en la barra, si abre ahí;
+2. en la **última obra** elegida, si abre ahí (como Procore o ACC), salvo con `?elegir=1`,
+   que pide quien acaba de pasar a «Todos» desde una obra;
+3. en la única obra donde abre, si hay una sola.
+
+Si no, la página pide elegir la obra **en la barra superior** (resaltada) y nombra, como texto,
+las obras donde la herramienta abre: un solo selector, el de la barra. Las comprobaciones son las
+de la vista (`core/menu.py`). Sin ninguna obra posible, 404 (como la herramienta).
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
 
 from suno.core.context import web_request_context
-from suno.core.menu import BY_SLUG, projects_for
+from suno.core.menu import BY_SLUG, PICK_ASK, projects_for
 from suno.core.navigation import platform_navigation
 from suno.core.project_scope import project_choice
 from suno.core.scoping import get_organization
@@ -34,6 +39,9 @@ def pick_project(request: HttpRequest, slug: str) -> HttpResponse:
     choice = project_choice(request, ctx)
     if choice.selected is not None and tool.opens_in(ctx, choice.selected):
         return redirect(tool.project_url(choice.selected))
+    last = choice.last
+    if last is not None and request.GET.get(PICK_ASK) != "1" and tool.opens_in(ctx, last):
+        return redirect(tool.project_url(last))
     found = projects_for(ctx, choice, tool)
     if not found:
         raise Http404
@@ -46,6 +54,7 @@ def pick_project(request: HttpRequest, slug: str) -> HttpResponse:
             "organization": get_organization(ctx),
             "navigation": platform_navigation(ctx),
             "tool": tool,
-            "choices": [(project, tool.project_url(project)) for project in found],
+            "choices": found,
+            "highlight_selector": True,
         },
     )
