@@ -1,0 +1,5 @@
+{% if cards %}
+<section class="metrics-strip summary-cards summary-n{{ cards|length }}" aria-label="{{ label|default:'Resumen' }}">
+  {% for c in cards %}<article class="summary-card"><span>{{ c.label }}</span><strong{% if c.title %} title="{{ c.title }}"{% endif %}{% if c.tone %} class="summary-tone summary-{{ c.tone }}"{% endif %}>{{ c.value }}{% if c.title %}<span class="sr-only"> ({{ c.title }})</span>{% endif %}{% if c.flag %} {% include "suno/_flag.html" with text=c.flag only %}{% endif %}</strong>{% if c.tone_label or c.note %}<small>{% if c.tone_label %}<b class="bg-label ctl-{{ c.tone }}">{{ c.tone_label }}</b>{% endif %}{% if c.tone_label and c.note %} · {% endif %}{{ c.note }}</small>{% endif %}</article>{% endfor %}
+</section>
+{% endif %}

@@ -76,6 +76,7 @@ from .field_progress import format_pct, progress_records
 from .importer import ImportRejected, apply_import, discard_import, stage_import
 from .mspdi import MAX_BYTES
 from .schedule import ScheduleRow, build_schedule, filter_rows
+from .summary import schedule_cards
 
 #: Registros validados más recientes cuyas cantidades muestra la ficha de tarea.
 QUANTITY_HISTORY_RECORDS = 50
@@ -251,6 +252,7 @@ def schedule(request: HttpRequest, project_id: UUID) -> HttpResponse:
         {
             **_project_context(ctx, project),
             "schedule": data,
+            "cards": schedule_cards(data.total),  # D3 (ADR-0061)
             "rows": rows,
             "filters": filters,
             "responsible_choices": responsible_choices,

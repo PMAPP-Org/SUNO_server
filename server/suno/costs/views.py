@@ -63,6 +63,7 @@ from .ledger import (
     ledger_page,
 )
 from .services import APPROVED_IS_FINAL, CostRejected
+from .summary import ledger_cards
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -134,6 +135,7 @@ def ledger_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
             **_context(ctx, project),
             "filters": filters,
             "page": page,
+            "cards": ledger_cards(page),  # D3 (ADR-0061)
             "catalog": catalog,
             "statuses": CostStatus.choices,
             "kinds": CostKind.choices,

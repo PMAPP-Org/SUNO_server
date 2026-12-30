@@ -201,6 +201,9 @@ class LedgerPage:
     count: int
     #: Aprobados por tipo, más los automáticos.
     totals: tuple[tuple[str, Decimal], ...]
+    #: Lo automático sin ítem (equipos sin ítem y transporte), con los filtros: lo que el control
+    #: cuenta como «sin asignar». Sale de las líneas ya cargadas, sin consultas (ADR-0061).
+    unassigned: Decimal = Decimal(0)
 
     @property
     def total(self) -> Decimal:
@@ -482,6 +485,10 @@ def ledger_page(
         pages=pages,
         count=count,
         totals=kind_totals(ctx, project, filters, catalog, automatic),
+        unassigned=sum(
+            (line.amount for line in automatic if line.assignment == UNASSIGNED_LABEL),
+            Decimal(0),
+        ),
     )
 
 

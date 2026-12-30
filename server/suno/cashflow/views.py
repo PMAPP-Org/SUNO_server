@@ -32,6 +32,7 @@ from .calc import Cashflow, Deviation, deviation
 from .chart import build_chart
 from .export import workbook
 from .loader import last_closed_cashflow, load_cashflow
+from .summary import cashflow_cards, cashflow_notices
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 TEMPLATE = "suno/cashflow/dashboard.html"
@@ -76,6 +77,9 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
                 f"{label(found.months[0])} a {label(found.months[-1])}" if found else ""
             ),
             "chart": build_chart(flow.rows),
+            # D3 y D4 (ADR-0061): tarjetas arriba y la franja de avisos.
+            "cards": cashflow_cards(flow),
+            "notices": cashflow_notices(flow),
         },
     )
 

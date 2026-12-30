@@ -154,6 +154,17 @@ class BudgetListTests(BudgetViewTestCase):
                 self.assertContains(response, text)
         self.assertNotContains(response, 'name="name"')
 
+    def test_summary_cards(self) -> None:
+        # D3 (ADR-0061): total vigente, total contractual y la versión vigente con su fecha.
+        self.budget_v1_v2()
+        self.as_user(self.viewer)
+        html = self.client.get(self.base).content.decode()
+        top = html[html.index("summary-cards") : html.index("Presupuestos del proyecto</h2>")]
+        self.assertIn('<strong title="$10.510.555,00">$10,5\u00a0M', top)
+        self.assertIn('<strong title="$11.042.735,00">$11\u00a0M', top)
+        self.assertIn("<span>Versión vigente</span><strong>v2</strong>", top)
+        self.assertIn("Aplicada el ", top)
+
     def test_admin_creates_a_budget_and_it_is_audited(self) -> None:
         self.as_user(self.admin)
         response = self.client.post(
@@ -221,6 +232,18 @@ class ComparisonPageTests(BudgetViewTestCase):
         self.assertContains(by_chapter, "Cerramiento provisional")
         self.assertNotContains(by_chapter, "Formaleta")
         self.assertEqual(self.client.get(self.url, {"capitulo": "basura"}).status_code, 200)
+
+    def test_export_is_a_button_of_the_tab_row(self) -> None:
+        # ADR-0060 lo dejó para la entrega 3: sale del formulario de filtros (ADR-0061).
+        self.as_user(self.viewer)
+        html = self.client.get(self.url).content.decode()
+        actions = html[html.index('class="module-actions"') :]
+        self.assertIn(
+            f'<a class="button secondary" href="{self.url}exportar.xlsx">Exportar la comparación',
+            actions[: actions.index("</div>")],
+        )
+        form = html[html.index('class="pj-filters"') : html.index("</form>")]
+        self.assertNotIn("Exportar", form)
 
     def test_empty_budget(self) -> None:
         empty = make_budget(self.project, self.admin, name="Vacío")

@@ -100,6 +100,7 @@ from .queries import (
     tab_alerts,
 )
 from .services import ContractRejected
+from .summary import contract_cards, contract_notices, flag_rows
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -157,6 +158,8 @@ def contract_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
     ctx = _ctx(request)
     project = get_contracts_project(ctx, project_id)
     filters = ListFilters.from_query(request.GET)
+    rows = contract_rows(ctx, project, filters)
+    alerts = tab_alerts(ctx, project, load_catalog(ctx, project))
     return _render(
         request,
         ctx,
@@ -164,8 +167,13 @@ def contract_list(request: HttpRequest, project_id: UUID) -> HttpResponse:
         {
             **_context(ctx, project),
             "filters": filters,
-            "rows": contract_rows(ctx, project, filters),
-            "alerts": tab_alerts(ctx, project, load_catalog(ctx, project)),
+            # D3 y D4 (ADR-0061): tarjetas, franja de avisos y la marca «⚠» de cada fila.
+            "rows": flag_rows(rows, alerts),
+            "alerts": alerts,
+            "cards": contract_cards(rows, alerts),
+            "notices": contract_notices(
+                alerts, lambda pk: reverse("contracts:detail", args=[project.pk, pk])
+            ),
             "kinds": ContractKind.choices,
             "statuses": ContractStatus.choices,
         },

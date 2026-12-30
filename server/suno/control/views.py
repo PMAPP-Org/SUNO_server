@@ -20,6 +20,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -38,6 +39,7 @@ from .earned_value import BreakdownRow, ControlResult, compute, worst_cost_first
 from .export import control_workbook
 from .loader import load_control_input
 from .periods import DEFAULT_KIND, PERIOD_KINDS, PeriodRangeError, range_message
+from .summary import control_cards, control_notices
 
 BREAKDOWN_TABS = {
     "capitulo": "Por capítulo",
@@ -118,6 +120,16 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
         for row in rows
         if row.item_id is not None and committed.get(row.item_id, Decimal(0)) > row.bac
     ]
+    # Pieza 7a: los cuatro EAC con su rango y, si el corte cae en un mes cerrado, la foto
+    # oficial (lo de esta página es el cálculo vivo; ⚑D11). Sin costo al corte no hay rango:
+    # la tarjeta no lo anuncia y la tabla no se pinta.
+    estimates = (
+        live_range(ctx, project, result)
+        if costs and result and result.cost and not result.cost.empty
+        else None
+    )
+    # El aviso de borradores enlaza al libro solo para quien lo puede abrir (lee costos).
+    drafts = f"{reverse('costs:list', args=[project.pk])}?estado=draft" if costs else ""
     return _render(
         request,
         ctx,
@@ -137,13 +149,11 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "curve": build_s_curve(result.periods, result.indicators.bac) if result else None,
             "can_export_control": can_export_budgets(ctx, ctx.org_id),
             "error": error,
-            # Pieza 7a: los cuatro EAC con su rango y, si el corte cae en un mes cerrado, la foto
-            # oficial (lo de esta página es el cálculo vivo; ⚑D11). Sin costo al corte no hay
-            # rango: la tarjeta no lo anuncia y la tabla no se pinta.
-            "estimates": (
-                live_range(ctx, project, result)
-                if costs and result and result.cost and not result.cost.empty
-                else None
+            "estimates": estimates,
+            # D3 y D4 (ADR-0061): las tarjetas de arriba y la franja de avisos bajo las pestañas.
+            "cards": control_cards(result, estimates),
+            "notices": control_notices(
+                result, committed_over_budget=over_budget, drafts_url=drafts
             ),
             "official": official_link(ctx, project, options.cut) if costs else None,
         },

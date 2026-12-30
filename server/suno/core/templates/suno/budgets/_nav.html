@@ -1,4 +1,4 @@
-{% load menu_tags %}{% module_tabs "budgets" active="budgets" %}{% if can_manage_budgets %}<a class="button secondary" href="{% url 'budgets:import' project.pk budget.pk %}"{% if sub == "import" %} aria-current="page"{% endif %}>Importar Excel</a>{% endif %}{% endmodule_tabs %}
+{% load menu_tags %}{% module_tabs "budgets" active="budgets" %}{% if can_manage_budgets %}<a class="button secondary" href="{% url 'budgets:import' project.pk budget.pk %}"{% if sub == "import" %} aria-current="page"{% endif %}>Importar Excel</a>{% endif %}{% if sub == "compare" and can_export_budgets and data.current %}<a class="button secondary" href="{% url 'budgets:export' project.pk budget.pk %}">Exportar la comparación completa (Excel)</a>{% endif %}{% endmodule_tabs %}
 <section class="bg-head">
   <p class="editorial-label"><a href="{% url 'budgets:list' project.pk %}">Presupuestos</a></p>
   <h2>{{ budget.name }}{% if budget.code %} <small class="pj-muted">{{ budget.code }}</small>{% endif %}</h2>

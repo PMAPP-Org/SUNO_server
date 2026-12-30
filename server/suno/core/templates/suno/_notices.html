@@ -1,0 +1,8 @@
+{% if notices %}{% with total=notices|length %}
+<details class="notices">
+  <summary><span aria-hidden="true">⚠</span> {{ total }} aviso{{ total|pluralize }} · Ver</summary>
+  <ul class="notices-list">
+    {% for n in notices %}<li class="notice notice-{{ n.level }}">{% if n.level == "important" %}<span class="notice-level">{{ n.level_label }}</span> {% endif %}{% if n.has_detail %}<details><summary>{% if n.url %}<a href="{{ n.url }}">{{ n.text }}</a>{% else %}{{ n.text }}{% endif %}</summary>{% if n.template %}{% include n.template %}{% else %}<ul>{% for item in n.items %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}</details>{% elif n.url %}<a href="{{ n.url }}">{{ n.text }}</a>{% else %}{{ n.text }}{% endif %}</li>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+  </ul>
+</details>
+{% endwith %}{% endif %}

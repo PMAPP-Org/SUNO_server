@@ -344,3 +344,108 @@ class ControlCostTests(TestCase):
         self.assertNotContains(
             self.client.get(self.base + AT_CUT + "&desglose=item"), "Comprometido en contratos"
         )
+
+
+@skip_without_db
+class ControlSummaryTests(TestCase):
+    """D3 y D4 (ADR-0061): tarjetas arriba, avisos bajo las pestañas, detalle plegado y el Excel
+    como botón de la fila. EV 900.000 de BAC 5.400.000; SPI 0,22 (rojo); CPI 0,75 (rojo)."""
+
+    def setUp(self) -> None:
+        self.world, self.budget = cost_world()
+        self.concrete = item(self.budget, "2.1")
+        plan(self.world, 3, self.concrete, "4")
+        plan(self.world, 5, self.concrete, "8")
+        self.world.approve(quantity_record(self.world, 5, quantity_row(self.concrete, "2")))
+        cost_entry(
+            self.world,
+            amount="1200000.00",
+            status=CostStatus.APPROVED,
+            scope=CostScope.ITEM,
+            items=(self.concrete,),
+            chapter=item(self.budget, "2"),
+            task=self.world.task(5),
+        )
+        steel = item(self.budget, "2.2")  # ejecutado fuera del plan: un aviso
+        self.world.approve(quantity_record(self.world, 3, quantity_row(steel, "10"), hours=1))
+        self.base = f"/plataforma/proyectos/{self.world.project.pk}/control/"
+        self.client.force_login(self.world.admin)
+
+    def page(self, query: str = AT_CUT) -> str:
+        return self.client.get(self.base + query).content.decode()
+
+    def test_five_cards_with_short_amounts_and_full_values(self) -> None:
+        html = self.page()
+        top = html[html.index('class="metrics-strip summary-cards') : html.index("ctl-figure")]
+        for label in ("BAC vigente", "% ganado", "SPI (cronograma)", "CPI (costo)", "EAC por CPI"):
+            with self.subTest(label=label):
+                self.assertIn(f"<span>{label}</span>", top)
+        self.assertIn("summary-n5", top)
+        self.assertIn('<strong title="$5.400.000,00">$5,4\u00a0M', top)
+        self.assertIn('<strong title="$7.200.000,00">$7,2\u00a0M', top)  # EAC por CPI
+        self.assertIn("16,7\u00a0%", top)
+        # SPI y CPI en rojo, con la marca y su detalle (D4, nivel 1).
+        self.assertIn('class="summary-tone summary-red">0,22', top)
+        self.assertIn('class="summary-tone summary-red">0,75', top)
+        self.assertIn('title="SPI por debajo de 0,85', top)
+        self.assertIn('title="CPI por debajo de 0,85', top)
+
+    def test_nothing_is_lost_in_the_detail(self) -> None:
+        html = self.page()
+        detail = html[html.index('<details class="pj-panel ctl-detail">') :]
+        for text in (
+            "$4.050.000,00",  # PV
+            "$900.000,00",  # EV
+            "−$3.150.000,00",  # SV
+            "Costo real directo (AC)",
+            "$1.200.000,00",
+            "Rendimiento necesario para terminar en presupuesto",  # TCPI
+            "Administración",
+            'id="cl-range"',  # los 4 métodos de EAC
+            "Tabla de la curva",
+            "Desglose a la fecha de corte",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(text, detail)
+        # El desglose va plegado; abierto al cambiar de pestaña o de orden.
+        self.assertIn('<details class="pj-panel ctl-breakdown-panel">', html)
+        self.assertIn(
+            '<details class="pj-panel ctl-breakdown-panel" open>',
+            self.page(AT_CUT + "&desglose=item"),
+        )
+
+    def test_notices_under_the_tabs_and_not_at_the_bottom(self) -> None:
+        html = self.page()
+        tabs = html.index('class="module-tabs"')
+        strip = html.index('<details class="notices">')
+        self.assertLess(tabs, strip)
+        self.assertLess(strip, html.index('class="pj-filters"'))
+        self.assertIn("⚠</span> 2 avisos · Ver", html)
+        # Más grave primero: lo que no suma al control antes de la nota.
+        self.assertLess(
+            html.index("Ejecutado fuera del plan (1)"), html.index("Tareas medidas por %")
+        )
+        self.assertNotIn('id="ctl-warnings-title"', html)
+        self.assertNotIn('id="ctl-cost-warnings-title"', html)
+        self.assertEqual(html.count('class="notices"'), 1)
+
+    def test_export_is_a_button_of_the_tab_row_with_the_cut(self) -> None:
+        html = self.page(AT_CUT + "&periodo=semana")
+        actions = html[
+            html.index('class="module-actions"') : html.index(
+                "</div>", html.index('class="module-actions"')
+            )
+        ]
+        self.assertIn(
+            'class="button secondary" href="'
+            f'{self.base}control.xlsx?corte=2026-03-20&amp;periodo=semana">Exportar a Excel</a>',
+            actions,
+        )
+        form = html[html.index('class="pj-filters"') : html.index("</form>")]
+        self.assertNotIn("Exportar", form)
+
+    def test_without_costs_three_cards(self) -> None:
+        self.client.force_login(self.world.supervisor)
+        html = self.page()
+        self.assertIn("summary-n3", html)
+        self.assertNotIn("CPI (costo)", html)

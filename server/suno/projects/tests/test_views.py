@@ -363,3 +363,24 @@ class ExportTests(ViewTestCase):
         self.import_v1()
         self.as_user(self.viewer)
         self.assertEqual(self.client.get(f"{BASE}{self.project.pk}/exportar.xlsx").status_code, 403)
+        self.assertNotContains(self.client.get(f"{BASE}{self.project.pk}/"), "Exportar cronograma")
+
+    def test_export_is_a_button_of_the_tab_row_with_the_cut(self) -> None:
+        # ADR-0060 lo dejó para la entrega 3: sale del formulario de filtros (ADR-0061).
+        self.import_v1()
+        self.as_user(self.supervisor)
+        url = f"{BASE}{self.project.pk}/"
+        html = self.client.get(url + "?corte=2026-03-10").content.decode()
+        actions = html[html.index('class="module-actions"') :]
+        self.assertIn(
+            f'<a class="button secondary" href="{url}exportar.xlsx?corte=2026-03-10">'
+            "Exportar cronograma completo (Excel)</a>",
+            actions[: actions.index("</div>")],
+        )
+        form = html[html.index('class="pj-filters"') : html.index("</form>")]
+        self.assertNotIn("Exportar", form)
+        # Las tarjetas de avance salen del parcial común (D3).
+        self.assertIn("<span>% programado</span>", html)
+        self.assertIn('aria-label="Avance del proyecto"', html)
+        # Gantt e Historial no pintan el botón: es de la tabla de actividades.
+        self.assertNotContains(self.client.get(url + "gantt/"), "Exportar cronograma")
