@@ -39,12 +39,13 @@ def signed(value: Any) -> str:
     return "" if parts is None else f"{parts[0]}{parts[1]}"
 
 
-# Escalas de `money_short`, de mayor a menor: (desde, divisor, decimales, sufijo). El espacio
-# antes del sufijo es de no separación, para que «$1,2 mil M» no se parta en una tarjeta.
+# Escalas de `money_short`, de mayor a menor: (desde, divisor, decimales, sufijo). Todo lo
+# grande va en millones, como se lee en obra («$5.775 M»), con un decimal por debajo de 100 M.
+# El espacio antes del sufijo es de no separación, para que «$5.775 M» no se parta.
 NBSP = "\u00a0"
 _SHORT_SCALES: tuple[tuple[Decimal, Decimal, int, str], ...] = (
-    (Decimal(10) ** 9, Decimal(10) ** 9, 1, f"{NBSP}mil{NBSP}M"),
-    (Decimal(10) ** 6, Decimal(10) ** 6, 0, f"{NBSP}M"),
+    (Decimal(10) ** 8, Decimal(10) ** 6, 0, f"{NBSP}M"),
+    (Decimal(10) ** 6, Decimal(10) ** 6, 1, f"{NBSP}M"),
     (Decimal(10) ** 3, Decimal(10) ** 3, 0, f"{NBSP}mil"),
     (Decimal(0), Decimal(1), 0, ""),
 )
@@ -62,7 +63,7 @@ def _short(amount: Decimal) -> str:
             continue
         scaled = _scale(amount, divisor, places)
         if index > 0 and scaled >= _THOUSAND:
-            # 999.600.000 redondea a «1.000 M»: se escribe en la escala de arriba, «1 mil M».
+            # 999.600 redondea a «1.000 mil»: se escribe en la escala de arriba, «1 M».
             _, divisor, places, suffix = _SHORT_SCALES[index - 1]
             scaled = _scale(amount, divisor, places)
         if scaled == scaled.to_integral_value():
@@ -74,7 +75,7 @@ def _short(amount: Decimal) -> str:
 @register.filter
 def money_short(value: Any) -> str:
     """Pesos abreviados y sin centavos, para las tarjetas de resumen (D3): `$950`, `$950 mil`,
-    `$5.775 M`, `$1,2 mil M` y `−$1.085 M`; vacío si no hay valor. El valor completo va aparte
+    `$5,8 M`, `$5.775 M` y `−$1.085 M`; vacío si no hay valor. El valor completo va aparte
     (en el `title` y en las tablas) con `money`."""
     if value is None or value == "":
         return ""

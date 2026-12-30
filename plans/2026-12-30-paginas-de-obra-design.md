@@ -121,8 +121,8 @@ Regla general:
 | Flujo de caja | Total por pagar · próximos 3 meses | El gráfico y la tabla de meses. |
 | Cronograma (Actividades) | % programado · % real · atraso (días o SPI de tiempo, según lo que ya calcula el cronograma) | La tabla de actividades. |
 
-- **Las cifras de las tarjetas se abrevian y van sin centavos**: «$5.775 M», «$1,2 mil M» y
-  «$950 mil». El valor completo va en el `title` y en las tablas.
+- **Las cifras de las tarjetas se abrevian y van sin centavos**: «$950 mil», «$5,8 M» y
+  «$5.775 M» (todo lo grande en millones, con un decimal por debajo de 100 M). El valor completo va en el `title` y en las tablas.
 - Para eso se crea un filtro nuevo `money_short` en `money_tags.py`, con pruebas de bordes:
   negativos, cero, `None` y los cambios de escala.
 - Las tablas siguen con el valor completo. Los pesos de las tablas tampoco llevan centavos
