@@ -56,10 +56,3 @@ def settings_nav(context: Any, level: str, tab: str = "", sub: str = "") -> dict
             correspondence_tabs(ctx) if level == ORGANIZATION and tab == "correspondence" else []
         ),
     }
-
-
-@register.simple_tag(takes_context=True)
-def correspondence_settings(context: Any) -> bool:
-    """¿Lleva la subnavegación de Correspondencia el enlace «Configuración»? Solo si hay alguna
-    subpestaña que cambie algo (⚑9); quien solo lee no lo ve."""
-    return bool(correspondence_tabs(web_request_context(context["request"])))

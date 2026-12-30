@@ -23,6 +23,8 @@ Cada una de esas páginas ya tenía su propia regla de acceso (`core/policies.py
 7. **Los encabezados de los módulos** pierden las pestañas que se movieron y llevan en su lugar un enlace «Configuración» a la pestaña correspondiente, solo si esa pestaña se ve.
 8. **Configuración solo para quien puede cambiar algo** (decisión del usuario, 2026-12-29; resuelve ⚑9 del plan). Una pestaña se pinta solo si la persona puede modificar algo en ella, y la entrada del menú solo si hay al menos una. Tipos de comunicación exige gestionar el directorio (`can_manage_correspondence_directory`) y Mano de obra gestionar el registro (`can_manage_labor_registry`); las demás ya solo abrían para quien cambia algo. La lectura de siempre no se quita: Tipos y el factor prestacional siguen abriendo en solo lectura por su URL (y `settings:correspondence` lleva a quien solo lee a los Tipos), pero sin pestaña, sin cabecera común y sin el enlace «Configuración» de las subnavegaciones de Correspondencia y Mano de obra.
 
+**Enmienda (2026-12-29, decisión del usuario):** a la configuración **solo se entra por ⚙ Configuración**. Las subnavegaciones de Correspondencia (de la obra y de la organización), Mano de obra y la Matriz ya no llevan el enlace «Configuración», y la ayuda de importar la matriz nombra los niveles de ubicación sin enlace. Las URL siguen abriendo con sus permisos de siempre: esto es navegación, no control de acceso.
+
 ## Consecuencias
 
 - Los enlaces y marcadores viejos siguen funcionando; los navegadores recuerdan el 301.

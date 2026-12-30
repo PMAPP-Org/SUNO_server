@@ -45,7 +45,8 @@ class SettingsPageTests(TestCase):
                      "10 días hábiles", "No requiere respuesta"):  # fmt: skip
             with self.subTest(text=text):
                 self.assertContains(page, text, html=False)
-        self.assertContains(self.client.get(self.root), 'href="' + self.url + '"', html=False)
+        # Solo se entra por ⚙ Configuración (decisión del usuario, 2026-12-29).
+        self.assertNotContains(self.client.get(self.root), 'href="' + self.url + '"', html=False)
 
     def test_prefix(self) -> None:
         self.client.post(self.url, {"accion": "prefijo", "prefix": "int-7"})

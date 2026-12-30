@@ -4,6 +4,5 @@
   {% if can_create_correspondence %}<a href="{% url 'correspondence:new' project.pk %}" {% if sub == "new" %}aria-current="page"{% endif %}>Nueva comunicación</a>{% endif %}
   <a href="{% url 'correspondence_org:followup' %}">Mis pendientes</a>
   <a href="{% url 'correspondence:inbox' project.pk %}" {% if sub == "inbox" %}aria-current="page"{% endif %}>Por clasificar{% if inbox_count %} ({{ inbox_count }}){% endif %}</a>
-  {% if can_manage_terms %}<a href="{% url 'correspondence:settings' project.pk %}">Configuración</a>{% endif %}
   <a href="{% url 'correspondence_org:directory' %}">Directorio</a>
 </nav>
