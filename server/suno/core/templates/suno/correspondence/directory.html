@@ -23,7 +23,7 @@
       <tbody>
       {% for e in page.object_list %}
         <tr>
-          <td class="pj-name"><a href="{% url 'correspondence_org:entity' e.pk %}">{{ e.name }}</a></td>
+          <td class="pj-name"><a class="row-link" href="{% url 'correspondence_org:entity' e.pk %}">{{ e.name }}</a></td>
           <td>{{ e.get_role_display }}</td>
           <td>{{ e.tax_id|default:"—" }}</td>
           <td class="pj-wrap">{{ e.email_domains|join:", "|default:"—" }}</td>

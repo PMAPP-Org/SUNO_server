@@ -11,7 +11,7 @@
     <tbody>
     {% for s in summaries %}
       <tr>
-        <td class="pj-name"><a href="{% url 'budgets:detail' project.pk s.budget.pk %}"><strong>{{ s.budget.name }}</strong></a>{% if s.budget.code %} <small class="pj-muted">{{ s.budget.code }}</small>{% endif %}</td>
+        <td class="pj-name"><a class="row-link" href="{% url 'budgets:detail' project.pk s.budget.pk %}"><strong>{{ s.budget.name }}</strong></a>{% if s.budget.code %} <small class="pj-muted">{{ s.budget.code }}</small>{% endif %}</td>
         <td class="num">{{ s.contractual_total|floatformat:"2g"|default:"—" }}</td>
         <td class="num">{{ s.current_total|floatformat:"2g"|default:"—" }}</td>
         <td class="num">{% if s.diff is not None %}{{ s.diff|floatformat:"2g" }}{% else %}—{% endif %}</td>

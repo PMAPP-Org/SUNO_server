@@ -24,7 +24,7 @@
     <tbody>
     {% for w in page.object_list %}
       <tr>
-        <td class="pj-name"><a href="{% url 'labor_registry:worker' w.pk %}">{{ w.full_name }}</a></td>
+        <td class="pj-name"><a class="row-link" href="{% url 'labor_registry:worker' w.pk %}">{{ w.full_name }}</a></td>
         <td>{{ w.masked_document }}</td>
         <td class="pj-wrap">{{ w.position|default:"—" }}</td>
         <td>{{ w.hired_on|date:"d/m/Y" }}</td>

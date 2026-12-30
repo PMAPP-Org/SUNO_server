@@ -23,7 +23,7 @@
       <caption class="sr-only">Entregas de la serie</caption>
       <thead><tr><th scope="col">Código</th><th scope="col">Fecha de entrega</th><th scope="col">Estado</th><th scope="col">Responsable</th></tr></thead>
       <tbody>{% for row, label, signal in rows %}<tr>
-        <td><a href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a>{% if row.detached %} <small class="cl-note">cambiado a mano</small>{% endif %}</td>
+        <td><a class="row-link" href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a>{% if row.detached %} <small class="cl-note">cambiado a mano</small>{% endif %}</td>
         <td data-label="Fecha de entrega">{{ row.due_on|date:"d/m/Y" }}</td>
         <td data-label="Estado"><span class="co-state {% if signal %}co-signal-{{ signal.code }}{% else %}co-{{ row.state }}{% endif %}">{% if signal and signal.code != "ok" %}{{ signal.text }}{% else %}{{ label }}{% endif %}</span></td>
         <td class="pj-wrap" data-label="Responsable">{{ row.assignee|default:"Sin responsable" }}</td>

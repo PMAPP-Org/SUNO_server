@@ -32,7 +32,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Número</th><th>Fecha</th><th>Sale de</th><th>Entra a</th><th class="num">Valor</th></tr></thead>
-    <tbody>{% for t in rows %}<tr><td><a href="{% url 'materials:transfer' project.pk t.pk %}">{{ t.code }}</a></td><td>{{ t.moved_on|date:"d/m/Y" }}</td><td class="pj-wrap">{{ t.source.name }}</td><td class="pj-wrap">{{ t.target.name }}</td><td class="num">{{ t.total|signed }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for t in rows %}<tr><td><a class="row-link" href="{% url 'materials:transfer' project.pk t.pk %}">{{ t.code }}</a></td><td>{{ t.moved_on|date:"d/m/Y" }}</td><td class="pj-wrap">{{ t.source.name }}</td><td class="pj-wrap">{{ t.target.name }}</td><td class="num">{{ t.total|signed }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% else %}<p class="pj-empty">No hay traslados.</p>{% endif %}

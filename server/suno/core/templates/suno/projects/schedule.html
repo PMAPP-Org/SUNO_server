@@ -44,7 +44,7 @@
       {% with t=row.task ind=row.indicators %}
       <tr data-id="{{ t.pk }}"{% if t.parent_id %} data-parent="{{ t.parent_id }}"{% endif %} class="{% if t.outline_level == 1 %}pj-stage{% elif t.is_summary %}pj-summary{% endif %}{% if t.is_critical %} pj-critical{% endif %}">
         <td>{{ t.wbs }}</td>
-        <td class="pj-name" style="padding-left: {{ t.outline_level }}em">{% if t.is_summary %}<button type="button" class="pj-toggle" data-toggle aria-expanded="true" aria-label="Plegar {{ t.name }}">▾</button> {% endif %}<a href="{% url 'projects:task' project.pk t.pk %}">{{ t.name }}</a>{% if t.is_milestone %} <span role="img" aria-label="hito">◆</span>{% endif %}{% if t.is_critical %} <span class="pj-badge">crítica</span>{% endif %}</td>
+        <td class="pj-name" style="padding-left: {{ t.outline_level }}em">{% if t.is_summary %}<button type="button" class="pj-toggle" data-toggle aria-expanded="true" aria-label="Plegar {{ t.name }}">▾</button> {% endif %}<a class="row-link" href="{% url 'projects:task' project.pk t.pk %}">{{ t.name }}</a>{% if t.is_milestone %} <span role="img" aria-label="hito">◆</span>{% endif %}{% if t.is_critical %} <span class="pj-badge">crítica</span>{% endif %}</td>
         <td class="pj-wrap">{{ row.executors|join:", "|default:"—" }}</td>
         <td class="pj-wrap">{% for u in row.responsibles %}{{ u.display_name|default:u.username }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
         <td>{{ t.start|date:"d/m/y"|default:"—" }}</td>

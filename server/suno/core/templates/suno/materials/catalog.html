@@ -22,7 +22,7 @@
     <tbody>
     {% for m in page.object_list %}
       <tr>
-        <td>{% if can_manage_catalog %}<a href="{% url 'materials_catalog:edit' m.pk %}">{{ m.code }}</a>{% else %}{{ m.code }}{% endif %}</td>
+        <td>{% if can_manage_catalog %}<a class="row-link" href="{% url 'materials_catalog:edit' m.pk %}">{{ m.code }}</a>{% else %}{{ m.code }}{% endif %}</td>
         <td class="pj-name">{{ m.name }}</td><td>{{ m.unit }}</td><td class="pj-wrap">{{ m.category|default:"—" }}</td>
         <td>{% if m.active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td>
       </tr>

@@ -32,7 +32,7 @@
       <tbody>
       {% for row, state_label, signal, assignee, shift in rows %}
         <tr>
-          <td><a href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a></td>
+          <td><a class="row-link" href="{% url 'correspondence:deliverable' project.pk row.pk %}">{{ row.code }}</a></td>
           <td class="pj-name" data-label="Qué">{{ row.title|truncatechars:120 }}{% if row.series_id %} <small class="cl-note">Serie</small>{% endif %}</td>
           <td class="co-side" data-label="Quién entrega">{{ row.get_direction_display }}</td>
           <td class="pj-wrap" data-label="Contraparte">{{ row.counterpart_entity.name }}</td>

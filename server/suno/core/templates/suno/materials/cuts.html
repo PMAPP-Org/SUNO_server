@@ -26,7 +26,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Corte</th><th>Periodo</th><th class="num">Total</th><th>Estado</th></tr></thead>
-    <tbody>{% for c in rows %}<tr><td><a href="{% url 'materials:cut' project.pk c.pk %}">{{ c.code }}</a></td><td>{{ c.period_start|date:"d/m/Y" }} – {{ c.period_end|date:"d/m/Y" }}</td><td class="num">{{ c.total|signed }}</td><td><span class="bg-label mat-{{ c.status }}">{{ c.get_status_display }}</span></td></tr>{% endfor %}</tbody>
+    <tbody>{% for c in rows %}<tr><td><a class="row-link" href="{% url 'materials:cut' project.pk c.pk %}">{{ c.code }}</a></td><td>{{ c.period_start|date:"d/m/Y" }} – {{ c.period_end|date:"d/m/Y" }}</td><td class="num">{{ c.total|signed }}</td><td><span class="bg-label mat-{{ c.status }}">{{ c.get_status_display }}</span></td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% else %}<p class="pj-empty">Todavía no hay cortes.</p>{% endif %}

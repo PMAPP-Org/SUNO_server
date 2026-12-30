@@ -114,7 +114,7 @@
     <tbody>
     {% for row, committed in rows %}
       <tr>
-        <td class="pj-name">{% if row.task_id %}<a href="{% url 'projects:task' project.pk row.task_id %}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.cost.group %}<br><small class="ctl-group">Índice del grupo: {{ row.cost.group }}</small>{% endif %}</td>
+        <td class="pj-name">{% if row.task_id %}<a class="row-link" href="{% url 'projects:task' project.pk row.task_id %}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.cost.group %}<br><small class="ctl-group">Índice del grupo: {{ row.cost.group }}</small>{% endif %}</td>
         <td class="num">{{ row.bac|signed }}</td>
         <td class="num">{{ row.measure.pv|signed }}</td>
         <td class="num">{{ row.measure.ev|signed }}</td>

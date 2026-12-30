@@ -5,7 +5,7 @@
     <tbody>
     {% for line in rows %}
       <tr>
-        <td>{% if line.is_deliverable %}<a href="{% url 'correspondence:deliverable' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% else %}<a href="{% url 'correspondence:detail' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% endif %}</td>
+        <td>{% if line.is_deliverable %}<a class="row-link" href="{% url 'correspondence:deliverable' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% else %}<a class="row-link" href="{% url 'correspondence:detail' line.item.project_id line.item.pk %}">{{ line.number }}</a>{% endif %}</td>
         <td data-label="Clase">{{ line.kind_label }}</td>
         <td class="pj-wrap" data-label="Obra">{{ line.item.project.name }}</td>
         <td class="co-side" data-label="Sentido">{{ line.obligation }}</td>

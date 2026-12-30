@@ -16,7 +16,7 @@
       {% for rule in rows %}
         <tr>
           <td class="num">{{ forloop.counter }}</td>
-          <td class="pj-name"><a href="{% url 'correspondence_org:rule_edit' rule.pk %}">{{ rule.name }}</a></td>
+          <td class="pj-name"><a class="row-link" href="{% url 'correspondence_org:rule_edit' rule.pk %}">{{ rule.name }}</a></td>
           <td class="pj-wrap">{{ rule.get_folder_display }}{% if rule.account %} · {{ rule.account.address }}{% endif %}{% if rule.party_email %} · {{ rule.party_email }}{% endif %}{% if rule.party_domain %} · @{{ rule.party_domain }}{% endif %}{% if rule.party_entity %} · {{ rule.party_entity.name }}{% endif %}{% if rule.subject_terms %} · asunto: {{ rule.subject_terms|join:", " }}{% endif %}</td>
           <td class="pj-wrap">{{ rule.project.name }} · {{ rule.type.name }}</td>
           <td>{{ rule.get_action_display }}</td>

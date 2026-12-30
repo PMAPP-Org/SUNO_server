@@ -18,7 +18,7 @@
   {% if contacts %}
   <div class="pj-scroll"><table class="pj-table">
     <thead><tr><th scope="col">Nombre</th><th scope="col">Cargo</th><th scope="col">Correo</th><th scope="col">Teléfono</th><th scope="col">Estado</th></tr></thead>
-    <tbody>{% for c in contacts %}<tr><td>{% if can_manage_directory %}<a href="{% url 'correspondence_org:contact_edit' c.pk %}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</td><td class="pj-wrap">{{ c.position|default:"—" }}</td><td>{{ c.email|default:"—" }}</td><td>{{ c.phone|default:"—" }}</td><td>{% if c.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for c in contacts %}<tr><td>{% if can_manage_directory %}<a class="row-link" href="{% url 'correspondence_org:contact_edit' c.pk %}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</td><td class="pj-wrap">{{ c.position|default:"—" }}</td><td>{{ c.email|default:"—" }}</td><td>{{ c.phone|default:"—" }}</td><td>{% if c.is_active %}Activo{% else %}<span class="pj-muted">Inactivo</span>{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="cl-empty">Sin contactos.</p>{% endif %}
 </section>
@@ -32,7 +32,7 @@
   {% if rows %}
   <div class="pj-scroll"><table class="pj-table">
     <thead><tr><th scope="col">Obra</th><th scope="col">Radicado</th><th scope="col">Fecha</th><th scope="col">Sentido</th><th scope="col">Asunto</th><th scope="col">Estado</th><th scope="col">Fecha límite</th></tr></thead>
-    <tbody>{% for row, party, state, state_label in rows %}<tr><td class="pj-wrap">{{ row.project.name }}</td><td><a href="{% url 'correspondence:detail' row.project_id row.pk %}">{{ row.filing_number }}</a></td><td>{{ row.received_on|date:"d/m/Y" }}</td><td>{{ row.get_direction_display }}</td><td class="pj-name">{{ row.subject }}</td><td><span class="co-state co-{{ state }}">{{ state_label }}</span></td><td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for row, party, state, state_label in rows %}<tr><td class="pj-wrap">{{ row.project.name }}</td><td><a class="row-link" href="{% url 'correspondence:detail' row.project_id row.pk %}">{{ row.filing_number }}</a></td><td>{{ row.received_on|date:"d/m/Y" }}</td><td>{{ row.get_direction_display }}</td><td class="pj-name">{{ row.subject }}</td><td><span class="co-state co-{{ state }}">{{ state_label }}</span></td><td>{{ row.response_due_on|date:"d/m/Y"|default:"—" }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% else %}<p class="cl-empty">Sin comunicaciones en las obras que ves.</p>{% endif %}
 </section>

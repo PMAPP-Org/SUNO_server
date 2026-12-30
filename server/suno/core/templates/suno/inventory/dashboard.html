@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#f7f7f5">
   <title>Gestión de inventario de obra · SUNO</title>
   <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
-  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261227-dub">
-  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261229-obra">
+  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261230-e1">
+  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261230-e1">
   <link rel="stylesheet" href="{% static 'suno/css/inventory.css' %}?v=20261228-dub">
   <link rel="stylesheet" href="{% static 'suno/css/maps.css' %}?v=20261228-dub">
   <script src="{% static 'suno/js/gis-map.js' %}?v=20261226-v3" defer></script>
@@ -88,7 +88,7 @@
               {% for item in items %}
               <div class="inventory-row" role="row" data-searchable="{{ item.sku }} {{ item.name }} {{ item.category.name }}">
                 <span><strong>{{ item.sku }}</strong></span>
-                <span>{% if request.user.is_staff %}<a href="{% url 'admin:core_inventoryitem_change' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</span>
+                <span>{% if request.user.is_staff %}<a class="row-link" href="{% url 'admin:core_inventoryitem_change' item.pk %}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}</span>
                 <span>{{ item.category.name }}</span><span>{{ item.base_unit.symbol }}</span><span>{{ item.get_tracking_mode_display }}</span>
               </div>
               {% empty %}<div class="empty-row"><div><strong>Sin resultados</strong><p>Ajusta la búsqueda o registra un nuevo artículo.</p></div></div>{% endfor %}

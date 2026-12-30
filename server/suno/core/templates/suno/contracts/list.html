@@ -21,7 +21,7 @@
     <tbody>
     {% for row in rows %}
       <tr>
-        <td><a href="{% url 'contracts:detail' project.pk row.contract.pk %}">{{ row.contract.number }}</a></td>
+        <td><a class="row-link" href="{% url 'contracts:detail' project.pk row.contract.pk %}">{{ row.contract.number }}</a></td>
         <td>{{ row.contract.get_kind_display }}</td>
         <td class="pj-wrap">{{ row.contract.contractor }}</td>
         <td class="pj-name">{{ row.contract.purpose }}</td>
