@@ -16,6 +16,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -25,7 +26,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from suno.budgets.excel import MAX_BYTES, ExcelRejected, check_file_name
 from suno.closing.dates import closed_notice, last_closed_month, late_notice
 from suno.closing.months import shift
-from suno.contracts.queries import contracts_on_item, inbox_count, inbox_items
+from suno.contracts.queries import contracts_on_item, inbox_items
 from suno.core import audit
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
@@ -42,8 +43,7 @@ from suno.core.policies import (
     can_update_cost,
 )
 from suno.core.scoping import scoped_qs
-from suno.labor.queries import inbox_timesheet_count, inbox_timesheets
-from suno.materials.queries import inbox_count as material_inbox_count
+from suno.labor.queries import inbox_timesheets
 from suno.materials.queries import inbox_items as material_inbox_items
 from suno.projects.views import _ctx, _parse_uuid, _project_context, _render
 
@@ -52,6 +52,7 @@ from .access import get_costs_project, get_entry
 from .catalog import assignable_tasks, load_catalog
 from .export import ledger_workbook
 from .forms import EntryForm, initial_from, read_step
+from .inbox import others_drafts, pending_count
 from .ledger import (
     MAX_EXPORT_LINES,
     ORIGINS,
@@ -72,17 +73,7 @@ def _context(ctx: RequestContext, project: Project) -> dict[str, Any]:
     """Permisos de la pestaña y los contadores de "Por aprobar" y "Mis rechazados"."""
     can_decide = can_approve_costs(ctx, project)
     entries = scoped_qs(ctx, CostEntry).filter(project=project)
-    pending = (
-        entries.filter(status=CostStatus.DRAFT)
-        .exclude(created_by_id=ctx.user_id)
-        .exclude(updated_by_id=ctx.user_id)
-        .count()
-        + inbox_count(ctx, project)
-        + material_inbox_count(ctx, project)
-        + inbox_timesheet_count(ctx, project)
-        if can_decide
-        else 0
-    )
+    pending = pending_count(ctx, project) if can_decide else 0
     return {
         **_project_context(ctx, project),
         "can_create_cost": can_create_costs(ctx, project),
@@ -344,10 +335,7 @@ def inbox(request: HttpRequest, project_id: UUID) -> HttpResponse:
         raise PermissionDenied
     catalog = load_catalog(ctx, project)
     entries = (
-        scoped_qs(ctx, CostEntry)
-        .filter(project=project, status=CostStatus.DRAFT)
-        .exclude(created_by_id=ctx.user_id)
-        .exclude(updated_by_id=ctx.user_id)
+        others_drafts(ctx, Q(project=project))
         .select_related("created_by", "chapter", "task")
         .prefetch_related("item_links__item")
         .order_by("incurred_on", "created_at")

@@ -7,6 +7,7 @@ from django.urls import include, path
 from django.views.generic import TemplateView
 
 from config.api import api
+from suno.core.attention_views import attention_page
 from suno.core.menu_views import pick_project
 from suno.core.project_scope import select_project
 from suno.core.views import platform_home, platform_login, platform_logout
@@ -22,6 +23,8 @@ urlpatterns = [
     path("plataforma/elegir-proyecto/", select_project, name="platform_select_project"),
     # Menú lateral por áreas (ADR-0058): herramienta de obra con «Todos».
     path("plataforma/elegir-obra/<slug:slug>/", pick_project, name="platform_pick_project"),
+    # La campana (ADR-0063): lo que hay por atender en todas las obras de la persona.
+    path("plataforma/por-atender/", attention_page, name="platform_attention"),
     path("plataforma/accesos/", include("suno.core.access_urls")),
     # ⚙ Configuración (ADR-0057): cada módulo monta un nivel más arriba y cada patrón lleva su
     # ruta completa, para que sus páginas de parámetros vivan bajo `configuracion/` sin cambiar

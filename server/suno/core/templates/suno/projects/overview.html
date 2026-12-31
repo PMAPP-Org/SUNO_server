@@ -10,6 +10,13 @@
   <p class="workspace-scope">Fecha de corte<br><span>{{ project.status_date|date:"d/m/Y"|default:"sin importar" }}</span></p>
 </section>
 
+{% if shows_attention %}
+<section class="pj-panel" aria-labelledby="pj-attention" data-attention-panel>
+  <h2 id="pj-attention">Por atender</h2>
+  {% if attention_items %}{% include "suno/_attention_list.html" with items=attention_items only %}{% else %}<p class="attention-empty">Nada pendiente.</p>{% endif %}
+</section>
+{% endif %}
+
 <section class="pj-panel" aria-labelledby="pj-progress">
   <h2 id="pj-progress">Avance</h2>
   <table class="pj-table">

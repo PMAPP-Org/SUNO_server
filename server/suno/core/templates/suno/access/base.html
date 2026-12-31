@@ -9,8 +9,8 @@
   <meta name="theme-color" content="#f7f7f5">
   <title>{% block title %}Usuarios y accesos{% endblock %} · SUNO</title>
   <link rel="icon" type="image/png" href="{% static 'suno/brand/Icon_App.png' %}">
-  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261231-e3c">
-  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261231-e3c">
+  <link rel="stylesheet" href="{% static 'suno/css/tokens.css' %}?v=20261231-e5">
+  <link rel="stylesheet" href="{% static 'suno/css/web.css' %}?v=20261231-e5">
   <link rel="stylesheet" href="{% static 'suno/css/access.css' %}?v=20261227-dub">
   <script src="{% static 'suno/js/web.js' %}" defer></script>
   <script src="{% static 'suno/js/peek.js' %}" defer></script>
@@ -23,6 +23,7 @@
       <header class="workspace-topbar">
         <button class="sidebar-toggle" type="button" aria-controls="workspace-sidebar" aria-expanded="false" data-sidebar-toggle><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#menu"></use></svg><span class="sr-only">Abrir navegación</span></button>
         {% include "suno/_project_selector.html" %}
+        <div class="topbar-actions">{% include "suno/_bell.html" %}</div>
       </header>
       <main id="workspace-content" class="workspace-content">
         {% if messages %}<ul class="access-messages" role="status">{% for message in messages %}<li class="access-message access-message-{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}

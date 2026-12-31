@@ -149,6 +149,10 @@ Regla general:
      persona, solo con lo que esa persona puede ver.
    - Sin correos: los avisos son solo dentro de la aplicación (regla vigente de
      correspondencia).
+   - **Ajuste en E5 (ADR-0063):** la campana es un enlace sin número a
+     `/plataforma/por-atender/`, que agrupa por obra. Contar todo en cada página costaba 20
+     consultas (lo validado sin pagar recorre los registros de campo), así que se cuenta al
+     abrir esa página o la Ficha.
 
 ### D5. Enlaces con un color propio (opción B, petróleo)
 
@@ -215,7 +219,8 @@ del usuario.
    - ADR-0061.
 4. **E4. Curva de avance (D6).** Cálculo, vista, pestaña y pruebas. ADR-0062.
 5. **E5. Por atender y campana (D4 nivel 3).** Contadores por módulo, sección en la Ficha y
-   campana. Las consultas por módulo se acotan con la regla de cada vista. ADR-0063.
+   campana. Las consultas por módulo se acotan con la regla de cada vista. ADR-0063 (la
+   campana enlaza a la página «Por atender», sin número en cada página).
 
 ## Reglas que no cambian
 

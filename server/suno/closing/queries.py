@@ -3,7 +3,7 @@ organización, rango vivo del control y enlace a la foto oficial."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -21,7 +21,7 @@ from suno.core.policies import can_close_period, can_read_closing
 from suno.core.scoping import scoped_qs
 from suno.projects.access import visible_projects
 
-from .checks import CloseCheck, check_close_many, first_activity_month
+from .checks import CloseCheck, check_close_many, first_activity_month, first_activity_months
 from .eac import EacRange, MonthFlow, estimate_range, trend_window
 from .months import add_months, label, month_end, month_start, months_between, slug
 from .snapshot import dec
@@ -103,24 +103,63 @@ class MonthRow:
         return label(self.month)
 
 
+def _listed_months(
+    first: date | None, periods: Mapping[date, Any], today: date | None
+) -> list[date]:
+    """Los meses de la lista de cierres: del primer mes con actividad (o del primer cierre) al
+    último mes terminado, del más antiguo al más reciente."""
+    last = add_months(month_start(today or timezone.localdate()), -1)
+    starts = [m for m in (first, min(periods, default=None)) if m]
+    return months_between(min(starts), last) if starts else []
+
+
+def open_months_by_project(
+    ctx: RequestContext, projects: Sequence[Project], *, today: date | None = None
+) -> dict[UUID, int]:
+    """Cuántos meses de la lista de cierres de cada obra (`project_months`) siguen sin cerrar
+    («Abierto» o «Reabierto»): el contador «Cierres pendientes» de Por atender (ADR-0063).
+    Consultas fijas para todas las obras: las de `first_activity_months` y una de los
+    cierres."""
+    if not projects:
+        return {}
+    firsts = first_activity_months(ctx, projects)
+    statuses: dict[UUID, dict[date, str]] = {project.pk: {} for project in projects}
+    for project_id, month, status in (
+        scoped_qs(ctx, PeriodClose)
+        .filter(project__in=list(projects))
+        .values_list("project_id", "month", "status")
+    ):
+        statuses[project_id][month] = status
+    counts: dict[UUID, int] = {}
+    for project in projects:
+        found = statuses[project.pk]
+        n = sum(
+            1
+            for month in _listed_months(firsts.get(project.pk), found, today)
+            if found.get(month) != PeriodStatus.CLOSED
+        )
+        if n:
+            counts[project.pk] = n
+    return counts
+
+
 def project_months(
     ctx: RequestContext, project: Project, *, today: date | None = None
 ) -> list[MonthRow]:
     """Del primer mes de la obra (o del primer cierre) al último mes terminado, el más
     reciente primero (⚑D22). Lee de cada foto vigente solo `data.project`."""
-    last = add_months(month_start(today or timezone.localdate()), -1)
     periods = {
         period.month: period
         for period in scoped_qs(ctx, PeriodClose)
         .filter(project=project)
         .select_related("closed_by")
     }
-    starts = [m for m in (first_activity_month(ctx, project), min(periods, default=None)) if m]
-    if not starts:
+    shown = _listed_months(first_activity_month(ctx, project), periods, today)
+    if not shown:
         return []
     values = dict(_current(ctx, project).values_list("period__month", "data__project"))
     rows: list[MonthRow] = []
-    for month in reversed(months_between(min(starts), last)):
+    for month in reversed(shown):
         period = periods.get(month)
         data = values.get(month) or {}
         rows.append(

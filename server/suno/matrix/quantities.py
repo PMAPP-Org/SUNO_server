@@ -60,9 +60,60 @@ def executed_by_pair(
     `captured_from`/`captured_to`: solo los registros capturados en ese rango de fechas (en la
     zona horaria del servidor, Colombia, como el cargador del control). Lo usan las actas de
     contratos (costos, pieza 6b)."""
+    counted = _counted_records(
+        ctx,
+        task_ids=task_ids,
+        project_ids=project_ids,
+        include_pending=include_pending,
+        captured_from=captured_from,
+        captured_to=captured_to,
+    )
+    if counted is None:
+        return {}
+    totals: dict[Pair, Decimal] = defaultdict(Decimal)
+    for task_id, rows in counted.values_list("task_id", "quantities"):
+        for row in rows:
+            totals[(task_id, UUID(row["item_id"]))] += Decimal(row["quantity"])
+    return dict(totals)
+
+
+def executed_by_project(
+    ctx: RequestContext, *, project_ids: Iterable[UUID], captured_to: date
+) -> dict[UUID, dict[Pair, Decimal]]:
+    """`executed_by_pair` de varias obras a la vez, separado por obra (Por atender, ADR-0063):
+    una línea de contrato sin tareas cubre todas las del ítem **en su obra**. Una query."""
+    counted = _counted_records(
+        ctx,
+        task_ids=None,
+        project_ids=project_ids,
+        include_pending=False,
+        captured_from=None,
+        captured_to=captured_to,
+    )
+    if counted is None:
+        return {}
+    found: dict[UUID, dict[Pair, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    for project_id, task_id, rows in counted.values_list(
+        "task__project_id", "task_id", "quantities"
+    ):
+        for row in rows:
+            found[project_id][(task_id, UUID(row["item_id"]))] += Decimal(row["quantity"])
+    return {project_id: dict(pairs) for project_id, pairs in found.items()}
+
+
+def _counted_records(
+    ctx: RequestContext,
+    *,
+    task_ids: Iterable[UUID] | None,
+    project_ids: Iterable[UUID] | None,
+    include_pending: bool,
+    captured_from: date | None,
+    captured_to: date | None,
+) -> QuerySet[Record] | None:
+    """Los registros con cantidades que cuentan; `None` si el alcance pedido está vacío."""
     tasks, projects = _ids(task_ids), _ids(project_ids)
     if tasks == [] or projects == []:
-        return {}
+        return None
     records = (
         scoped_qs(ctx, Record)
         .filter(task__isnull=False, deleted_at__isnull=True)
@@ -73,12 +124,7 @@ def executed_by_pair(
         records = records.filter(captured_at__date__gte=captured_from)
     if captured_to is not None:
         records = records.filter(captured_at__date__lte=captured_to)
-    counted = not_rejected(records) if include_pending else approved(records)
-    totals: dict[Pair, Decimal] = defaultdict(Decimal)
-    for task_id, rows in counted.values_list("task_id", "quantities"):
-        for row in rows:
-            totals[(task_id, UUID(row["item_id"]))] += Decimal(row["quantity"])
-    return dict(totals)
+    return not_rejected(records) if include_pending else approved(records)
 
 
 @dataclass(frozen=True)
