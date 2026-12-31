@@ -46,6 +46,7 @@ from suno.matrix.locations import (
 )
 
 from .mspdi import MspdiError, ParsedSchedule, parse_mspdi
+from .progress_curve import parsed_snapshot
 
 #: Campos de `Task` que vienen del XML (mismo nombre en `ParsedTask`).
 TASK_FIELDS = (
@@ -366,7 +367,10 @@ def apply_import(ctx: RequestContext, import_id: UUID) -> ScheduleImport:
         imp.number = (imports.aggregate(n=Max("number"))["n"] or 0) + 1
         imp.status = ScheduleImportStatus.APPLIED
         imp.applied_at = timezone.now()
-        imp.save(update_fields=["number", "status", "applied_at"])
+        # El avance de esta versión, para la curva real del Cronograma (ADR-0062): las tareas
+        # se actualizan en sitio, así que es lo único que queda de su % por corte.
+        imp.summary = {**imp.summary, "progress": parsed_snapshot(parsed)}
+        imp.save(update_fields=["number", "status", "applied_at", "summary"])
         project.calendar = parsed.calendar.to_json()
         project.status_date = parsed.status_date
         project.save(update_fields=["calendar", "status_date"])

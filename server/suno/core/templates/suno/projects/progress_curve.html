@@ -1,0 +1,79 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Curva de avance · {{ project.name }}{% endblock %}
+{% block content %}
+{% include "suno/projects/_header.html" %}
+{% include "suno/projects/_tabs.html" %}
+{% include "suno/_notices.html" %}
+{% if error %}
+<p class="pj-warning" role="alert">{{ error }}</p>
+{% elif not curve %}
+<section class="pj-panel"><p class="pj-empty">{% if plan.items or plan.undated %}Las tareas no tienen fechas ni días hábiles con qué armar la curva. Revisa los avisos.{% else %}El proyecto no tiene cronograma: importa el XML de MS Project para ver su curva de avance.{% endif %}</p></section>
+{% else %}
+<section class="pj-panel">
+  <form method="get" class="pj-filters" aria-label="Periodos">
+    <label>Periodos <select name="periodo">{% for key, label in period_kinds.items %}<option value="{{ key }}" {% if kind == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="button" type="submit">Ver</button>
+  </form>
+</section>
+{% include "suno/_summary_cards.html" with label="Avance a la fecha de corte" %}
+<figure class="pj-panel ctl-figure" aria-labelledby="pc-curve-title">
+  <figcaption id="pc-curve-title"><strong>Curva de avance: programado y real acumulados</strong></figcaption>
+  <ul class="ctl-legend" aria-label="Leyenda">
+    <li><i class="ctl-key"></i> Programado{% if not plan.baseline %} (fechas actuales){% endif %}</li>
+    <li><i class="ctl-key ctl-key-ev"></i> Real ({{ source_label }}), un punto por versión importada</li>
+    <li><i class="ctl-key ctl-key-cut"></i> Fecha de corte</li>
+  </ul>
+  <div class="ctl-chart" style="--ctl-tick-chars: 5">
+    <div class="ctl-ticks" aria-hidden="true">{% for pos, label in drawing.ticks %}<span style="bottom: {{ pos }}%">{{ label }}</span>{% endfor %}</div>
+    <div class="ctl-plot" role="img" aria-label="Curva de avance acumulado, programado y real. Los números están en la tabla de la curva.">
+      {% for pos, label in drawing.ticks %}<i class="ctl-grid" style="bottom: {{ pos }}%"></i>{% endfor %}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <line class="ctl-cut" x1="{{ drawing.cut_x }}" x2="{{ drawing.cut_x }}" y1="0" y2="100"/>
+        <polyline class="ctl-pv" points="{{ drawing.planned_points }}"/>
+        {% if drawing.real_points %}<polyline class="ctl-ev" points="{{ drawing.real_points }}"/>{% endif %}
+      </svg>
+      {% for left, bottom in drawing.dots %}<i class="pc-dot" style="left: {{ left }}%; bottom: {{ bottom }}%"></i>{% endfor %}
+    </div>
+    <div class="ctl-xlabels" aria-hidden="true">{% for pos, label in drawing.x_labels %}<span style="left: {{ pos }}%">{{ label }}</span>{% endfor %}</div>
+  </div>
+  <p class="pj-muted ctl-source">Eje vertical: % de avance acumulado. Cada tarea pesa sus días hábiles {% if plan.baseline %}de la línea base{% else %}entre sus fechas actuales{% endif %} y avanza pareja entre su inicio y su fin. Real: {{ source_label }} de cada versión, ponderado igual.</p>
+</figure>
+<details class="ctl-table">
+  <summary>Tabla de la curva ({{ curve.rows|length }} periodos, {{ curve.points|length }} punto{{ curve.points|length|pluralize }} real{{ curve.points|length|pluralize:"es" }})</summary>
+  <div class="pj-scroll">
+  <table class="pj-table">
+    <caption class="sr-only">% programado acumulado por periodo y % real de la versión de ese periodo</caption>
+    <thead><tr><th>Periodo</th><th>Hasta</th><th class="num">% programado</th><th class="num">% real</th><th>Versión</th></tr></thead>
+    <tbody>
+    {% for row in curve.rows %}
+      <tr{% if not row.period.measured %} class="pj-muted"{% endif %}>
+        <td>{{ row.period.label }}</td>
+        <td>{{ row.period.end|date:"d/m/Y" }}</td>
+        <td class="num">{% if row.planned is not None %}{{ row.planned|floatformat:1 }}{% else %}—{% endif %}</td>
+        <td class="num">{% if row.real %}{{ row.real.pct|floatformat:1 }}{% else %}—{% endif %}</td>
+        <td>{% if row.real.number %}v{{ row.real.number }} ({{ row.real.day|date:"d/m/Y" }}){% elif row.real %}{{ row.real.day|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <table class="pj-table pc-points">
+    <caption>Puntos reales: uno por versión importada, en su fecha de corte</caption>
+    <thead><tr><th>Versión</th><th>Corte</th><th class="num">% programado</th><th class="num">% real</th><th class="num">Diferencia (pp)</th></tr></thead>
+    <tbody>
+    {% for p in curve.points %}
+      <tr>
+        <td>{% if p.number %}v{{ p.number }}{% else %}—{% endif %}</td>
+        <td>{{ p.day|date:"d/m/Y" }}</td>
+        <td class="num">{% if p.planned is not None %}{{ p.planned|floatformat:1 }}{% else %}—{% endif %}</td>
+        <td class="num">{{ p.pct|floatformat:1 }}</td>
+        <td class="num">{% if p.gap is not None %}{{ p.gap|floatformat:1 }}{% else %}—{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="pj-empty">Sin puntos reales.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
+{% endif %}
+{% endblock %}

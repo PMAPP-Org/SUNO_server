@@ -91,7 +91,7 @@ def visible(ctx: RequestContext, project: Project) -> bool:
 
 
 def _schedule(ctx: RequestContext, project: Project) -> bool:
-    """Cronograma, Gantt e Historial: `_ctx` y `get_visible_project`."""
+    """Cronograma, Gantt, Curva de avance e Historial: `_ctx` y `get_visible_project`."""
     return project_pages(ctx) and visible(ctx, project)
 
 
@@ -223,6 +223,8 @@ TOOLS: tuple[Tool, ...] = (
     Tool("schedule", "Cronograma", "activity", PLANNING, "projects:schedule", _schedule,
          slug="cronograma", tab="Actividades"),
     Tool("gantt", "Gantt", "layers", PLANNING, "projects:gantt", _schedule, slug="gantt"),
+    Tool("progress_curve", "Curva de avance", "activity", PLANNING, "projects:progress_curve",
+         _schedule, slug="curva-de-avance"),
     Tool("history", "Historial", "record", PLANNING, "projects:history", _schedule,
          slug="historial"),
     Tool("import", "Importar XML", "folder", PLANNING, "projects:import", _import,
@@ -299,7 +301,7 @@ class Module:
 
 MODULES: tuple[Module, ...] = (
     Module("schedule", "Cronograma", "activity", PLANNING, "cronograma",
-           (BY_KEY["schedule"], BY_KEY["gantt"], BY_KEY["history"]),
+           (BY_KEY["schedule"], BY_KEY["gantt"], BY_KEY["progress_curve"], BY_KEY["history"]),
            actions=(BY_KEY["import"],)),
     Module("budgets", "Presupuesto", "report", COSTS, "presupuestos",
            (BY_KEY["budgets"], BY_KEY["matrix"])),
@@ -481,6 +483,7 @@ _ACTIVE_IN_PROJECTS = {
     "list": "projects",
     "overview": "projects",
     "gantt": "gantt",
+    "progress_curve": "progress_curve",
     "history": "history",
     "import": "import",
     "import_xml": "history",
