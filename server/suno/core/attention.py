@@ -10,7 +10,7 @@ Cada contador **reutiliza la regla de su módulo** (nada nuevo de negocio):
 | Contratos vencidos | el aviso `overdue` de `contracts.queries.tab_alerts` | Contratos |
 | Validado sin pagar | el aviso `unpaid` de `tab_alerts` (uno por línea) | Contratos |
 | Costos por aprobar | el número de la pestaña «Por aprobar» (`costs.inbox`) | Por aprobar |
-| Cierres pendientes | los meses sin cerrar de la lista de Cierres (`project_months`) | Cierres |
+| Cierres pendientes | el último mes terminado, si sigue sin cerrar (`project_months`) | Cierres |
 | Correspondencia urgente | la insignia del menú (`urgent_count`) | Correspondencia |
 
 **El acceso manda.** Cada contador se calcula solo en las obras donde abre la página a la que
@@ -32,7 +32,7 @@ from uuid import UUID
 
 from django.utils import timezone
 
-from suno.closing.queries import open_months_by_project
+from suno.closing.queries import last_month_open_by_project
 from suno.contracts.queries import overdue_by_project, unpaid_by_project
 from suno.core.context import RequestContext
 from suno.core.menu import BY_KEY, COST_INBOX, Tool
@@ -57,7 +57,7 @@ def _costs(ctx: RequestContext, projects: Sequence[Project], today: date) -> Map
 
 
 def _closing(ctx: RequestContext, projects: Sequence[Project], today: date) -> Mapping[UUID, int]:
-    return open_months_by_project(ctx, projects, today=today)
+    return last_month_open_by_project(ctx, projects, today=today)
 
 
 def _mail(ctx: RequestContext, projects: Sequence[Project], today: date) -> Mapping[UUID, int]:

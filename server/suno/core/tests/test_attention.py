@@ -100,7 +100,7 @@ class CostCounterTests(Today):
         field_quantity(cw, 5, "2.1", "3", date(2026, 3, 10))
         # Por aprobar en A: un borrador de la supervisión (la administración lo decide).
         entry(world, created_by=world.supervisor)
-        # Cierres: actividad aprobada desde enero; enero y febrero quedan abiertos.
+        # Cierres: actividad aprobada desde enero; febrero (el último mes terminado) sigue abierto.
         entry(world, status=CostStatus.APPROVED, day=date(2026, 1, 10))
 
     def projects(self) -> list[Project]:
@@ -111,27 +111,41 @@ class CostCounterTests(Today):
         ctx = world.ctx()
         found = attention(ctx, self.projects())
         alerts = tab_alerts(ctx, a, load_catalog(ctx, a))
-        open_months = [row for row in project_months(ctx, a) if not row.closed]
+        last_month = project_months(ctx, a)[0]  # el más reciente primero: febrero
         self.assertEqual(
             keys(found, a),
             {
                 "overdue": sum(1 for alert in alerts if alert.kind == "overdue"),
                 "unpaid": sum(1 for alert in alerts if alert.kind == "unpaid"),
-                "closing": len(open_months),
+                "closing": 0 if last_month.closed else 1,
                 "cost_inbox": pending_count(ctx, a),
             },
         )
-        self.assertEqual(keys(found, a), {"overdue": 1, "unpaid": 2, "closing": 2, "cost_inbox": 1})
+        self.assertEqual(keys(found, a), {"overdue": 1, "unpaid": 2, "closing": 1, "cost_inbox": 1})
         # B: solo los dos vencidos (lo validado de A no cruza a la obra B).
         self.assertEqual(keys(found, self.b), {"overdue": 2})
-        self.assertEqual(total(found), 8)
+        self.assertEqual(total(found), 7)
 
-    def test_closing_a_month_and_paying_lower_the_counters(self) -> None:
+    def closing(self) -> int | None:
+        return keys(attention(self.world.ctx(), self.projects()), self.a).get("closing")
+
+    def test_closing_counts_only_the_last_finished_month(self) -> None:
+        # Varios meses viejos abiertos (desde octubre de 2025): cuenta 1, no 5.
+        entry(self.world, status=CostStatus.APPROVED, day=date(2025, 10, 10))
+        self.assertEqual(self.closing(), 1)
+        # Cerrar un mes viejo no cambia nada: febrero sigue abierto.
         mark_closed(self.world, date(2026, 1, 1))
-        found = attention(self.world.ctx(), self.projects())
-        self.assertEqual(keys(found, self.a)["closing"], 1)
+        self.assertEqual(self.closing(), 1)
+
+    def test_last_month_closed_with_older_open_is_nothing_pending(self) -> None:
+        entry(self.world, status=CostStatus.APPROVED, day=date(2025, 10, 10))
         mark_closed(self.world, date(2026, 2, 1))
-        self.assertNotIn("closing", keys(attention(self.world.ctx(), self.projects()), self.a))
+        self.assertIsNone(self.closing())
+
+    def test_without_activity_until_last_month_nothing_pending(self) -> None:
+        # B no tiene actividad: aunque su último mes no esté cerrado, no hay nada que cerrar.
+        found = attention(self.world.ctx(), self.projects())
+        self.assertNotIn("closing", keys(found, self.b))
 
     def test_nobody_decides_their_own_drafts(self) -> None:
         found = attention(self.world.ctx(self.world.supervisor), self.projects())
@@ -161,7 +175,7 @@ class CostCounterTests(Today):
         # Aunque alguien pase una obra ajena, `scoped_qs` no la cuenta.
         found = attention(self.world.ctx(), [*self.projects(), other.project])
         self.assertEqual(keys(found, other.project), {})
-        self.assertEqual(total(found), 8)
+        self.assertEqual(total(found), 7)
 
     def test_fixed_query_count_whatever_the_number_of_projects(self) -> None:
         ctx = self.world.ctx()

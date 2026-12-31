@@ -152,7 +152,8 @@ Regla general:
    - **Ajuste en E5 (ADR-0063):** la campana es un enlace sin número a
      `/plataforma/por-atender/`, que agrupa por obra. Contar todo en cada página costaba 20
      consultas (lo validado sin pagar recorre los registros de campo), así que se cuenta al
-     abrir esa página o la Ficha.
+     abrir esa página o la Ficha. «Cierres pendientes» cuenta solo el último mes terminado si
+     sigue abierto (0 o 1 por obra), decisión del usuario del 2026-12-31.
 
 ### D5. Enlaces con un color propio (opción B, petróleo)
 

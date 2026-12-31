@@ -113,11 +113,12 @@ def _listed_months(
     return months_between(min(starts), last) if starts else []
 
 
-def open_months_by_project(
+def last_month_open_by_project(
     ctx: RequestContext, projects: Sequence[Project], *, today: date | None = None
 ) -> dict[UUID, int]:
-    """Cuántos meses de la lista de cierres de cada obra (`project_months`) siguen sin cerrar
-    («Abierto» o «Reabierto»): el contador «Cierres pendientes» de Por atender (ADR-0063).
+    """1 por obra cuyo último mes terminado está en su lista de cierres (`project_months`: hay
+    actividad hasta entonces) y sigue sin cerrar («Abierto» o «Reabierto»); los meses
+    anteriores no cuentan. El contador «Cierres pendientes» de Por atender (ADR-0063).
     Consultas fijas para todas las obras: las de `first_activity_months` y una de los
     cierres."""
     if not projects:
@@ -133,13 +134,10 @@ def open_months_by_project(
     counts: dict[UUID, int] = {}
     for project in projects:
         found = statuses[project.pk]
-        n = sum(
-            1
-            for month in _listed_months(firsts.get(project.pk), found, today)
-            if found.get(month) != PeriodStatus.CLOSED
-        )
-        if n:
-            counts[project.pk] = n
+        listed = _listed_months(firsts.get(project.pk), found, today)
+        # La lista termina en el último mes terminado; vacía, la obra no tiene nada que cerrar.
+        if listed and found.get(listed[-1]) != PeriodStatus.CLOSED:
+            counts[project.pk] = 1
     return counts
 
 
