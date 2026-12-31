@@ -19,7 +19,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Material</th><th class="num">Cantidad</th><th class="num">Costo unitario</th><th class="num">Valor</th><th class="num">Devuelto</th></tr></thead>
-    <tbody>{% for line, back in lines %}<tr><td class="pj-name">{{ line.material.code }} · {{ line.material.name }}</td><td class="num">{{ line.quantity|qty }} {{ line.material.unit }}</td><td class="num">{{ line.unit_cost|money }}</td><td class="num">{{ line.amount|signed }}</td><td class="num">{{ back|qty|default:"—" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for line, back in lines %}<tr><td class="pj-name">{{ line.material.code }} · {{ line.material.name }}</td><td class="num">{{ line.quantity|qty }} {{ line.material.unit }}</td><td class="num">{{ line.unit_cost|money }}</td><td class="num">{{ line.amount|money_whole }}</td><td class="num">{{ back|qty|default:"—" }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   <div class="ctr-actions">

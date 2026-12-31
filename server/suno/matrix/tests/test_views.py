@@ -66,7 +66,8 @@ class MatrixViewsTests(TestCase):
     def test_locations_page(self) -> None:
         response = self.client.get(self.base + "ubicacion/")
         self.assertContains(response, "Tramo 1")
-        self.assertContains(response, "1.800.000,00")
+        self.assertContains(response, '<td class="num">1,8</td>')  # en millones (E3b)
+        self.assertContains(response, "Cifras en millones de $")
 
     def test_levels_page(self) -> None:
         response = self.client.post(

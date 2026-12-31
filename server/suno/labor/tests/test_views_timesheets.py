@@ -274,7 +274,7 @@ class TimesheetInboxTests(TestCase):
         self.assertContains(page, "Planilla TA-001")
         self.assertContains(page, "02/03/2026 – 08/03/2026")
         self.assertContains(page, self.lw.project.name)
-        self.assertContains(page, "121.600,00")
+        self.assertContains(page, "$121.600<")  # pesos sin centavos (E3b)
         self.assertNotContains(page, "TA-002")
         for private in ("Pedro", "1012345678", "80.000", "Oficial"):
             self.assertNotContains(page, private)

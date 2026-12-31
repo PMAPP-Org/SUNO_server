@@ -34,7 +34,7 @@
         <td class="pj-wrap">{{ line.assignment }}</td>
         <td class="pj-wrap">{{ line.third_party }}</td>
         <td class="pj-wrap">{{ line.document }}</td>
-        <td class="num">{{ line.amount|signed }}</td>
+        <td class="num">{{ line.amount|money_whole }}</td>
         <td><span class="bg-label cst-{{ line.status }}">{{ line.status_label }}</span></td>
         <td class="pj-wrap">{{ line.created_by }}</td>
         <td class="pj-wrap">{{ line.decided_by }}</td>
@@ -43,8 +43,8 @@
     </tbody>
     {% if page.totals %}
     <tfoot>
-      {% for label, amount in page.totals %}<tr><th colspan="7" scope="row">{{ label }}</th><td class="num">{{ amount|signed }}</td><td colspan="3"></td></tr>{% endfor %}
-      <tr><th colspan="7" scope="row">Total aprobado</th><td class="num">{{ page.total|signed }}</td><td colspan="3"></td></tr>
+      {% for label, amount in page.totals %}<tr><th colspan="7" scope="row">{{ label }}</th><td class="num">{{ amount|money_whole }}</td><td colspan="3"></td></tr>{% endfor %}
+      <tr><th colspan="7" scope="row">Total aprobado</th><td class="num">{{ page.total|money_whole }}</td><td colspan="3"></td></tr>
     </tfoot>
     {% endif %}
   </table>

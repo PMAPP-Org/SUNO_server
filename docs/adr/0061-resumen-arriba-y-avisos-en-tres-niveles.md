@@ -30,7 +30,7 @@ Valor ganado mostraba unas 11 tarjetas, los 4 métodos de EAC, la curva S, su ta
 4. **Gravedad en tres niveles fijos**, porque el sistema no la modela: `important` (algo queda por fuera o vencido: tareas sin fechas, ítems sin precio, costos automáticos sin valor, presupuesto agotado, lo contratado sobre el presupuesto, contrato vencido), `warning` (hay que revisarlo pero el cálculo lo tiene en cuenta: sobreejecución, fuera del plan, sin línea base, sin asignar, retirados, validado sin pagar, traslapes, anticipo por amortizar) e `info` (cómo se calcula: tareas medidas por %, borradores por aprobar, presupuestos sin Administración, actas en borrador). `notices.ordered` los ordena de más grave a menos grave sin cambiar el orden dentro de un nivel; los de nivel `important` llevan la etiqueta visible «Importante» (no solo el color).
 5. **La marca en el dato** (`suno/_flag.html`): «⚠» con el detalle en `title` y en un texto oculto para lectores de pantalla. Va en la fila del contrato con avisos (los textos de sus avisos), en SPI y CPI cuando están en rojo (por debajo de 0,85, `control.indices.status_of`), en las tarjetas y en las filas del desglose, en el comprometido del ítem que supera su presupuesto, en «Vencidos sin liquidar» y en el atraso del cronograma.
 6. **Las tres exportaciones pasan a la fila de pestañas** como botones secundarios, con la URL hecha en el servidor con lo que la página muestra: Valor ganado (`?corte=…&periodo=…`), el cronograma completo (`?corte=…`, solo en Actividades) y la comparación del presupuesto (sin filtros, como antes). Salen de los formularios de filtros.
-7. **`money` no cambia.** Quitar «,00» a los enteros en las tablas tocaba 18 pruebas y las plantillas de documentos (actas en PDF); queda como está. Las tarjetas ya van sin centavos.
+7. **`money` no cambia.** Quitar «,00» a los enteros en las tablas tocaba 18 pruebas y las plantillas de documentos (actas en PDF); queda como está. Las tarjetas ya van sin centavos. *Enmienda E3b:* las tablas usan ahora filtros propios (ver «Reglas de cifras (E3b)»); `money` sigue igual y es el valor exacto.
 
 ## Consecuencias
 
@@ -39,3 +39,30 @@ Valor ganado mostraba unas 11 tarjetas, los 4 métodos de EAC, la curva S, su ta
 - Una página nueva de módulo arma `cards` y `notices` en su `summary.py` e incluye los dos parciales bajo `{% module_tabs %}`.
 - Pruebas: `core/tests/test_summary_notices.py` (tarjetas, orden de los avisos, parciales) y, por página, las tarjetas con la cifra corta y la completa en el `title`, la franja bajo las pestañas con su conteo y orden, que Control ya no pinta avisos al final, la marca de la fila del contrato y de SPI/CPI, los botones de exportar con sus parámetros y que el detalle conserva las cifras.
 - Queda para la entrega 5 el nivel 3 (Por atender en la ficha y la campana).
+
+## Reglas de cifras (E3b)
+
+- **Fecha:** 2026-12-30 · **Rama:** `feat/paginas-e3b-cifras`. El usuario aprobó las reglas el 2026-12-30.
+
+Solo cambia lo que se ve en pantalla. El cálculo, las exportaciones a Excel, los PDF y las actas legales conservan el valor exacto con centavos (`money`, `number` de las exportaciones), y sus pruebas no cambian.
+
+| Dónde | Cómo se ve | Filtro | Ejemplo |
+|---|---|---|---|
+| Tarjetas de resumen | abreviado (E1) | `money_short` | $5.775 M |
+| Tablas de totales | una sola escala por tabla, declarada arriba; un decimal en millones, sin «$» | `money_m` + `suno/_table_scale.html` | 5.775,4 |
+| Tablas de detalle | pesos completos sin centavos (mitad hacia arriba) | `money_whole` / `signed_whole` | $45.320 |
+| Precios unitarios y cantidades | con sus decimales | `money` / `qty` (o `floatformat` como estaban) | $1.234,50 · 151,6665 m³ |
+| Porcentajes e índices | % con un decimal; SPI/CPI/TCPI con dos | `pct` / `index2` | 76,0 % · 0,80 |
+| Excel, PDF y actas | exactos | sin cambio | 5.775.380.000,00 |
+
+1. **Filtros nuevos en `core/templatetags/money_tags.py`.** Todos redondean mitad hacia arriba con `Decimal` (un `float` pasa por `str`), usan el menos tipográfico «−» y no ponen signo a lo que redondea a cero; sin dato (`None` o "") devuelven vacío y un cero real se escribe («$0», «0,0», «0,0 %»). `money_m(950000)` es «1,0» y `money_m(949999,99)` es «0,9».
+2. **La escala va en el `caption`** con `{% include "suno/_table_scale.html" with caption="…" only %}`: «Cifras en millones de $», visible, pequeño, gris y a la izquierda (`caption.table-scale`); `caption` conserva, oculta, la descripción que la tabla tenía para lectores de pantalla. Un solo patrón: no se escribe «(M$)» en los encabezados. En una tabla de totales con precios unitarios (la comparación del presupuesto), el precio unitario lleva «$» y centavos, y así se distingue de las cifras en millones, que no llevan símbolo.
+3. **Sin `title` con el valor exacto en cada celda en millones:** sería ruido en tablas de cientos de celdas; el valor exacto está en el detalle de cada fila y en las exportaciones.
+4. **Celdas.** En toda tabla, las cifras van a la derecha y con `font-variant-numeric: tabular-nums` (regla global en `web.css` para `.num`, `.eq-num`, `.mat-num` y `.ctr-num`). Sin dato, la celda queda vacía: se quitan «—» y `default:"—"` de las celdas numéricas tocadas. Los negativos no se pintan de rojo por serlo; el rojo queda para los avisos que ya existían (`bg-up` de la comparación, `pj-late`, `ctr-diff`, el semáforo).
+5. **Clasificación.**
+   - *Totales (`money_m` + escala):* presupuestos (lista, historial de versiones, comparación), matriz por ubicación, Valor ganado (tabla de la curva y desglose), EAC por método (`closing/_range.html`, en Control y en el cierre), Flujo de caja (meses), cierres (lista y por capítulo), contratos (lista).
+   - *Detalle (`money_whole`):* ítems de una versión del presupuesto, el libro de costos y sus totales, bandeja y rechazados, ítems del cierre, movimientos tardíos y diferencias de EV del cierre, actas de un contrato y su detalle (líneas y totales, también en el formulario del acta), saldo de las líneas del contrato, valor planeado de la tarea, materiales (compras, salidas, traslados, ajustes, cortes, inventario y kárdex), tareo y nómina (planillas, conciliación, por persona y por destino), equipos (costo por equipo, por partida y por uso) y las tablas de los avisos de Control.
+   - *Exactos (sin cambio):* las vistas previas de importación (presupuesto, matriz, costos, trabajadores), donde se verifica lo que se subió; los campos de los formularios; las tarjetas «Ver detalle» de Valor ganado y Flujo de caja (no son tablas) y los textos sueltos.
+6. **Redondeo en pantalla.** Cada celda se redondea por separado: en un acta, el neto en pesos puede diferir en $1 de la resta de las cifras visibles. El PDF del acta es el valor legal y conserva los centavos.
+
+Consecuencias: sin rutas, consultas, migraciones ni JS nuevos; la versión de los estilos pasa a `?v=20261230-e3b`. Pruebas: `core/tests/test_table_figures.py` (filtros y parcial) y las de cada página que esperaban «,00» o «—».

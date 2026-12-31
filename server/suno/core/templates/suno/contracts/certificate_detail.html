@@ -48,7 +48,7 @@
         <td class="num">{{ line.this|qty }}</td>
         <td class="num">{{ line.accumulated|qty }}</td>
         <td class="num">{{ line.balance|qty }}</td>
-        <td class="num">{{ line.amount|signed }}</td>
+        <td class="num">{{ line.amount|money_whole }}</td>
       </tr>
     {% endfor %}
     </tbody>

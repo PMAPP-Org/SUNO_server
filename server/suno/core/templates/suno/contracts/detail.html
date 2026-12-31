@@ -51,11 +51,11 @@
         <td class="pj-name">{{ line.label }}{% if line.line.amendment_id %} <small class="cst-mark">otrosí</small>{% endif %}</td>
         <td class="pj-wrap">{{ line.tasks }}</td>
         <td>{{ line.line.unit }}</td>
-        <td class="num">{{ line.line.unit_price|signed }}</td>
+        <td class="num">{{ line.line.unit_price|money }}</td>
         <td class="num">{{ line.contracted|qty }}</td>
         <td class="num">{{ line.paid|qty }}</td>
         <td class="num">{{ line.balance|qty }}</td>
-        <td class="num">{{ line.balance_value|signed }}</td>
+        <td class="num">{{ line.balance_value|money_whole }}</td>
         {% if contract.status == "approved" %}<td class="num{% if line.unpaid_validated %} pj-late{% endif %}">{{ line.unpaid_validated|qty }}</td>{% endif %}
       </tr>
     {% endfor %}

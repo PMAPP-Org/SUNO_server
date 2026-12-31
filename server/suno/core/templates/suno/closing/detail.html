@@ -26,9 +26,9 @@
 {% include "suno/closing/_range.html" %}
 <section class="cl-panel" aria-labelledby="cl-chapters">
   <h2 id="cl-chapters">Por capítulo</h2>
-  {% if chapters %}<div class="pj-scroll"><table class="cl-table">
+  {% if chapters %}<div class="pj-scroll"><table class="cl-table">{% include "suno/_table_scale.html" with caption="Indicadores del cierre por capítulo" only %}
     <thead><tr><th scope="col">Capítulo</th><th scope="col" class="num">BAC</th><th scope="col" class="num">EV</th><th scope="col" class="num">AC</th><th scope="col" class="num">EV del mes</th><th scope="col" class="num">AC del mes</th><th scope="col" class="num">CPI</th><th scope="col" class="num">EAC por CPI</th></tr></thead>
-    <tbody>{% for row in chapters %}<tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.bac|money }}</td><td class="num">{{ row.ev|money }}</td><td class="num">{{ row.ac|money }}</td><td class="num">{{ row.ev_month|money }}</td><td class="num">{{ row.ac_month|money }}</td><td class="num">{% if row.cpi %}{{ row.cpi|floatformat:2 }}{% else %}—{% endif %}</td><td class="num">{% if row.eac %}{{ row.eac|money }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for row in chapters %}<tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.bac|money_m }}</td><td class="num">{{ row.ev|money_m }}</td><td class="num">{{ row.ac|money_m }}</td><td class="num">{{ row.ev_month|money_m }}</td><td class="num">{{ row.ac_month|money_m }}</td><td class="num">{{ row.cpi|index2 }}</td><td class="num">{{ row.eac|money_m }}</td></tr>{% endfor %}</tbody>
   </table></div>{% else %}<p class="cl-empty">La foto no tiene capítulos.</p>{% endif %}
 </section>
 <section class="cl-panel" aria-labelledby="cl-versions">

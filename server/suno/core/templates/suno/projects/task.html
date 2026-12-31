@@ -1,6 +1,6 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}{{ task.name }} · {{ project.name }}{% endblock %}
-{% block content %}
+{% block content %}{% load money_tags %}
 {% include "suno/projects/_header.html" %}
 {% include "suno/projects/_tabs.html" %}
 
@@ -93,7 +93,7 @@
         <td class="num">{{ row.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ row.executed|floatformat:"-4g" }}</td>
         <td class="num">{{ row.pct_text }}</td>
-        {% if show_amounts %}<td class="num">{{ row.value|floatformat:"2g"|default:"—" }}</td>{% endif %}
+        {% if show_amounts %}<td class="num">{{ row.value|money_whole }}</td>{% endif %}
         {% if can_edit_plan %}<td><form method="post">{% csrf_token %}<input type="hidden" name="action" value="plan_remove"><input type="hidden" name="item" value="{{ row.item_id }}"><button class="text-link" type="submit" aria-label="Quitar {{ row.code }}">Quitar</button></form></td>{% endif %}
       </tr>
     {% endfor %}

@@ -338,7 +338,7 @@ class ControlCostTests(TestCase):
         make_contract(cw, lines=(("2.1", "14", "400000.00", (5,)),))  # 5.600.000 > BAC 5.400.000
         items = self.client.get(self.base + AT_CUT + "&desglose=item")
         self.assertContains(items, "Comprometido en contratos")
-        self.assertContains(items, "5.600.000,00")
+        self.assertContains(items, '<td class="num">5,6 <span class="flag"')  # millones (E3b)
         self.assertContains(items, "lo contratado supera el presupuesto vigente")
         self.client.force_login(self.world.supervisor)  # sin costos: ni columna ni aviso
         self.assertNotContains(

@@ -1,12 +1,12 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}Historial · {{ budget.name }}{% endblock %}
-{% block content %}
+{% block content %}{% load money_tags %}
 {% include "suno/projects/_header.html" %}
 {% include "suno/budgets/_nav.html" with sub="history" %}
 <section class="pj-panel">
   <h2>Versiones aplicadas</h2>
   <table class="pj-table">
-  <caption class="sr-only">Versiones aplicadas del presupuesto</caption>
+  {% include "suno/_table_scale.html" with caption="Versiones aplicadas del presupuesto" only %}
     <thead><tr><th scope="col">Versión</th><th scope="col">Etiqueta</th><th scope="col">Archivo</th><th scope="col">Subida por</th><th scope="col">Aplicada</th><th scope="col" class="num">Total</th><th scope="col">Cambios frente a la anterior</th><th scope="col"></th></tr></thead>
     <tbody>
     {% for v in versions %}
@@ -16,7 +16,7 @@
         <td class="pj-wrap">{{ v.file_name }}{% if can_export_budgets %} · <a href="{% url 'budgets:version_source' project.pk budget.pk v.pk %}">Excel</a>{% endif %}</td>
         <td>{{ v.uploaded_by.display_name|default:v.uploaded_by.username }}</td>
         <td>{{ v.applied_at|date:"d/m/Y H:i" }}</td>
-        <td class="num">{{ v.total|floatformat:"2g" }}</td>
+        <td class="num">{{ v.total|money_m }}</td>
         <td class="pj-wrap">{{ v.summary.added }} no previsto{{ v.summary.added|pluralize }} · {{ v.summary.removed }} eliminado{{ v.summary.removed|pluralize }} · {{ v.summary.more_quantity }} mayor cant. · {{ v.summary.less_quantity }} menor cant. · {{ v.summary.price_changed }} cambio de precio</td>
         <td>{% if can_manage_budgets and v.pk != budget.contractual_version_id %}<a class="text-link" href="{% url 'budgets:contractual_confirm' project.pk budget.pk v.pk %}">Marcar como contractual</a>{% endif %}</td>
       </tr>

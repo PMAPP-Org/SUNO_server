@@ -1,6 +1,6 @@
 {% extends "suno/projects/base.html" %}
 {% block title %}Matriz · {{ project.name }}{% endblock %}
-{% block content %}
+{% block content %}{% load money_tags %}
 {% include "suno/projects/_header.html" %}
 {% include "suno/matrix/_nav.html" with sub="items" %}
 <section class="pj-panel">
@@ -22,11 +22,11 @@
         <td>{{ row.code }}</td>
         <td class="pj-name">{{ row.description }}{% if row.budget and budgets|length > 1 %} <small class="pj-muted">{{ row.budget.name }}</small>{% endif %}</td>
         <td>{{ row.unit }}</td>
-        <td class="num">{{ row.budgeted|floatformat:"-4g"|default:"—" }}</td>
+        <td class="num">{{ row.budgeted|floatformat:"-4g" }}</td>
         <td class="num">{{ row.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ row.executed|floatformat:"-4g" }}</td>
-        <td class="num">{% if row.pct_executed is not None %}{{ row.pct_executed|floatformat:"-2" }} %{% else %}—{% endif %}</td>
-        <td class="num">{{ row.unassigned|floatformat:"-4g"|default:"—" }}</td>
+        <td class="num">{{ row.pct_executed|pct }}</td>
+        <td class="num">{{ row.unassigned|floatformat:"-4g" }}</td>
         <td><span class="bg-label mx-{{ row.status }}">{{ row.status_label }}</span></td>
       </tr>
       {% for t in row.tasks %}

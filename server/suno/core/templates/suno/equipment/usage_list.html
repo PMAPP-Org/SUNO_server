@@ -1,6 +1,6 @@
 {% extends "suno/equipment/base.html" %}
 {% block title %}Registros de uso{% endblock %}
-{% block content %}
+{% block content %}{% load money_tags %}
 <section class="eq-heading">
   <div>
     <h1>Registros de uso</h1>
@@ -36,7 +36,7 @@
         <td data-label="Actividad">{{ usage.activity }}{% if usage.location %}<small>{{ usage.location }}</small>{% endif %}</td>
         <td data-label="Estado"><span class="eq-status eq-usage-status-{{ usage.status }}"><i></i>{{ usage.get_status_display }}</span></td>
         <td data-label="Medidor">{% if usage.start_meter != None %}{{ usage.start_meter }}{% if usage.end_meter != None %} → {{ usage.end_meter }}{% endif %}<small>{{ usage.get_meter_unit_display }}</small>{% else %}—{% endif %}</td>
-        {% if can_view_costs %}<td data-label="Costo">{% if usage.cost != None %}${{ usage.cost|floatformat:"2g" }}<small>{{ usage.billable_hours }} h × ${{ usage.hourly_rate|floatformat:"2g" }}</small>{% else %}<span class="eq-muted">Sin tarifa</span>{% endif %}</td>{% endif %}
+        {% if can_view_costs %}<td data-label="Costo">{% if usage.cost != None %}{{ usage.cost|money_whole }}<small>{{ usage.billable_hours }} h × ${{ usage.hourly_rate|floatformat:"2g" }}</small>{% else %}<span class="eq-muted">Sin tarifa</span>{% endif %}</td>{% endif %}
       </tr>
     {% empty %}
       <tr><td colspan="8" class="eq-empty"><strong>No hay registros de uso.</strong><span>Crea el primero o cambia los filtros.</span></td></tr>

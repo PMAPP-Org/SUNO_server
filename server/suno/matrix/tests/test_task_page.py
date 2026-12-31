@@ -48,7 +48,7 @@ class TaskPageTests(TestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "Cantidades planeadas")
         self.assertContains(response, "Concreto zapatas")
-        self.assertContains(response, "4.500.000,00")  # valor planeado
+        self.assertContains(response, "$4.500.000<")  # valor planeado, sin centavos (E3b)
         self.assertNotContains(response, "Agregar ítem")  # supervisión no edita
 
     def test_planned_item_that_became_a_chapter_is_highlighted(self) -> None:

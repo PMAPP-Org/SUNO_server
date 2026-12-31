@@ -143,10 +143,12 @@ class BudgetListTests(BudgetViewTestCase):
         response = self.client.get(self.base)
         for text in (
             "Contrato de obra",
-            "11.042.735,00",
-            "10.510.555,00",
-            "-532.180,00",
-            "-4,82 %",
+            # Tabla de totales en millones (E3b), con la escala arriba.
+            "Cifras en millones de $",
+            '<td class="num">11,0</td>',
+            '<td class="num">10,5</td>',
+            '<td class="num">\u22120,5</td>',
+            "\u22124,8\u00a0%",
             "Total del proyecto",
             "v2",
         ):
@@ -512,7 +514,8 @@ class HistoryAndVersionTests(BudgetViewTestCase):
     def test_history_lists_versions_and_marks_the_contractual(self) -> None:
         self.as_user(self.viewer)
         response = self.client.get(self.history)
-        for text in ("Otrosí 1", "contractual", "11.042.735,00", "10.510.555,00"):
+        # Totales en millones (E3b).
+        for text in ("Otrosí 1", "contractual", '<td class="num">11,0</td>', ">10,5</td>"):
             with self.subTest(text=text):
                 self.assertContains(response, text)
         self.assertContains(response, self.version_url(self.v1, "excel"))
@@ -552,7 +555,8 @@ class HistoryAndVersionTests(BudgetViewTestCase):
     def test_version_page_shows_its_content_and_charges(self) -> None:
         self.as_user(self.viewer)
         response = self.client.get(self.version_url(self.v1))
-        for text in ("Cerramiento provisional", "Administración", "913.000,00", "11.042.735,00"):
+        # Detalle en pesos sin centavos (E3b).
+        for text in ("Cerramiento provisional", "Administración", "$913.000<", "$11.042.735<"):
             with self.subTest(text=text):
                 self.assertContains(response, text)
         self.assertNotContains(response, "Formaleta")
@@ -675,4 +679,4 @@ class HardeningTests(BudgetViewTestCase):
         budget = self.budget_v1_v2()
         self.as_user(self.viewer)
         page = self.client.get(f"{self.base}{budget.pk}/")
-        self.assertContains(page, '<td class="num">0,00</td>')
+        self.assertContains(page, '<td class="num">0,0</td>')  # en millones (E3b)

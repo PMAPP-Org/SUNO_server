@@ -282,3 +282,7 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
 .ctl-detail[open] > summary, .ctl-breakdown-panel[open] > summary { margin-bottom: 12px; }
 .cf-detail-block { margin-top: 12px; }
 .cf-detail-block[open] > summary { margin-bottom: 12px; }
+/* Reglas de cifras (E3b): en toda tabla, las cifras a la derecha y con dígitos de igual ancho. */
+table :is(th, td):is(.num, .eq-num, .mat-num, .ctr-num) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* La escala de una tabla de totales («Cifras en millones de $»), en su caption: discreta, a la izquierda. */
+caption.table-scale { caption-side: top; padding: 0 0 6px; color: var(--suno-muted); font-size: 12px; text-align: left; }

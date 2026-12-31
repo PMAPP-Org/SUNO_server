@@ -18,9 +18,9 @@
     <thead><tr><th>Trabajador</th><th>Cargo</th><th class="num">Jornales</th><th class="num">Tareado</th><th class="num">Pagado</th><th class="num">Diferencia</th><th class="num">%</th><th>Marca</th></tr></thead>
     <tbody>{% for r in result.rows %}<tr>
       <td class="pj-name">{{ r.label }}</td><td class="pj-wrap">{{ r.position|default:"—" }}</td>
-      <td class="num">{{ r.days|qty }}</td><td class="num">{{ r.estimated|money }}</td>
-      <td class="num">{% if r.paid is not None %}{{ r.paid|money }}{% else %}—{% endif %}</td>
-      <td class="num">{{ r.difference|signed }}</td><td class="num">{% if r.pct is not None %}{{ r.pct }}{% else %}—{% endif %}</td>
+      <td class="num">{{ r.days|qty }}</td><td class="num">{{ r.estimated|money_whole }}</td>
+      <td class="num">{{ r.paid|money_whole }}</td>
+      <td class="num">{{ r.difference|signed_whole }}</td><td class="num">{{ r.pct|pct }}</td>
       <td>{% if r.flag %}<span class="pj-late">{{ r.flag }}</span>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table>

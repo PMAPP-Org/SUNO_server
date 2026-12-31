@@ -27,8 +27,8 @@
         <td class="pj-name"><a class="row-link" href="{% url 'materials:kardex' project.pk row.balance.warehouse_id row.balance.material_id %}">{{ row.balance.material.code }} · {{ row.balance.material.name }}</a></td>
         <td>{{ row.balance.material.unit }}</td>
         <td class="num">{{ row.balance.quantity|qty }}</td>
-        <td class="num">{% if row.average is not None %}{{ row.average|money }}{% else %}—{% endif %}</td>
-        <td class="num">{{ row.balance.value|signed }}</td>
+        <td class="num">{% if row.average is not None %}{{ row.average|money }}{% endif %}</td>
+        <td class="num">{{ row.balance.value|money_whole }}</td>
       </tr>
     {% endfor %}
     </tbody>

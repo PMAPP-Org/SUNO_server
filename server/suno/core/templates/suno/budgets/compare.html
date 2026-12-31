@@ -1,5 +1,5 @@
 {% extends "suno/projects/base.html" %}
-{% load static %}
+{% load static money_tags %}
 {% block title %}{{ budget.name }} · {{ project.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
@@ -7,9 +7,9 @@
 
 {% if data.current %}
 <section class="metrics-strip" aria-label="Totales del presupuesto">
-  <article class="bg-money"><span>Total contractual</span><strong>{{ data.total.contractual|floatformat:"2g" }}</strong><small>Versión {{ data.contractual.number }}{% if data.contractual.label %} · {{ data.contractual.label }}{% endif %}</small></article>
-  <article class="bg-money"><span>Total vigente</span><strong>{{ data.total.current|floatformat:"2g" }}</strong><small>Versión {{ data.current.number }}{% if data.current.label %} · {{ data.current.label }}{% endif %}</small></article>
-  <article class="bg-money"><span>Diferencia</span><strong>{{ data.total.diff|floatformat:"2g" }}</strong><small>{% if data.total.diff_pct is not None %}{{ data.total.diff_pct|floatformat:2 }} % sobre el contractual{% else %}—{% endif %}</small></article>
+  <article class="bg-money"><span>Total contractual</span><strong title="{{ data.total.contractual|money }}">{{ data.total.contractual|money_short }}</strong><small>Versión {{ data.contractual.number }}{% if data.contractual.label %} · {{ data.contractual.label }}{% endif %}</small></article>
+  <article class="bg-money"><span>Total vigente</span><strong title="{{ data.total.current|money }}">{{ data.total.current|money_short }}</strong><small>Versión {{ data.current.number }}{% if data.current.label %} · {{ data.current.label }}{% endif %}</small></article>
+  <article class="bg-money"><span>Diferencia</span><strong title="{{ data.total.diff|money }}">{{ data.total.diff|money_short }}</strong><small>{% if data.total.diff_pct is not None %}{{ data.total.diff_pct|pct }} sobre el contractual{% else %}—{% endif %}</small></article>
   <article><span>Ítems con cambios</span><strong>{{ data.changed_count }}</strong><small>de {{ data.item_count }} ítems</small></article>
 </section>
 
@@ -26,7 +26,7 @@
   <p class="pj-tree-actions"><button type="button" class="text-link" data-expand-all>Expandir todo</button> · <button type="button" class="text-link" data-collapse-all>Contraer todo</button></p>
   <div class="pj-scroll">
   <table class="pj-table bg-compare" data-wbs>
-  <caption class="sr-only">Comparación del presupuesto contractual contra el vigente, por capítulo e ítem</caption>
+  {% include "suno/_table_scale.html" with caption="Comparación del presupuesto contractual contra el vigente, por capítulo e ítem; los valores unitarios van en pesos" only %}
     <thead>
       <tr>
         <th scope="col">Código</th><th scope="col">Descripción</th><th scope="col">Und</th>
@@ -43,14 +43,14 @@
         <td>{{ r.unit }}</td>
         {% with c=r.contractual v=r.current %}
         <td class="num">{% if c %}{{ c.quantity|floatformat:"-4g" }}{% endif %}</td>
-        <td class="num">{% if c %}{{ c.unit_price|floatformat:"2g" }}{% endif %}</td>
-        <td class="num">{% if c %}{{ c.total|floatformat:"2g" }}{% endif %}</td>
+        <td class="num">{% if c %}{{ c.unit_price|money }}{% endif %}</td>
+        <td class="num">{% if c %}{{ c.total|money_m }}{% endif %}</td>
         <td class="num">{% if v %}{{ v.quantity|floatformat:"-4g" }}{% elif r.kind == "item" %}{{ 0|floatformat:"-4g" }}{% endif %}</td>
-        <td class="num">{% if v %}{{ v.unit_price|floatformat:"2g" }}{% endif %}</td>
-        <td class="num">{% if v %}{{ v.total|floatformat:"2g" }}{% else %}{{ 0|floatformat:"2g" }}{% endif %}</td>
+        <td class="num">{% if v %}{{ v.unit_price|money }}{% endif %}</td>
+        <td class="num">{% if v %}{{ v.total|money_m }}{% else %}{{ 0|money_m }}{% endif %}</td>
         {% endwith %}
-        <td class="num{% if r.diff > 0 %} bg-up{% elif r.diff < 0 %} bg-down{% endif %}">{{ r.diff|floatformat:"2g" }}</td>
-        <td class="num">{% if r.diff_pct is not None %}{{ r.diff_pct|floatformat:2 }} %{% else %}—{% endif %}</td>
+        <td class="num{% if r.diff > 0 %} bg-up{% elif r.diff < 0 %} bg-down{% endif %}">{{ r.diff|money_m }}</td>
+        <td class="num">{{ r.diff_pct|pct }}</td>
         <td class="pj-wrap">{% for label, css in r.badges %}<span class="bg-label bg-label-{{ css }}">{{ label }}</span>{% endfor %}</td>
       </tr>
     {% empty %}
@@ -61,11 +61,11 @@
     {% for f in data.footer %}
       <tr{% if f.strong %} class="bg-total"{% endif %}>
         <td colspan="5">{{ f.label }}{% if f.note %} <small class="pj-muted">{{ f.note }}</small>{% endif %}</td>
-        <td class="num">{{ f.contractual|floatformat:"2g"|default:"—" }}</td>
+        <td class="num">{{ f.contractual|money_m }}</td>
         <td colspan="2"></td>
-        <td class="num">{{ f.current|floatformat:"2g"|default:"—" }}</td>
-        <td class="num">{{ f.diff|floatformat:"2g" }}</td>
-        <td class="num">{% if f.diff_pct is not None %}{{ f.diff_pct|floatformat:2 }} %{% else %}—{% endif %}</td>
+        <td class="num">{{ f.current|money_m }}</td>
+        <td class="num">{{ f.diff|money_m }}</td>
+        <td class="num">{{ f.diff_pct|pct }}</td>
         <td></td>
       </tr>
     {% endfor %}

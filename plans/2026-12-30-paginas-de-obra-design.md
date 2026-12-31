@@ -128,6 +128,9 @@ Regla general:
 - Las tablas siguen con el valor completo. Los pesos de las tablas tampoco llevan centavos
   cuando el valor es entero, sin perder exactitud: `money` ya formatea, y solo se ajusta la
   presentación.
+- **Reemplazado por E3b (2026-12-30):** las tablas de totales van en millones con un decimal y
+  la escala en el `caption`; las de detalle, en pesos sin centavos. Ver ADR-0061, «Reglas de
+  cifras (E3b)».
 
 ### D4. Avisos en tres niveles
 

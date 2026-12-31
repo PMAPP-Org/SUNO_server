@@ -333,8 +333,9 @@ class CostingWebTests(CostingBase):
         self.assertContains(page, "1,6")  # 800 / 50000 = 1,6 %
         tab = self.client.get(f"/plataforma/equipos/{self.equipment.pk}/?tab=rates")
         self.assertContains(tab, "100,00 / hora")
+        self.assertContains(page, "<strong>$800</strong>")  # tabla por equipo, sin centavos (E3b)
         usage = self.client.get("/plataforma/equipos/usos/")
-        self.assertContains(usage, "800,00")
+        self.assertContains(usage, "$800<small>")
 
     def test_rate_form_creates_a_rate_and_returns_to_the_rates_tab(self) -> None:
         self.client.force_login(self.admin)
