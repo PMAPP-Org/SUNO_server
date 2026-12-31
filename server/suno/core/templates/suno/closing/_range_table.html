@@ -1,0 +1,11 @@
+{% load money_tags %}{# La tabla de los 4 métodos de EAC (pieza 7a). La comparten el cierre (`_range.html`) y «¿Cuánto costará al final?» del control (E3c), que pasa `eac_label`, `vac_label` y `scale_note`. #}
+<div class="pj-scroll"><table class="cl-table">{% include "suno/_table_scale.html" with caption="Estimado al terminar por método" note=scale_note only %}
+    <thead><tr><th scope="col">Método</th><th scope="col" class="num">{{ eac_label|default:"EAC" }}</th><th scope="col" class="num">{{ vac_label|default:"VAC" }}</th><th scope="col"><span class="sr-only">Marca</span></th></tr></thead>
+    <tbody>{% for e in estimates %}
+      <tr{% if e.over_budget %} class="cl-over"{% endif %}>
+        <th scope="row">{{ e.name }}</th>
+        <td class="num">{% if e.eac is not None %}{{ e.eac|money_m }}{% elif e.method == "trend" %}<small>falta historia (3 meses cerrados)</small>{% endif %}</td>
+        <td class="num">{{ e.vac|money_m }}</td>
+        <td>{% if e.lowest %}<span class="cl-tag">mínimo</span>{% elif e.highest %}<span class="cl-tag">máximo</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>

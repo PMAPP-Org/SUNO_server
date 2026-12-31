@@ -120,19 +120,6 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 @media (max-width: 767px) { .mx-items td.pj-name { min-width: 180px; max-width: 240px; } }
 
 /* Control con valor ganado (costos, pieza 5). */
-.ctl-metrics { margin: 24px 0 0; }
-/* Montos largos: si no caben, parten la línea antes que pisar la tarjeta vecina, llenando la
-   línea (`break-all`) para que el signo menos no quede solo en la primera. */
-.metrics-strip.ctl-metrics .bg-money strong { white-space: normal; word-break: break-all; }
-.ctl-metrics small { overflow-wrap: anywhere; }
-.metrics-strip.ctl-long .bg-money strong { font-size: clamp(13px, 1.1vw, 17px); }
-@media (max-width: 767px) {
-  /* A 390 px: 14 cifras (`−$999.999.999.999,99`) caben a 12 px y 15 cifras (`ctl-xlong`,
-     `−$9.999.999.999.999,99`) a 11 px, en una línea. */
-  .metrics-strip.ctl-long .bg-money strong { font-size: 12px; }
-  .metrics-strip.ctl-xlong .bg-money strong { font-size: 11px; }
-  .metrics-strip.ctl-metrics article { padding: 16px 14px; }
-}
 .bg-label.ctl-green { --tone: var(--suno-green); }
 .bg-label.ctl-amber { --tone: var(--suno-amber); }
 .bg-label.ctl-red { --tone: var(--suno-red); }
@@ -176,19 +163,40 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 }
 
 /* Control de costo (costos, pieza 6a). */
-.metrics-strip.ctl-cost { margin-top: 12px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-/* Cinco tarjetas: los montos van un punto más chicos que en la fila del cronograma. */
-.metrics-strip.ctl-cost article { padding: 18px 16px; }
-.metrics-strip.ctl-cost:not(.ctl-long) .bg-money strong { font-size: clamp(15px, 1.3vw, 21px); }
 .ctl-over { color: var(--suno-red); }
+/* «Ver detalle» en bloques por pregunta (E3c, ADR-0061): la respuesta va en el summary; a lo más tres cifras por fila. */
+.ctl-questions { display: grid; gap: 12px; margin-top: 16px; }
+.ctl-block { border: 1px solid var(--suno-line); border-radius: var(--suno-radius); background: var(--suno-white); }
+.ctl-block > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 18px; cursor: pointer; list-style: none; }
+.ctl-block > summary::-webkit-details-marker { display: none; }
+.ctl-block > summary::before { content: "▸"; width: 12px; color: var(--suno-muted); }
+.ctl-block[open] > summary::before { content: "▾"; }
+.ctl-block > summary h2 { margin: 0; font-size: 16px; }
+.ctl-answer { color: var(--suno-muted); font-size: 14px; }
+.ctl-block-body { padding: 0 18px 18px 42px; }
+.ctl-trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+@media (min-width: 768px) { .ctl-trio { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.ctl-stat { padding: 12px 14px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }
+.ctl-stat-label { color: var(--suno-muted); font-size: 13px; }
+.ctl-stat-label abbr { margin-left: 2px; color: var(--suno-muted); font-size: 11px; text-decoration: none; opacity: .8; cursor: help; }
+.ctl-stat-value { margin: 2px 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctl-stat-note { color: var(--suno-muted); font-size: 12px; }
+.ctl-stat-note .bg-label { font-size: 11px; font-weight: 600; }
+.ctl-tone-good { color: var(--suno-green); }
+.ctl-tone-warn { color: var(--suno-amber); }
+.ctl-tone-bad { color: var(--suno-red); }
+.ctl-sentence { margin: 14px 0 0; padding: 10px 14px; border-radius: var(--suno-radius-sm); background: var(--suno-paper); font-size: 14px; }
+.ctl-sentence-good { border-left: 3px solid var(--suno-green); }
+.ctl-sentence-warn { border-left: 3px solid var(--suno-amber); }
+.ctl-sentence-bad { border-left: 3px solid var(--suno-red); }
+.ctl-block .cl-table { margin-top: 4px; }
+.ctl-foot { margin: 0; padding: 12px 18px; border: 1px dashed var(--suno-line); border-radius: var(--suno-radius); color: var(--suno-muted); font-size: 13px; }
+.ctl-foot strong { color: var(--suno-ink); }
+@media (max-width: 767px) { .ctl-block-body { padding: 0 14px 14px; } }
 .ctl-key-ac { border-top: 2px dashed var(--chart-petrol); }
 .ctl-plot .ctl-ac { stroke: var(--chart-petrol); stroke-width: 2; stroke-dasharray: 6 3; }
 .ctl-group { color: var(--suno-muted); font-size: 11px; }
 .ctl-order { margin: 0 0 8px; }
-@media (max-width: 1100px) { .metrics-strip.ctl-cost { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 767px) {
-  .metrics-strip.ctl-cost article:nth-child(5) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--suno-line); }
-}
 
 /* Libro de costos (costos, pieza 6a). */
 .cst-ledger td.pj-name { min-width: 200px; max-width: 320px; }
@@ -320,6 +328,9 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 .cl-note, .cl-meta, .cl-empty { color: var(--suno-muted); }
 .cl-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .cl-metrics article { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--suno-line); border-radius: var(--suno-radius); }
+/* Tarjetas del cierre (E3c): cifra abreviada y sigla en gris junto al nombre. */
+.cl-figures abbr { margin-left: 2px; color: var(--suno-muted); font-size: 11px; text-decoration: none; cursor: help; }
+.cl-figures strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cl-chart { margin: 0 0 20px; }
 .cl-plot { position: relative; height: 192px; border-left: 1px solid var(--suno-line); border-bottom: 1px solid var(--suno-line); }
 .cl-plot svg { width: 100%; height: 100%; display: block; }

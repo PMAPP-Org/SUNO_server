@@ -1,0 +1,65 @@
+{% load money_tags %}{# «Ver detalle» en bloques por pregunta (E3c, ADR-0061): la respuesta se lee en el <summary> sin abrir el bloque. La redacción sale de `control.detail`. #}
+<section class="ctl-questions" aria-label="Detalle a la fecha de corte">
+{% with b=detail.schedule %}
+<details class="ctl-block" open>
+  <summary><h2>{{ b.title }}</h2> <span class="ctl-answer">{% include "suno/control/_phrase.html" with p=b.answer only %}</span></summary>
+  <div class="ctl-block-body">
+    {% include "suno/control/_stats.html" with stats=b.stats only %}
+    {% if b.sentence %}<p class="ctl-sentence{% if b.sentence.tone %} ctl-sentence-{{ b.sentence.tone }}{% endif %}">{% include "suno/control/_phrase.html" with p=b.sentence only %}</p>{% endif %}
+  </div>
+</details>
+{% endwith %}
+{% if detail.cost %}{% with b=detail.cost %}
+<details class="ctl-block" open>
+  <summary><h2>{{ b.title }}</h2> <span class="ctl-answer">{% include "suno/control/_phrase.html" with p=b.answer only %}</span></summary>
+  <div class="ctl-block-body">
+    {% if b.empty %}<p class="pj-empty ctl-cost-empty">Sin costos aprobados al corte.{% if can_view_costs %} Regístralos y apruébalos en el <a href="{% url 'costs:list' project.pk %}">libro de costos</a>.{% endif %}</p>{% else %}
+    {% include "suno/control/_stats.html" with stats=b.stats only %}
+    {% if b.sentence %}<p class="ctl-sentence{% if b.sentence.tone %} ctl-sentence-{{ b.sentence.tone }}{% endif %}">{% include "suno/control/_phrase.html" with p=b.sentence only %}</p>{% endif %}
+    {% endif %}
+  </div>
+</details>
+{% endwith %}{% endif %}
+{% if detail.estimate %}{% with b=detail.estimate %}
+<details class="ctl-block">
+  <summary><h2>{{ b.title }}</h2> <span class="ctl-answer">{% include "suno/control/_phrase.html" with p=b.answer only %}</span></summary>
+  <div class="ctl-block-body">
+    {% if estimates %}{% if estimates.indicative %}<p class="cl-note">Rango indicativo: el avance es menor al 20 % o el presupuesto es cero.</p>{% endif %}
+    {% with estimates=estimates.estimates %}{% include "suno/closing/_range_table.html" with eac_label="Costará al final (EAC)" vac_label="Sobrante (VAC)" scale_note=detail.scale_note %}{% endwith %}{% endif %}
+    <p class="ctl-sentence{% if b.sentence.tone %} ctl-sentence-{{ b.sentence.tone }}{% endif %}">{% include "suno/control/_phrase.html" with p=b.sentence only %}</p>
+  </div>
+</details>
+{% endwith %}{% endif %}
+<details class="ctl-block">
+  <summary><h2>Avance por periodo</h2> <span class="ctl-answer">{% include "suno/control/_phrase.html" with p=detail.periods only %}</span></summary>
+  <div class="ctl-block-body">
+  <div class="pj-scroll">
+  <table class="pj-table">
+    <caption class="table-scale"><span class="sr-only">Valor planeado, valor ganado{% if result.cost %} y costo real{% endif %} por periodo. </span>Cifras en millones de $</caption>
+    <thead><tr><th>Periodo</th><th>Hasta</th><th class="num">PV del periodo</th><th class="num">PV acumulado</th><th class="num">EV del periodo</th><th class="num">EV acumulado</th><th class="num">SV</th><th class="num">SPI</th>{% if result.cost %}<th class="num">AC del periodo</th><th class="num">AC acumulado</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for row in result.periods %}
+      <tr{% if not row.period.measured %} class="pj-muted"{% endif %}>
+        <td>{{ row.period.label }}</td>
+        <td>{{ row.period.end|date:"d/m/Y" }}</td>
+        <td class="num">{{ row.pv|money_m }}</td>
+        <td class="num">{{ row.pv_cum|money_m }}</td>
+        <td class="num">{{ row.ev|money_m }}</td>
+        <td class="num">{{ row.ev_cum|money_m }}</td>
+        <td class="num">{{ row.sv|money_m }}</td>
+        <td class="num">{{ row.spi|index2 }}</td>
+        {% if result.cost %}
+        <td class="num">{{ row.ac|money_m }}</td>
+        <td class="num">{{ row.ac_cum|money_m }}</td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </div>
+</details>
+{% with a=detail.admin ind=result.indicators %}
+<p class="ctl-foot">{% if a %}<strong>Administración:</strong> {% if a.has_admin %}<b class="bg-label ctl-{{ a.admin_status }}">CPI adm. {{ a.admin_cpi }}</b> · indirectos <span title="{{ a.indirect.exact }}">{{ a.indirect.short }}</span> de <span title="{{ a.earned.exact }}">{{ a.earned.short }}</span> ganados{% else %}sin línea de Administración{% endif %} · <b class="bg-label ctl-{{ a.total_status }}">CPI total {{ a.total_cpi }}</b><br>{% endif %}{% if ind.contractual_direct_cost is not None %}Costo directo contractual: <span title="{{ ind.contractual_direct_cost|money }}">{{ ind.contractual_direct_cost|money_short }}</span>{% if ind.contractual_partial %} (parcial: {{ ind.contractual_budgets }} de {{ ind.applied_budgets }} presupuestos){% endif %}{% else %}Sin versión contractual del presupuesto{% endif %}</p>
+{% endwith %}
+</section>

@@ -114,7 +114,7 @@ Regla general:
 
 | Página | Tarjetas arriba | Abajo |
 |---|---|---|
-| Valor ganado | BAC · % ganado · SPI (con semáforo) · CPI (con semáforo) · EAC del método recomendado | Curva S de costo. «Ver detalle» con los 4 métodos de EAC, TCPI, administración y la tabla de periodos. El desglose, plegado por capítulo. |
+| Valor ganado | BAC · % ganado · SPI (con semáforo) · CPI (con semáforo) · EAC del método recomendado | Curva S de costo. «Ver detalle» en bloques plegables con la respuesta en el título (E3c): Cronograma, Costo, Estimado al terminar (los 4 métodos y el TCPI) y Avance por periodo, y la administración en una línea. El desglose, plegado por capítulo. |
 | Costo real | Total real · % del BAC · sin asignar | El libro, como hoy. |
 | Presupuestos | Total vigente · versión vigente y fecha | La lista, como hoy. |
 | Contratos | Valor contratado · Ejecutado · Por pagar · Vencidos sin liquidar | La tabla, como hoy. |

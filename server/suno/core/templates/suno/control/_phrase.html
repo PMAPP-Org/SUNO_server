@@ -1,0 +1,1 @@
+{# Una frase de `control.detail.Phrase`: la parte destacada en <strong>, con el valor exacto en el title. #}{{ p.lead }}{% if p.strong %}<strong{% if p.tone %} class="ctl-tone-{{ p.tone }}"{% endif %}{% if p.title %} title="{{ p.title }}"{% endif %}>{{ p.strong }}</strong>{% endif %}{{ p.tail }}

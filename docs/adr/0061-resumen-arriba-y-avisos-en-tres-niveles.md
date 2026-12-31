@@ -66,3 +66,26 @@ Solo cambia lo que se ve en pantalla. El cálculo, las exportaciones a Excel, lo
 6. **Redondeo en pantalla.** Cada celda se redondea por separado: en un acta, el neto en pesos puede diferir en $1 de la resta de las cifras visibles. El PDF del acta es el valor legal y conserva los centavos.
 
 Consecuencias: sin rutas, consultas, migraciones ni JS nuevos; la versión de los estilos pasa a `?v=20261230-e3b`. Pruebas: `core/tests/test_table_figures.py` (filtros y parcial) y las de cada página que esperaban «,00» o «—».
+
+## Detalle por preguntas (E3c)
+
+- **Fecha:** 2026-12-31 · **Rama:** `feat/paginas-e3c-detalle`. El usuario aprobó la vista de prueba el 2026-12-31 y pidió un tono impersonal (la cifra primero, sin «vamos», «hemos» ni «Sí:/No:»).
+
+En Valor ganado, «Ver detalle» era un solo `<details>` con nueve tarjetas en pesos y centavos que partían en dos líneas, siglas por todas partes y cifras que ya estaban arriba (BAC, rango del EAC). Pasa a bloques plegables separados (`<details class="ctl-block">`, sin JS), cada uno con un título corto y la respuesta en el `<summary>`, que se lee sin abrirlo:
+
+| Bloque | Respuesta en el summary (ejemplo) | Dentro | Abierto |
+|---|---|---|---|
+| Cronograma | $1.097 M atrasado respecto a lo planeado · SPI 0,80 | Planeado al corte (PV) · Ganado al corte (EV) · Diferencia (SV); «Ejecutado $0,80 por cada $1 planeado.» | sí |
+| Costo | $1.119 M por debajo del valor ganado · CPI 1,34 | Costo real (AC, con lo sin asignar) · Valor ganado (EV) · Diferencia (CV); «Ejecutado $1,34 de obra por cada $1 de costo.» | sí |
+| Estimado al terminar | Entre $4.304 M y $4.668 M · por debajo del presupuesto de $5.775 M | la tabla de los 4 métodos («Costará al final (EAC)», «Sobrante (VAC)»; la escala dice el BAC) y «TCPI requerido para terminar en presupuesto: 0,55 (con margen).» | no |
+| Avance por periodo | 12 periodos · valor planeado, ganado y costo real por periodo | la tabla de la curva, como estaba | no |
+
+Al final, una línea: «Administración: CPI adm. 2,33 · indirectos $150 M de $351 M ganados · CPI total 1,39» (sin línea de Administración, solo el CPI total) y el costo directo contractual, que antes iba en la tarjeta del BAC.
+
+1. **La redacción va en Python** (`control/detail.py`, puro, como `summary.py`): `Phrase` (texto con la parte destacada y su valor exacto), `Stat` (nombre en castellano, sigla, valor abreviado y exacto, nota, semáforo y marca «⚠») y `Block`. Casos: atrasado, adelantado o según lo planeado; costo por debajo o por encima del valor ganado; rango por debajo, por encima o que contiene el presupuesto; un solo valor si los métodos coinciden; sin estimado; TCPI menor, igual o mayor que 1 y sin valor por presupuesto agotado. Las plantillas solo pintan (`control/_detail.html`, `_stats.html`, `_phrase.html`).
+2. **Cifras:** a lo más tres por fila (en pantallas angostas se apilan), abreviadas con `money_short` y el valor exacto (`money`) en el `title` y en un texto oculto; % e índices con `pct` e `index2`. La sigla va en gris en un `<abbr title>` junto al nombre. La marca «⚠» va en la diferencia cuando el SPI o el CPI están en rojo.
+3. **Estados de siempre:** sin permiso de costos no hay bloque Costo, ni Estimado, ni línea de Administración; sin costos aprobados al corte, el bloque Costo dice «Sin costos aprobados al corte» con el enlace al libro y no hay Estimado.
+4. **Parcial compartido:** la tabla de los 4 métodos pasa a `closing/_range_table.html`, con `eac_label`, `vac_label` y `scale_note` opcionales; el cierre la usa como antes (`_range.html`, columnas «EAC» y «VAC»). `suno/_table_scale.html` acepta `note`, que sigue a la escala.
+5. **Cierres:** las seis tarjetas del detalle de un cierre pasan a la misma regla (abreviadas con el exacto en el `title`, nombre en castellano y sigla en gris). El libro de costos no tiene un muro de tarjetas y no cambia.
+
+Consecuencias: sin rutas, consultas, migraciones ni JS nuevos; sale `control/_cost_metrics.html` y el CSS de las tarjetas viejas (`.ctl-metrics`, `.ctl-cost`, `.ctl-long`); la versión de los estilos pasa a `?v=20261231-e3c`. Pruebas: `control/tests/test_detail.py` (la redacción) y, en `control/tests/test_views.py`, los bloques con su título, cuáles van abiertos, las cifras cortas con el `title` exacto, la marca en la SV, que el BAC no se repite y el estado sin costos.
