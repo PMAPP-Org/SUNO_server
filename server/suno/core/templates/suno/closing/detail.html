@@ -15,13 +15,13 @@
   </div>
 </div>
 <p class="cl-meta">Cerró {{ period.closed_by.display_name|default:period.closed_by.username }} el {{ period.closed_at|date:"d/m/Y H:i" }}. Foto al {{ header_cut|date:"d/m/Y" }}.</p>
-<section class="cl-metrics" aria-label="Indicadores del mes">
-  <article><span>BAC</span><strong>{{ totals.bac|money }}</strong></article>
-  <article><span>EV acumulado</span><strong>{{ totals.ev|money }}</strong><small>del mes {{ totals.ev_month|money }}</small></article>
-  <article><span>AC directo acumulado</span><strong>{{ totals.ac_direct|money }}</strong><small>del mes {{ totals.ac_direct_month|money }}</small></article>
-  <article><span>AC total</span><strong>{{ totals.ac_total|money }}</strong><small>con administración</small></article>
-  <article><span>CPI</span><strong>{% if totals.cpi %}{{ totals.cpi|floatformat:2 }}{% else %}—{% endif %}</strong></article>
-  <article><span>SPI</span><strong>{% if totals.spi %}{{ totals.spi|floatformat:2 }}{% else %}—{% endif %}</strong></article>
+{# Cifras abreviadas con el valor exacto en el title y la sigla en gris junto al nombre (E3c). #}<section class="cl-metrics cl-figures" aria-label="Indicadores del mes">
+  <article><span>Presupuesto <abbr title="Presupuesto a la terminación">BAC</abbr></span><strong title="{{ totals.bac|money }}">{{ totals.bac|money_short }}</strong></article>
+  <article><span>Valor ganado acumulado <abbr title="Valor ganado">EV</abbr></span><strong title="{{ totals.ev|money }}">{{ totals.ev|money_short }}</strong><small>del mes <span title="{{ totals.ev_month|money }}">{{ totals.ev_month|money_short }}</span></small></article>
+  <article><span>Costo real directo acumulado <abbr title="Costo real directo">AC</abbr></span><strong title="{{ totals.ac_direct|money }}">{{ totals.ac_direct|money_short }}</strong><small>del mes <span title="{{ totals.ac_direct_month|money }}">{{ totals.ac_direct_month|money_short }}</span></small></article>
+  <article><span>Costo real total <abbr title="Costo real total">AC</abbr></span><strong title="{{ totals.ac_total|money }}">{{ totals.ac_total|money_short }}</strong><small>con administración</small></article>
+  <article><span>Índice de costo <abbr title="Índice de desempeño del costo">CPI</abbr></span><strong>{% if totals.cpi %}{{ totals.cpi|index2 }}{% else %}—{% endif %}</strong></article>
+  <article><span>Índice de cronograma <abbr title="Índice de desempeño del cronograma">SPI</abbr></span><strong>{% if totals.spi %}{{ totals.spi|index2 }}{% else %}—{% endif %}</strong></article>
 </section>
 {% include "suno/closing/_range.html" %}
 <section class="cl-panel" aria-labelledby="cl-chapters">

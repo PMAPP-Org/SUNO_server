@@ -53,48 +53,7 @@
   </div>
   <p class="pj-muted ctl-source">Eje vertical: {{ curve.axis.unit }}. PV repartido por días laborables de la línea base; EV con las cantidades validadas hasta el {{ result.cut|date:"d/m/Y" }}. Precios del presupuesto vigente.{% if result.cost %} AC: costos aprobados del libro y automáticos (equipos propios y transporte de terceros) hasta el corte, sin indirectos.{% endif %}</p>
 </figure>
-<details class="pj-panel ctl-detail">
-  <summary>Ver detalle: PV, EV, AC, los 4 métodos de EAC, TCPI, administración y la tabla de la curva</summary>
-{% with ind=result.indicators m=result.indicators.at_cut %}
-<section class="metrics-strip ctl-metrics{% if ind.bac|money|length > 17 %} ctl-long{% endif %}{% if ind.bac|money|length > 19 %} ctl-xlong{% endif %}" aria-label="Indicadores a la fecha de corte">
-  <article class="bg-money"><span>BAC vigente</span><strong>{{ ind.bac|money }}</strong><small>{% if ind.contractual_direct_cost is not None %}Costo directo contractual: {{ ind.contractual_direct_cost|money }}{% if ind.contractual_partial %} (parcial: {{ ind.contractual_budgets }} de {{ ind.applied_budgets }} presupuestos){% endif %}{% else %}Sin versión contractual{% endif %}</small></article>
-  <article class="bg-money"><span>Valor planeado (PV)</span><strong>{{ m.pv|money }}</strong><small>{% if ind.pv_share is not None %}{{ ind.pv_share|floatformat:1 }} % del BAC{% endif %}</small></article>
-  <article class="bg-money"><span>Valor ganado (EV)</span><strong>{{ m.ev|money }}</strong><small>{% if ind.ev_share is not None %}{{ ind.ev_share|floatformat:1 }} % del BAC{% endif %}</small></article>
-  <article class="bg-money"><span>Variación del cronograma (SV)</span><strong>{{ m.sv|money }}</strong><small><b class="bg-label ctl-{{ m.status }}">SPI {% if m.spi is not None %}{{ m.spi|floatformat:2 }}{% else %}—{% endif %} · {{ m.status_label }}</b></small></article>
-</section>
-{% endwith %}
-{% if result.cost %}{% include "suno/control/_cost_metrics.html" with c=result.cost %}{% endif %}
-{% if estimates and result.cost and not result.cost.empty %}{% with estimates=estimates.estimates indicative=estimates.indicative %}{% include "suno/closing/_range.html" %}{% endwith %}{% endif %}
-
-
-<details class="ctl-table">
-  <summary>Tabla de la curva ({{ result.periods|length }} periodos)</summary>
-  <div class="pj-scroll">
-  <table class="pj-table">
-    <caption class="table-scale"><span class="sr-only">Valor planeado, valor ganado{% if result.cost %} y costo real{% endif %} por periodo. </span>Cifras en millones de $</caption>
-    <thead><tr><th>Periodo</th><th>Hasta</th><th class="num">PV del periodo</th><th class="num">PV acumulado</th><th class="num">EV del periodo</th><th class="num">EV acumulado</th><th class="num">SV</th><th class="num">SPI</th>{% if result.cost %}<th class="num">AC del periodo</th><th class="num">AC acumulado</th>{% endif %}</tr></thead>
-    <tbody>
-    {% for row in result.periods %}
-      <tr{% if not row.period.measured %} class="pj-muted"{% endif %}>
-        <td>{{ row.period.label }}</td>
-        <td>{{ row.period.end|date:"d/m/Y" }}</td>
-        <td class="num">{{ row.pv|money_m }}</td>
-        <td class="num">{{ row.pv_cum|money_m }}</td>
-        <td class="num">{{ row.ev|money_m }}</td>
-        <td class="num">{{ row.ev_cum|money_m }}</td>
-        <td class="num">{{ row.sv|money_m }}</td>
-        <td class="num">{{ row.spi|index2 }}</td>
-        {% if result.cost %}
-        <td class="num">{{ row.ac|money_m }}</td>
-        <td class="num">{{ row.ac_cum|money_m }}</td>
-        {% endif %}
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-</details>
-</details>
+{% include "suno/control/_detail.html" %}
 
 <details class="pj-panel ctl-breakdown-panel"{% if request.GET.desglose or request.GET.orden %} open{% endif %}>
   <summary><h2 id="ctl-breakdown-title">Desglose a la fecha de corte</h2></summary>

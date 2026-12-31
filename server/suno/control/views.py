@@ -35,6 +35,7 @@ from suno.matrix.access import get_matrix_project
 from suno.projects.views import _ctx, _parse_date, _project_context, _render
 
 from .chart import build_s_curve
+from .detail import control_detail
 from .earned_value import BreakdownRow, ControlResult, compute, worst_cost_first
 from .export import control_workbook
 from .loader import load_control_input
@@ -152,6 +153,8 @@ def dashboard(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "estimates": estimates,
             # D3 y D4 (ADR-0061): las tarjetas de arriba y la franja de avisos bajo las pestañas.
             "cards": control_cards(result, estimates),
+            # E3c: «Ver detalle» en bloques por pregunta.
+            "detail": control_detail(result, estimates),
             "notices": control_notices(
                 result, committed_over_budget=over_budget, drafts_url=drafts
             ),

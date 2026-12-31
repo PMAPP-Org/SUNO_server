@@ -277,9 +277,9 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
 .notice-important::marker { color: var(--suno-red); }
 .notice-level { color: var(--suno-red); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 /* «Ver detalle» (D3): el resto de la página, plegado. */
-.ctl-detail > summary, .ctl-breakdown-panel > summary, .cf-detail-block > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.ctl-breakdown-panel > summary, .cf-detail-block > summary { cursor: pointer; font-size: 14px; font-weight: 600; }
 .ctl-breakdown-panel > summary h2 { display: inline; margin: 0; }
-.ctl-detail[open] > summary, .ctl-breakdown-panel[open] > summary { margin-bottom: 12px; }
+.ctl-breakdown-panel[open] > summary { margin-bottom: 12px; }
 .cf-detail-block { margin-top: 12px; }
 .cf-detail-block[open] > summary { margin-bottom: 12px; }
 /* Reglas de cifras (E3b): en toda tabla, las cifras a la derecha y con dígitos de igual ancho. */

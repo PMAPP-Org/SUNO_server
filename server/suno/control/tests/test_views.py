@@ -84,8 +84,8 @@ class ControlPageTests(TestCase):
         self.assertNotContains(response, "$-")
         self.assertContains(response, "SPI 0,22")
         self.assertContains(response, "Atrasado")
-        self.assertContains(response, "75,0 % del BAC")
-        self.assertContains(response, "Costo directo contractual: $9.130.000,00")
+        self.assertContains(response, "75,0\u00a0% del presupuesto")
+        self.assertContains(response, 'Costo directo contractual: <span title="$9.130.000,00">')
         self.assertContains(response, "<polyline")
 
     def test_partial_contractual_reference(self) -> None:
@@ -93,7 +93,7 @@ class ControlPageTests(TestCase):
         apply_rows(self.world.ctx(), other, V1_ROWS)
         Budget.objects.filter(pk=other.pk).update(contractual_version=None)
         response = self.client.get(self.base + AT_CUT)
-        self.assertContains(response, "Costo directo contractual: $9.130.000,00")
+        self.assertContains(response, 'Costo directo contractual: <span title="$9.130.000,00">')
         self.assertContains(response, "(parcial: 1 de 2 presupuestos)")
 
     def test_defaults_and_unknown_values(self) -> None:
@@ -252,8 +252,12 @@ class ControlCostTests(TestCase):
         self.assertContains(response, "$1.200.000,00")
         self.assertContains(response, "CPI 0,75 · Sobrecosto")
         self.assertContains(response, "$7.200.000,00")  # EAC
-        self.assertContains(response, 'class="ctl-over"')
-        self.assertContains(response, "Rendimiento necesario para terminar en presupuesto")
+        self.assertContains(response, "· por encima del presupuesto de $5,4\u00a0M")
+        self.assertContains(
+            response,
+            "TCPI requerido para terminar en presupuesto: <strong"
+            ' class="ctl-tone-bad">1,07</strong> (exige mejorar el rendimiento).',
+        )
         self.assertContains(response, "CPI adm. 0,90")
         self.assertContains(response, "CPI total 0,76")
         self.assertContains(response, 'class="ctl-ac"')
@@ -390,29 +394,94 @@ class ControlSummaryTests(TestCase):
         self.assertIn('title="SPI por debajo de 0,85', top)
         self.assertIn('title="CPI por debajo de 0,85', top)
 
+    def detail(self, query: str = AT_CUT) -> str:
+        html = self.page(query)
+        return html[html.index('class="ctl-questions"') : html.index("ctl-breakdown-panel")]
+
     def test_nothing_is_lost_in_the_detail(self) -> None:
         html = self.page()
-        detail = html[html.index('<details class="pj-panel ctl-detail">') :]
+        detail = self.detail()
         for text in (
-            "$4.050.000,00",  # PV
-            "$900.000,00",  # EV
-            "−$3.150.000,00",  # SV
-            "Costo real directo (AC)",
-            "$1.200.000,00",
-            "Rendimiento necesario para terminar en presupuesto",  # TCPI
-            "Administración",
-            'id="cl-range"',  # los 4 métodos de EAC
-            "Tabla de la curva",
-            "Desglose a la fecha de corte",
+            'title="$4.050.000,00"',  # PV
+            'title="$900.000,00"',  # EV
+            'title="−$3.150.000,00"',  # SV
+            "Costo real <abbr",
+            'title="$1.200.000,00"',
+            "TCPI requerido para terminar en presupuesto",
+            "Administración:",
+            "Por CPI × SPI",  # los 4 métodos de EAC
+            "Avance por periodo",
+            "Costo directo contractual",
         ):
             with self.subTest(text=text):
                 self.assertIn(text, detail)
         # El desglose va plegado; abierto al cambiar de pestaña o de orden.
+        self.assertIn("Desglose a la fecha de corte", html)
         self.assertIn('<details class="pj-panel ctl-breakdown-panel">', html)
         self.assertIn(
             '<details class="pj-panel ctl-breakdown-panel" open>',
             self.page(AT_CUT + "&desglose=item"),
         )
+
+    def test_detail_in_blocks_with_the_answer_in_the_summary(self) -> None:
+        detail = self.detail()
+        opened = {}
+        for title in ("Cronograma", "Costo", "Estimado al terminar", "Avance por periodo"):
+            at = detail.index(f"<summary><h2>{title}</h2>")
+            tag = detail[detail.rindex("<details", 0, at) : at]
+            opened[title] = " open>" in tag
+        self.assertEqual(
+            opened,
+            {
+                "Cronograma": True,
+                "Costo": True,
+                "Estimado al terminar": False,
+                "Avance por periodo": False,
+            },
+        )
+        self.assertIn(
+            '<strong class="ctl-tone-bad" title="−$3.150.000,00">$3,2\u00a0M atrasado</strong>'
+            " respecto a lo planeado · SPI 0,22",
+            detail,
+        )
+        self.assertIn(
+            '<strong class="ctl-tone-bad" title="−$300.000,00">$300\u00a0mil por encima</strong>'
+            " del valor ganado · CPI 0,75",
+            detail,
+        )
+        self.assertIn("Ejecutado $0,22 por cada $1 planeado.", detail)
+        self.assertIn("Ejecutado $0,75 de obra por cada $1 de costo.", detail)
+        self.assertIn("Cifras en millones de $ · el presupuesto (BAC) es 5,4", detail)
+        self.assertIn(">Costará al final (EAC)</th>", detail)
+        self.assertIn(">Sobrante (VAC)</th>", detail)
+
+    def test_short_amounts_with_the_exact_value_and_the_flag_on_the_sv(self) -> None:
+        detail = self.detail()
+        self.assertIn(
+            'Planeado al corte <abbr title="Valor planeado">PV</abbr>',
+            detail,
+        )
+        self.assertIn('title="$4.050.000,00">$4,1\u00a0M', detail)
+        self.assertIn(
+            'title="−$3.150.000,00"><span class="flag" title="SPI por debajo de 0,85', detail
+        )
+        self.assertIn(
+            'title="−$300.000,00"><span class="flag" title="CPI por debajo de 0,85', detail
+        )
+        # Lo que ya está arriba no se repite como tarjeta.
+        self.assertNotIn("BAC vigente", detail)
+        self.assertNotIn("$5.400.000,00", detail)
+        self.assertNotIn("metrics-strip", detail)
+
+    def test_empty_cost_state_in_the_cost_block(self) -> None:
+        CostEntry.objects.all().delete()
+        detail = self.detail()
+        self.assertIn(
+            '<h2>Costo</h2> <span class="ctl-answer">Sin costos aprobados al corte', detail
+        )
+        self.assertIn("libro de costos", detail)
+        self.assertNotIn("Estimado al terminar", detail)
+        self.assertNotIn("Administración:", detail)
 
     def test_notices_under_the_tabs_and_not_at_the_bottom(self) -> None:
         html = self.page()

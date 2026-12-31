@@ -84,6 +84,10 @@ class ClosingPageTests(TestCase):
         self.assertContains(response, '<td class="num">2,4</td>')  # EAC por CPI, en millones (E3b)
         self.assertContains(response, "falta historia")  # tendencia sin 3 meses
         self.assertContains(response, "31/03/2026")  # fecha de corte de la cabecera
+        # E3c: cifras abreviadas con el valor exacto en el title y la sigla junto al nombre.
+        self.assertContains(response, '<abbr title="Presupuesto a la terminación">BAC</abbr>')
+        self.assertContains(response, '<strong title="$')
+        self.assertContains(response, "\u00a0M</strong>")
 
     def test_closing_a_closed_month_again_goes_to_its_detail(self) -> None:
         self.close_march()

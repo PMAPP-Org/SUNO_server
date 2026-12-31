@@ -1,0 +1,3 @@
+{# Hasta tres cifras de un bloque del detalle (E3c): nombre en castellano, sigla en gris, valor abreviado con el exacto en el title. #}<div class="ctl-trio">{% for s in stats %}
+  <div class="ctl-stat"><div class="ctl-stat-label">{{ s.label }} <abbr title="{{ s.abbr_title }}">{{ s.abbr }}</abbr></div><div class="ctl-stat-value{% if s.tone %} ctl-tone-{{ s.tone }}{% endif %}" title="{{ s.title }}">{% if s.flag %}{% include "suno/_flag.html" with text=s.flag only %} {% endif %}{{ s.value }}<span class="sr-only"> ({{ s.title }})</span></div>{% if s.note or s.chip %}<div class="ctl-stat-note">{% if s.chip %}<b class="bg-label ctl-{{ s.chip_tone }}">{{ s.chip }}</b>{% endif %}{% if s.chip and s.note %} · {% endif %}{{ s.note }}</div>{% endif %}</div>{% endfor %}
+</div>
