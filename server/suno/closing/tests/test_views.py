@@ -81,7 +81,7 @@ class ClosingPageTests(TestCase):
         # Los rótulos de `eac.METHOD_LABELS`.
         for name in ("Por CPI", "Por CPI × SPI", "Presupuesto restante", "Tendencia 3 meses"):
             self.assertContains(response, name)
-        self.assertContains(response, "2.400.000")  # EAC por CPI
+        self.assertContains(response, '<td class="num">2,4</td>')  # EAC por CPI, en millones (E3b)
         self.assertContains(response, "falta historia")  # tendencia sin 3 meses
         self.assertContains(response, "31/03/2026")  # fecha de corte de la cabecera
 

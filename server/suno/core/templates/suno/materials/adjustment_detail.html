@@ -18,7 +18,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Material</th><th class="num">Esperado</th><th class="num">Contado</th><th class="num">Diferencia</th><th class="num">Costo unitario</th><th class="num">Valor</th></tr></thead>
-    <tbody>{% for line in lines %}<tr><td class="pj-name">{{ line.material.label }}</td><td class="num">{{ line.expected|qty }}</td><td class="num">{{ line.counted|qty }}</td><td class="num">{{ line.difference|qty }}</td><td class="num">{% if line.unit_cost is not None %}{{ line.unit_cost|money }}{% elif line.given_unit_cost %}{{ line.given_unit_cost|money }}{% else %}—{% endif %}</td><td class="num">{{ line.amount|signed|default:"—" }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for line in lines %}<tr><td class="pj-name">{{ line.material.label }}</td><td class="num">{{ line.expected|qty }}</td><td class="num">{{ line.counted|qty }}</td><td class="num">{{ line.difference|qty }}</td><td class="num">{% if line.unit_cost is not None %}{{ line.unit_cost|money }}{% elif line.given_unit_cost %}{{ line.given_unit_cost|money }}{% endif %}</td><td class="num">{{ line.amount|money_whole }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% include "suno/materials/_support.html" with doc=adjustment label="Acta de conteo firmada" upload=urls.upload view=urls.view %}

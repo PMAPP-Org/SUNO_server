@@ -35,13 +35,13 @@
   <div class="pj-scroll">
   <table class="pj-table ta-table"><caption>Por persona</caption>
     <thead><tr><th>Trabajador</th><th class="num">Jornales</th><th class="num">Costo estimado</th></tr></thead>
-    <tbody>{% for label, days, amount in grid.by_worker %}<tr><td class="pj-name">{{ label }}</td><td class="num">{{ days|qty }}</td><td class="num">{{ amount|money }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for label, days, amount in grid.by_worker %}<tr><td class="pj-name">{{ label }}</td><td class="num">{{ days|qty }}</td><td class="num">{{ amount|money_whole }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
   <div class="pj-scroll">
   <table class="pj-table ta-table"><caption>Por destino</caption>
     <thead><tr><th>Destino</th><th class="num">Jornales</th><th class="num">Costo estimado</th></tr></thead>
-    <tbody>{% for label, days, amount in grid.by_destination %}<tr><td class="pj-name">{{ label }}</td><td class="num">{{ days|qty }}</td><td class="num">{{ amount|money }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for label, days, amount in grid.by_destination %}<tr><td class="pj-name">{{ label }}</td><td class="num">{{ days|qty }}</td><td class="num">{{ amount|money_whole }}</td></tr>{% endfor %}</tbody>
   </table>
   </div>
 </section>

@@ -4,15 +4,15 @@
   <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.task }}</td><td class="pj-wrap">{{ r.item }}</td><td class="num">{{ r.planned|floatformat:"-4g" }}</td><td class="num">{{ r.executed|floatformat:"-4g" }}</td></tr>{% endfor %}</tbody>
 {% elif n.key == "overrun" %}
   <thead><tr><th>Tarea</th><th>Ítem</th><th>Und</th><th class="num">Planeado</th><th class="num">Ejecutado</th><th class="num">Exceso</th><th class="num">Valor del exceso ($)</th></tr></thead>
-  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.task }}</td><td class="pj-wrap">{{ r.item }}</td><td>{{ r.unit }}</td><td class="num">{{ r.planned|floatformat:"-4g" }}</td><td class="num">{{ r.executed|floatformat:"-4g" }}</td><td class="num">{{ r.excess|floatformat:"-4g" }}</td><td class="num">{{ r.value|signed }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.task }}</td><td class="pj-wrap">{{ r.item }}</td><td>{{ r.unit }}</td><td class="num">{{ r.planned|floatformat:"-4g" }}</td><td class="num">{{ r.executed|floatformat:"-4g" }}</td><td class="num">{{ r.excess|floatformat:"-4g" }}</td><td class="num">{{ r.value|signed_whole }}</td></tr>{% endfor %}</tbody>
 {% elif n.key == "outside_plan" %}
   <thead><tr><th>Tarea</th><th>Ítem</th><th>Und</th><th class="num">Cantidad</th><th class="num">Valor ($)</th></tr></thead>
-  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.task }}</td><td class="pj-wrap">{{ r.item }}</td><td>{{ r.unit }}</td><td class="num">{{ r.quantity|floatformat:"-4g" }}</td><td class="num">{% if r.value is not None %}{{ r.value|signed }}{% else %}sin precio vigente{% endif %}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.task }}</td><td class="pj-wrap">{{ r.item }}</td><td>{{ r.unit }}</td><td class="num">{{ r.quantity|floatformat:"-4g" }}</td><td class="num">{% if r.value is not None %}{{ r.value|signed_whole }}{% else %}sin precio vigente{% endif %}</td></tr>{% endfor %}</tbody>
 {% elif n.key == "percent_tasks" %}
   <thead><tr><th>Tarea</th><th class="num">Último % validado al corte</th></tr></thead>
-  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.label }}</td><td class="num">{% if r.pct is not None %}{{ r.pct|floatformat:"-2" }} %{% else %}sin registro validado{% endif %}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.label }}</td><td class="num">{% if r.pct is not None %}{{ r.pct|pct }}{% else %}sin registro validado{% endif %}</td></tr>{% endfor %}</tbody>
 {% elif n.key == "retired" %}
   <thead><tr><th>Ítem o capítulo</th><th>Cuenta en</th><th class="num">AC</th></tr></thead>
-  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.item }}</td><td class="pj-wrap">{{ r.chapter }}</td><td class="num">{{ r.amount|signed }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for r in n.items %}<tr><td class="pj-wrap">{{ r.item }}</td><td class="pj-wrap">{{ r.chapter }}</td><td class="num">{{ r.amount|signed_whole }}</td></tr>{% endfor %}</tbody>
 {% endif %}
 </table></div>

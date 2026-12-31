@@ -1,6 +1,6 @@
 {% extends "suno/equipment/base.html" %}
 {% block title %}Panel de costos de equipos{% endblock %}
-{% block content %}
+{% block content %}{% load money_tags %}
 <a class="eq-back" href="{% url 'equipment:list' %}">← Todos los equipos</a>
 <section class="eq-heading">
   <div>
@@ -153,7 +153,7 @@
             <td data-label="Equipo"><a data-peek class="eq-name" href="{% url 'equipment:detail' row.equipment_id %}?tab=rates">{{ row.name }}</a><small>{{ row.code }}{% if row.unpriced %} · {{ row.unpriced }} sin tarifa{% endif %}</small></td>
             <td data-label="Usos" class="eq-num">{{ row.usages }}</td>
             <td data-label="Horas" class="eq-num">{{ row.hours|floatformat:"2g" }}</td>
-            <td data-label="Costo" class="eq-num"><strong>${{ row.cost|floatformat:"2g" }}</strong></td>
+            <td data-label="Costo" class="eq-num"><strong>{{ row.cost|money_whole }}</strong></td>
           </tr>
         {% empty %}
           <tr><td colspan="4" class="eq-empty"><strong>No hay usos para costear.</strong><span>Registra usos de equipos y define sus tarifas por hora.</span></td></tr>
@@ -169,9 +169,9 @@
         {% for row in summary.budget_rows %}
           <tr>
             <td data-label="Partida"><strong>{{ row.code }}</strong><small>{{ row.description|truncatechars:80 }}</small></td>
-            <td data-label="Imputado" class="eq-num">${{ row.imputed|floatformat:"2g" }}</td>
-            <td data-label="Presupuestado" class="eq-num">{% if row.budgeted != None %}${{ row.budgeted|floatformat:"2g" }}{% else %}—{% endif %}</td>
-            <td data-label="Consumo" class="eq-num">{% if row.pct_consumed != None %}{{ row.pct_consumed }} %{% else %}—{% endif %}</td>
+            <td data-label="Imputado" class="eq-num">{{ row.imputed|money_whole }}</td>
+            <td data-label="Presupuestado" class="eq-num">{{ row.budgeted|money_whole }}</td>
+            <td data-label="Consumo" class="eq-num">{{ row.pct_consumed|pct }}</td>
           </tr>
         {% empty %}
           <tr><td colspan="4" class="eq-empty"><strong>Ningún uso está imputado a una partida.</strong><span>Indica el código de la partida al registrar el uso de un equipo.</span></td></tr>

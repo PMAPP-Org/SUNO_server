@@ -25,10 +25,10 @@
         <td>{{ row.document }}</td>
         <td class="num">{{ row.entry|qty }}</td>
         <td class="num">{{ row.exit|qty }}</td>
-        <td class="num">{{ row.movement.value|signed }}</td>
+        <td class="num">{{ row.movement.value|money_whole }}</td>
         <td class="num">{{ row.balance_quantity|qty }}</td>
-        <td class="num">{{ row.balance_value|signed }}</td>
-        <td class="num">{% if row.average is not None %}{{ row.average|money }}{% else %}—{% endif %}</td>
+        <td class="num">{{ row.balance_value|money_whole }}</td>
+        <td class="num">{% if row.average is not None %}{{ row.average|money }}{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

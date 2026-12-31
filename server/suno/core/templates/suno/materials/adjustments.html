@@ -11,7 +11,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Número</th><th>Fecha del conteo</th><th>Bodega</th><th class="num">Faltantes</th><th class="num">Sobrantes</th><th>Estado</th></tr></thead>
-    <tbody>{% for a in rows %}<tr><td><a class="row-link" href="{% url 'materials:adjustment' project.pk a.pk %}">{{ a.code }}</a></td><td>{{ a.counted_on|date:"d/m/Y" }}</td><td class="pj-wrap">{{ a.warehouse.name }}</td><td class="num">{{ a.shortage_total|signed }}</td><td class="num">{{ a.surplus_total|signed }}</td><td><span class="bg-label mat-{{ a.status }}">{{ a.get_status_display }}</span></td></tr>{% endfor %}</tbody>
+    <tbody>{% for a in rows %}<tr><td><a class="row-link" href="{% url 'materials:adjustment' project.pk a.pk %}">{{ a.code }}</a></td><td>{{ a.counted_on|date:"d/m/Y" }}</td><td class="pj-wrap">{{ a.warehouse.name }}</td><td class="num">{{ a.shortage_total|money_whole }}</td><td class="num">{{ a.surplus_total|money_whole }}</td><td><span class="bg-label mat-{{ a.status }}">{{ a.get_status_display }}</span></td></tr>{% endfor %}</tbody>
   </table>
   </div>
   {% else %}<p class="pj-empty">No hay ajustes de inventario.</p>{% endif %}

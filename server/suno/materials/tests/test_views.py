@@ -59,7 +59,7 @@ class MaterialsTabTests(TestCase):
         page = self.client.get(url)
         self.assertContains(page, "CM-001")
         self.assertContains(page, "SA-001")
-        self.assertContains(page, "2.976.000,00")
+        self.assertContains(page, "$2.976.000<")  # pesos sin centavos (E3b)
         elsewhere = Project.objects.create(org=self.world.org, name="Otra obra",
                                            created_by=self.world.admin)  # fmt: skip
         foreign = make_warehouse(self.world, "Bodega ajena", project=elsewhere)

@@ -71,22 +71,22 @@
   <summary>Tabla de la curva ({{ result.periods|length }} periodos)</summary>
   <div class="pj-scroll">
   <table class="pj-table">
-    <caption class="sr-only">Valor planeado, valor ganado{% if result.cost %} y costo real{% endif %} por periodo</caption>
+    <caption class="table-scale"><span class="sr-only">Valor planeado, valor ganado{% if result.cost %} y costo real{% endif %} por periodo. </span>Cifras en millones de $</caption>
     <thead><tr><th>Periodo</th><th>Hasta</th><th class="num">PV del periodo</th><th class="num">PV acumulado</th><th class="num">EV del periodo</th><th class="num">EV acumulado</th><th class="num">SV</th><th class="num">SPI</th>{% if result.cost %}<th class="num">AC del periodo</th><th class="num">AC acumulado</th>{% endif %}</tr></thead>
     <tbody>
     {% for row in result.periods %}
       <tr{% if not row.period.measured %} class="pj-muted"{% endif %}>
         <td>{{ row.period.label }}</td>
         <td>{{ row.period.end|date:"d/m/Y" }}</td>
-        <td class="num">{{ row.pv|signed }}</td>
-        <td class="num">{{ row.pv_cum|signed }}</td>
-        <td class="num">{% if row.ev is not None %}{{ row.ev|signed }}{% else %}—{% endif %}</td>
-        <td class="num">{% if row.ev_cum is not None %}{{ row.ev_cum|signed }}{% else %}—{% endif %}</td>
-        <td class="num">{% if row.sv is not None %}{{ row.sv|signed }}{% else %}—{% endif %}</td>
-        <td class="num">{% if row.spi is not None %}{{ row.spi|floatformat:2 }}{% else %}—{% endif %}</td>
+        <td class="num">{{ row.pv|money_m }}</td>
+        <td class="num">{{ row.pv_cum|money_m }}</td>
+        <td class="num">{{ row.ev|money_m }}</td>
+        <td class="num">{{ row.ev_cum|money_m }}</td>
+        <td class="num">{{ row.sv|money_m }}</td>
+        <td class="num">{{ row.spi|index2 }}</td>
         {% if result.cost %}
-        <td class="num">{% if row.ac is not None %}{{ row.ac|signed }}{% else %}—{% endif %}</td>
-        <td class="num">{% if row.ac_cum is not None %}{{ row.ac_cum|signed }}{% else %}—{% endif %}</td>
+        <td class="num">{{ row.ac|money_m }}</td>
+        <td class="num">{{ row.ac_cum|money_m }}</td>
         {% endif %}
       </tr>
     {% endfor %}
@@ -113,25 +113,25 @@
   <p class="pj-muted">{% if options.order == "cpi" %}De peor a mejor CPI; sin costo, al final.{% else %}De peor a mejor SPI; sin valor planeado a la fecha, al final.{% endif %}{% if options.tab == "tarea" and result.cost_warnings.no_task %} {{ result.cost_warnings.no_task|money }} de costo directo no indicó tarea y no está en esta tabla.{% endif %}{% if options.tab == "tarea" and result.cost_warnings.retired_tasks %} {{ result.cost_warnings.retired_tasks|money }} es de tareas que ya no están en el cronograma vigente.{% endif %}{% if options.tab == "ubicacion" and result.cost %} El costo no se desglosa por ubicación en esta versión.{% endif %}</p>
   {% if stock_value is not None %}<p class="pj-muted">Valor en bodega del proyecto: {{ stock_value|money }} (inventario; no es costo).</p>{% endif %}
   <div class="pj-scroll">
-  <table class="pj-table ctl-breakdown">
+  <table class="pj-table ctl-breakdown">{% include "suno/_table_scale.html" with caption="Desglose a la fecha de corte" only %}
     <thead><tr><th>{% if options.tab == "tarea" %}Tarea{% elif options.tab == "ubicacion" %}Ubicación{% elif options.tab == "item" %}Ítem{% else %}Capítulo{% endif %}</th><th class="num">BAC</th><th class="num">PV</th><th class="num">EV</th><th class="num">SV</th><th class="num">SPI</th><th>Estado</th>{% if result.cost and options.tab != "ubicacion" %}<th class="num">AC</th><th class="num">CV</th><th class="num">CPI</th><th>Costo</th>{% endif %}{% if show_committed %}<th class="num">Comprometido en contratos</th>{% endif %}</tr></thead>
     <tbody>
     {% for row, committed in rows %}
       <tr>
         <td class="pj-name">{% if row.task_id %}<a class="row-link" href="{% url 'projects:task' project.pk row.task_id %}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.cost.group %}<br><small class="ctl-group">Índice del grupo: {{ row.cost.group }}</small>{% endif %}</td>
-        <td class="num">{{ row.bac|signed }}</td>
-        <td class="num">{{ row.measure.pv|signed }}</td>
-        <td class="num">{{ row.measure.ev|signed }}</td>
-        <td class="num">{{ row.measure.sv|signed }}</td>
-        <td class="num">{% if row.measure.spi is not None %}{{ row.measure.spi|floatformat:2 }}{% else %}—{% endif %}{% if row.measure.status == "red" %} {% include "suno/_flag.html" with text="SPI por debajo de 0,85" only %}{% endif %}</td>
+        <td class="num">{{ row.bac|money_m }}</td>
+        <td class="num">{{ row.measure.pv|money_m }}</td>
+        <td class="num">{{ row.measure.ev|money_m }}</td>
+        <td class="num">{{ row.measure.sv|money_m }}</td>
+        <td class="num">{{ row.measure.spi|index2 }}{% if row.measure.status == "red" %} {% include "suno/_flag.html" with text="SPI por debajo de 0,85" only %}{% endif %}</td>
         <td><span class="bg-label ctl-{{ row.measure.status }}">{{ row.measure.status_label }}</span></td>
         {% if result.cost and options.tab != "ubicacion" %}
-        <td class="num">{{ row.cost.ac|signed }}</td>
-        <td class="num">{{ row.cost.cv|signed }}</td>
-        <td class="num">{% if row.cost.cpi is not None %}{{ row.cost.cpi|floatformat:2 }}{% else %}—{% endif %}{% if row.cost.status == "red" %} {% include "suno/_flag.html" with text="CPI por debajo de 0,85" only %}{% endif %}</td>
+        <td class="num">{{ row.cost.ac|money_m }}</td>
+        <td class="num">{{ row.cost.cv|money_m }}</td>
+        <td class="num">{{ row.cost.cpi|index2 }}{% if row.cost.status == "red" %} {% include "suno/_flag.html" with text="CPI por debajo de 0,85" only %}{% endif %}</td>
         <td><span class="bg-label ctl-{{ row.cost.status }}">{{ row.cost.status_label }}</span></td>
         {% endif %}
-        {% if show_committed %}<td class="num">{% if committed %}{{ committed|signed }}{% else %}—{% endif %}{% if row.item_id and committed and committed > row.bac %} {% include "suno/_flag.html" with text="Lo contratado supera el presupuesto vigente" only %}{% endif %}</td>{% endif %}
+        {% if show_committed %}<td class="num">{{ committed|money_m }}{% if row.item_id and committed and committed > row.bac %} {% include "suno/_flag.html" with text="Lo contratado supera el presupuesto vigente" only %}{% endif %}</td>{% endif %}
       </tr>
     {% endfor %}
     </tbody>

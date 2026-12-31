@@ -41,18 +41,18 @@
   <h2 id="cf-months">Meses</h2>
   {% if rows %}
   <div class="pj-scroll">
-    <table class="cl-table cl-nowrap">
+    <table class="cl-table cl-nowrap">{% include "suno/_table_scale.html" with caption="Pagos esperados por mes" only %}
       <thead><tr><th scope="col">Mes</th><th scope="col" class="num">Pagos de lo causado</th><th scope="col" class="num">Anticipos</th><th scope="col" class="num">Devolución de retenciones</th><th scope="col" class="num">Pagos futuros</th><th scope="col" class="num">Total</th><th scope="col" class="num">Acumulado</th></tr></thead>
       <tbody>
       {% for text, row in rows %}
         <tr{% if row.current %} class="cf-current"{% endif %}>
           <th scope="row">{{ text }}{% if row.current %} <small>(en curso)</small>{% elif row.past %} <small>(pasado)</small>{% endif %}</th>
-          <td class="num">{{ row.caused|money }}</td>
-          <td class="num">{{ row.advances|money }}</td>
-          <td class="num">{{ row.retentions|money }}</td>
-          <td class="num">{{ row.future|money }}</td>
-          <td class="num">{{ row.total|money }}</td>
-          <td class="num">{{ row.cumulative|money }}</td>
+          <td class="num">{{ row.caused|money_m }}</td>
+          <td class="num">{{ row.advances|money_m }}</td>
+          <td class="num">{{ row.retentions|money_m }}</td>
+          <td class="num">{{ row.future|money_m }}</td>
+          <td class="num">{{ row.total|money_m }}</td>
+          <td class="num">{{ row.cumulative|money_m }}</td>
         </tr>
       {% endfor %}
       </tbody>

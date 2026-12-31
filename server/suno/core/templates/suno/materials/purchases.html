@@ -28,7 +28,7 @@
         <td>{{ p.get_kind_display }}{% if p.warehouse %} · {{ p.warehouse.name }}{% endif %}</td>
         <td class="pj-name">{{ p.supplier }}</td>
         <td class="pj-wrap">{{ p.get_document_type_display }} {{ p.document_number }}</td>
-        <td class="num">{{ p.total|signed }}</td>
+        <td class="num">{{ p.total|money_whole }}</td>
         <td><span class="bg-label mat-{{ p.status }}">{{ p.get_status_display }}</span></td>
       </tr>
     {% endfor %}

@@ -68,8 +68,9 @@ class CertificatePagesTests(TestCase):
 
     def test_new_certificate_proposes_and_recalculates(self) -> None:
         page = self.client.get(self.new + "?desde=2026-03-01&hasta=2026-03-31")
-        self.assertContains(page, "2.781.850,00")  # bruto con la propuesta
-        self.assertContains(page, "1.736.707,00")  # neto
+        # En pantalla, pesos sin centavos (E3b); el PDF del acta conserva los centavos.
+        self.assertContains(page, "$2.781.850<")  # bruto con la propuesta
+        self.assertContains(page, "$1.736.707<")  # neto
         self.assertContains(page, 'value="2026-03-01"')
         default = self.client.get(self.new)
         self.assertContains(default, 'value="2026-03-01"')  # inicio del contrato
@@ -225,4 +226,4 @@ class CertificatePagesTests(TestCase):
         self.assertEqual(settlement.status, CertificateStatus.APPROVED)
         self.assertEqual(self.contract.status, ContractStatus.SETTLED)
         self.assertFalse(CostEntry.objects.filter(certificate=settlement).exists())
-        self.assertContains(self.client.get(url), "1.493.732,50")
+        self.assertContains(self.client.get(url), "\u2212$1.493.733")  # en pantalla, sin centavos

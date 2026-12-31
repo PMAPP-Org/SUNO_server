@@ -1,5 +1,5 @@
 {% extends "suno/projects/base.html" %}
-{% load static %}
+{% load static money_tags %}
 {% block title %}Versión {{ version.number }} · {{ budget.name }}{% endblock %}
 {% block content %}
 {% include "suno/projects/_header.html" %}
@@ -19,15 +19,15 @@
         <td class="pj-name" style="padding-left: {{ r.depth|add:1 }}em">{% if r.kind == "chapter" %}<button type="button" class="pj-toggle" data-toggle aria-expanded="true" aria-label="{{ r.description }}">▾</button> {% endif %}{{ r.description|default:"—" }}</td>
         <td>{{ r.unit }}</td>
         <td class="num">{{ r.quantity|floatformat:"-4g" }}</td>
-        <td class="num">{{ r.unit_price|floatformat:"2g" }}</td>
-        <td class="num">{{ r.total|floatformat:"2g" }}</td>
+        <td class="num">{{ r.unit_price|money }}</td>
+        <td class="num">{{ r.total|money_whole }}</td>
       </tr>
     {% endfor %}
     </tbody>
     <tfoot>
-      <tr><td colspan="5">Costo directo</td><td class="num">{{ version.direct_cost|floatformat:"2g" }}</td></tr>
-      {% for line in charges %}<tr><td colspan="5">{{ line.charge.name }} <small class="pj-muted">{{ line.note }}</small></td><td class="num">{{ line.charge.amount|floatformat:"2g" }}</td></tr>{% endfor %}
-      <tr class="bg-total"><td colspan="5">Total</td><td class="num">{{ version.total|floatformat:"2g" }}</td></tr>
+      <tr><td colspan="5">Costo directo</td><td class="num">{{ version.direct_cost|money_whole }}</td></tr>
+      {% for line in charges %}<tr><td colspan="5">{{ line.charge.name }} <small class="pj-muted">{{ line.note }}</small></td><td class="num">{{ line.charge.amount|money_whole }}</td></tr>{% endfor %}
+      <tr class="bg-total"><td colspan="5">Total</td><td class="num">{{ version.total|money_whole }}</td></tr>
     </tfoot>
   </table>
   </div>

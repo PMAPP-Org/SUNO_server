@@ -20,7 +20,7 @@
   <div class="pj-scroll">
   <table class="pj-table mat-table">
     <thead><tr><th>Material</th><th class="num">Cantidad</th><th class="num">Valor unitario</th><th class="num">Valor</th>{% if purchase.kind == "direct" %}<th>Destino</th>{% endif %}</tr></thead>
-    <tbody>{% for line, destination in lines %}<tr><td class="pj-name">{{ line.material.code }} · {{ line.material.name }}</td><td class="num">{{ line.quantity|qty }} {{ line.material.unit }}</td><td class="num">{{ line.unit_price|money }}</td><td class="num">{{ line.amount|signed }}</td>{% if purchase.kind == "direct" %}<td class="pj-wrap">{{ destination }}</td>{% endif %}</tr>{% endfor %}</tbody>
+    <tbody>{% for line, destination in lines %}<tr><td class="pj-name">{{ line.material.code }} · {{ line.material.name }}</td><td class="num">{{ line.quantity|qty }} {{ line.material.unit }}</td><td class="num">{{ line.unit_price|money }}</td><td class="num">{{ line.amount|money_whole }}</td>{% if purchase.kind == "direct" %}<td class="pj-wrap">{{ destination }}</td>{% endif %}</tr>{% endfor %}</tbody>
   </table>
   </div>
   {% include "suno/materials/_support.html" with doc=purchase label="Factura" upload=urls.upload view=urls.view %}

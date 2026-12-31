@@ -50,7 +50,7 @@
         <td class="pj-wrap">{{ issue.warehouse.name }}</td>
         <td class="pj-name">{{ label }}</td>
         <td class="pj-wrap">{{ issue.received_by|default:"—" }}</td>
-        <td class="num">{{ issue.total|signed }}</td>
+        <td class="num">{{ issue.total|money_whole }}</td>
         <td>{% if issue.cut %}{{ issue.cut.code }}{% else %}<span class="pj-muted">Sin cortar</span>{% endif %}</td>
       </tr>
     {% endfor %}

@@ -17,7 +17,7 @@
         <td>{{ entry.incurred_on|date:"d/m/Y" }}</td>
         <td class="pj-name"><a class="row-link" href="{% url 'costs:detail' project.pk entry.pk %}">{{ entry.description }}</a><br><small class="pj-muted">{{ entry.get_kind_display }}{% if entry.third_party %} · {{ entry.third_party }}{% endif %}</small></td>
         <td class="pj-wrap">{{ assignment }}</td>
-        <td class="num">{{ entry.amount|signed }}</td>
+        <td class="num">{{ entry.amount|money_whole }}</td>
         <td class="pj-wrap">{{ entry.created_by }}</td>
         <td>{% if entry.attachment_id %}<a href="{% url 'costs:support' project.pk entry.pk %}" target="_blank" rel="noopener">Ver</a>{% else %}<span class="pj-late">Sin soporte</span>{% endif %}</td>
         <td class="cst-decide">
@@ -40,7 +40,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'contracts:detail' project.pk c.pk %}">Contrato {{ c.number }}</a></td>
         <td class="pj-wrap">{{ c.get_kind_display }} · {{ c.contractor }}</td>
-        <td class="num">{{ c.current_value|signed }}</td>
+        <td class="num">{{ c.current_value|money_whole }}</td>
         <td class="pj-wrap">{{ c.created_by }}</td>
         <td>—</td>
         <td class="cst-decide">
@@ -53,7 +53,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'contracts:detail' project.pk a.contract_id %}?pestana=otrosies">Otrosí {{ a.number }} · {{ a.contract.number }}</a></td>
         <td class="pj-wrap">{{ a.reason }}</td>
-        <td class="num">—</td>
+        <td class="num"></td>
         <td class="pj-wrap">{{ a.created_by }}</td>
         <td>—</td>
         <td class="cst-decide">
@@ -66,7 +66,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'contracts:certificate' project.pk c.contract_id c.pk %}">Acta {{ c.number }} · {{ c.contract.number }}</a>{% if c.is_settlement %} <small class="cst-mark">liquidación</small>{% endif %}</td>
         <td class="pj-wrap">{{ c.period_start|date:"d/m/Y" }} – {{ c.period_end|date:"d/m/Y" }}{% if c.adjusted %} · <span class="ctr-diff">{{ c.adjusted }} línea{{ c.adjusted|pluralize:"s" }} distinta{{ c.adjusted|pluralize:"s" }} de lo validado</span>{% endif %}</td>
-        <td class="num">{{ c.gross|signed }}</td>
+        <td class="num">{{ c.gross|money_whole }}</td>
         <td class="pj-wrap">{{ c.created_by }}</td>
         <td>{% if c.attachment_id %}<a href="{% url 'contracts:signed_copy' project.pk c.contract_id c.pk %}" target="_blank" rel="noopener">Acta firmada</a>{% else %}<span class="pj-late">Sin firmar</span>{% endif %}</td>
         <td class="cst-decide">
@@ -89,7 +89,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'materials:purchase' project.pk p.pk %}">Compra {{ p.code }}</a></td>
         <td class="pj-wrap">{{ p.get_kind_display }} · {{ p.supplier }}</td>
-        <td class="num">{{ p.total|signed }}</td>
+        <td class="num">{{ p.total|money_whole }}</td>
         <td class="pj-wrap">{{ p.created_by }}</td>
         <td>{% if p.attachment_id %}<a href="{% url 'materials:purchase_file' project.pk p.pk %}" target="_blank" rel="noopener">Factura</a>{% else %}<span class="pj-late">Sin factura</span>{% endif %}</td>
         <td>{% url 'materials:approve_purchase' project.pk p.pk as approve %}{% url 'materials:reject_purchase' project.pk p.pk as reject %}{% include "suno/materials/_decide.html" with can_decide=True can_void=False needs=p.attachment_id|yesno:",Falta la factura" back="bandeja" %}</td>
@@ -99,7 +99,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'materials:adjustment' project.pk a.pk %}">Ajuste {{ a.code }}</a></td>
         <td class="pj-wrap">Conteo del {{ a.counted_on|date:"d/m/Y" }} · {{ a.warehouse.name }}</td>
-        <td class="num">—</td>
+        <td class="num"></td>
         <td class="pj-wrap">{{ a.created_by }}</td>
         <td>{% if a.attachment_id %}<a href="{% url 'materials:adjustment_file' project.pk a.pk %}" target="_blank" rel="noopener">Acta</a>{% else %}<span class="pj-late">Sin acta</span>{% endif %}</td>
         <td>{% url 'materials:approve_adjustment' project.pk a.pk as approve %}{% url 'materials:reject_adjustment' project.pk a.pk as reject %}{% include "suno/materials/_decide.html" with can_decide=True can_void=False needs=a.attachment_id|yesno:",Falta el acta" back="bandeja" %}</td>
@@ -109,7 +109,7 @@
       <tr>
         <td><a class="row-link" href="{% url 'materials:cut' project.pk c.pk %}">{{ c.code }} de consumos</a></td>
         <td class="pj-wrap">{{ c.period_start|date:"d/m/Y" }} – {{ c.period_end|date:"d/m/Y" }}</td>
-        <td class="num">{{ c.total|signed }}</td>
+        <td class="num">{{ c.total|money_whole }}</td>
         <td class="pj-wrap">{{ c.created_by }}</td>
         <td>{% if c.attachment_id %}<a href="{% url 'materials:cut_file' project.pk c.pk %}" target="_blank" rel="noopener">Reporte firmado</a>{% else %}<span class="pj-late">Sin firmar</span>{% endif %}</td>
         <td>{% url 'materials:approve_cut' project.pk c.pk as approve %}{% url 'materials:reject_cut' project.pk c.pk as reject %}{% include "suno/materials/_decide.html" with can_decide=True can_void=False needs=c.attachment_id|yesno:",Falta el reporte firmado" back="bandeja" %}</td>
@@ -131,7 +131,7 @@
         <td><a class="row-link" href="{% url 'labor:timesheet' project.pk t.pk %}">Planilla {{ t.code }}</a>{% if stale %} <span class="bg-label ta-stale" title="Cambió un jornal o el factor desde que se imprimió: no se aprueba así; hay que recalcularla y volver a firmarla.">Desactualizada</span>{% endif %}</td>
         <td>{{ t.starts_on|date:"d/m/Y" }} – {{ t.ends_on|date:"d/m/Y" }}</td>
         <td class="pj-wrap">{{ project.name }}</td>
-        <td class="num">{{ t.total|signed }}</td>
+        <td class="num">{{ t.total|money_whole }}</td>
       </tr>
     {% endfor %}
     </tbody>

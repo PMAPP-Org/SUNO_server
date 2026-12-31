@@ -17,7 +17,7 @@
   {% if rows %}
   <div class="pj-scroll">
   <table class="pj-table ctr-table">
-    <caption class="sr-only">Contratos del proyecto</caption>
+    {% include "suno/_table_scale.html" with caption="Contratos del proyecto" only %}
     <thead><tr><th>Número</th><th>Tipo</th><th>Contratista</th><th>Objeto</th><th class="num">Valor vigente</th><th class="num">Ejecutado</th><th class="num">%</th><th class="num">Anticipo por amortizar</th><th class="num">Retenido</th><th>Estado</th></tr></thead>
     <tbody>
     {% for row in rows %}
@@ -26,11 +26,11 @@
         <td>{{ row.contract.get_kind_display }}</td>
         <td class="pj-wrap">{{ row.contract.contractor }}</td>
         <td class="pj-name">{{ row.contract.purpose }}</td>
-        <td class="num">{{ row.contract.current_value|signed }}</td>
-        <td class="num">{{ row.progress.executed|signed }}</td>
-        <td class="num">{% if row.executed_pct is not None %}{{ row.executed_pct|floatformat:1 }}{% else %}—{% endif %}</td>
-        <td class="num">{{ row.advance_balance|signed }}</td>
-        <td class="num">{{ row.retained|signed }}</td>
+        <td class="num">{{ row.contract.current_value|money_m }}</td>
+        <td class="num">{{ row.progress.executed|money_m }}</td>
+        <td class="num">{{ row.executed_pct|pct }}</td>
+        <td class="num">{{ row.advance_balance|money_m }}</td>
+        <td class="num">{{ row.retained|money_m }}</td>
         <td><span class="bg-label ctr-{{ row.contract.status }}">{{ row.contract.get_status_display }}</span></td>
       </tr>
     {% endfor %}

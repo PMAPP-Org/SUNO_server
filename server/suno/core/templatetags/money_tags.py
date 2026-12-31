@@ -6,7 +6,7 @@ antes del símbolo y es el signo menos tipográfico (U+2212): `−$3.150.000,00`
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from django import template
@@ -83,6 +83,87 @@ def money_short(value: Any) -> str:
     text = _short(abs(amount))
     sign = MINUS if amount < 0 and text != "0" else ""
     return f"{sign}${text}"
+
+
+# Reglas de cifras de las tablas (E3b, ADR-0061 § «Reglas de cifras»). Solo presentación: el
+# cálculo, las exportaciones a Excel, los PDF y las actas conservan el valor exacto con centavos
+# (`money`). Sin dato, la celda queda vacía (`None` o ""); un cero real se escribe («$0», «0,0»).
+_UNIT = Decimal(1)
+_TENTH = Decimal("0.1")
+_HUNDREDTH = Decimal("0.01")
+MILLION = Decimal(10) ** 6
+
+
+def _decimal(value: Any) -> Decimal | None:
+    """`None` sin dato. Un `float` pasa por `str` para no arrastrar el error binario."""
+    if value is None or value == "":
+        return None
+    try:
+        return Decimal(str(value) if isinstance(value, float) else value)
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+
+
+def _rounded(amount: Decimal, step: Decimal, places: int) -> tuple[str, str]:
+    """(signo, valor absoluto redondeado mitad hacia arriba con punto de miles y coma decimal).
+    Lo que redondea a cero no lleva signo: `-0,04` → «0,0»."""
+    rounded = amount.quantize(step, rounding=ROUND_HALF_UP)
+    sign = MINUS if rounded < 0 else ""
+    return sign, str(floatformat(abs(rounded), f"{places}g"))
+
+
+@register.filter
+def money_whole(value: Any) -> str:
+    """Pesos completos sin centavos, para las tablas de detalle: `$45.320` o `−$45.320`
+    (mitad hacia arriba: `$45.320,50` → `$45.321`); vacío si no hay valor."""
+    amount = _decimal(value)
+    if amount is None:
+        return ""
+    sign, text = _rounded(amount, _UNIT, 0)
+    return f"{sign}${text}"
+
+
+@register.filter
+def signed_whole(value: Any) -> str:
+    """Como `money_whole`, sin el símbolo (columnas de diferencias): `−45.320`."""
+    amount = _decimal(value)
+    if amount is None:
+        return ""
+    sign, text = _rounded(amount, _UNIT, 0)
+    return f"{sign}{text}"
+
+
+@register.filter
+def money_m(value: Any) -> str:
+    """El importe en millones con un decimal y sin símbolo, para las tablas de totales que
+    declaran «Cifras en millones de $» (`suno/_table_scale.html`): `5775380000` → `5.775,4`,
+    `950000` → `1,0`, `−1.085,2`; vacío si no hay valor."""
+    amount = _decimal(value)
+    if amount is None:
+        return ""
+    sign, text = _rounded(amount / MILLION, _TENTH, 1)
+    return f"{sign}{text}"
+
+
+@register.filter
+def pct(value: Any) -> str:
+    """Un porcentaje (ya en %) con un decimal: `76` → `76,0 %` (espacio de no separación),
+    `−3,5 %`; vacío si no hay valor."""
+    amount = _decimal(value)
+    if amount is None:
+        return ""
+    sign, text = _rounded(amount, _TENTH, 1)
+    return f"{sign}{text}{NBSP}%"
+
+
+@register.filter
+def index2(value: Any) -> str:
+    """Un índice (SPI, CPI, TCPI) con dos decimales: `0,80`; vacío si no hay valor."""
+    amount = _decimal(value)
+    if amount is None:
+        return ""
+    sign, text = _rounded(amount, _HUNDREDTH, 2)
+    return f"{sign}{text}"
 
 
 @register.filter

@@ -42,7 +42,7 @@
           <td class="num">{{ line.proposal.proposed|qty }}</td>
           <td class="ctr-num"><label class="sr-only" for="{{ quantity.id_for_label }}">Cantidad del acta de {{ line.label }}</label>{{ quantity }}</td>
           <td><label class="sr-only" for="{{ justification.id_for_label }}">Justificación de {{ line.label }}</label>{{ justification }}</td>
-          <td class="num{% if line.differs %} ctr-diff{% endif %}">{{ line.amount|signed }}</td>
+          <td class="num{% if line.differs %} ctr-diff{% endif %}">{{ line.amount|money_whole }}</td>
         </tr>
       {% endfor %}
       </tbody>
