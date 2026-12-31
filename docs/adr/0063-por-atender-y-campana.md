@@ -30,7 +30,7 @@ ADR-0061 dejó los avisos en el dato (nivel 1) y en una franja por página de m�
 
 ## Consecuencias
 
-- Ruta nueva `/plataforma/por-atender/`, vista `core/attention_views.attention_page` y plantillas `suno/attention.html`, `suno/_attention_list.html` y `suno/_bell.html`. Sin migraciones ni JS. CSS nuevo (`.topbar-bell`, `.attention-list`, `.attention-empty`); la versión de los estilos pasa a `?v=20261230-e5`.
+- Ruta nueva `/plataforma/por-atender/`, vista `core/attention_views.attention_page` y plantillas `suno/attention.html`, `suno/_attention_list.html` y `suno/_bell.html`. Sin migraciones ni JS. CSS nuevo (`.topbar-bell`, `.attention-list`, `.attention-empty`); la versión de los estilos pasa a `?v=20261231-e5`.
 - Refactor sin cambio de comportamiento: `costs.inbox` concentra la regla de «Por aprobar» (la usan la pestaña, la bandeja y Por atender); `matrix.quantities._counted_records` es el filtro común de lo validado; `contracts.queries.is_overdue` y `proposal.unpaid_validated` son la regla de los dos avisos.
 - Un contador nuevo es una fila de `COUNTERS`: su etiqueta, su nivel, la herramienta del menú a la que enlaza (que fija el acceso) y una función que cuenta varias obras con consultas fijas.
 - Pruebas en `core/tests/test_attention.py`: cada contador igual a lo que muestra su módulo, oculto en cero, otra organización que no suma, permisos por módulo y por obra, la sección de la Ficha, la campana en las barras y la página agrupada, y el mismo número de consultas con una y con varias obras.
