@@ -66,3 +66,4 @@ Proceso y formato: [ADR-0000](0000-registro-de-decisiones.md). Los ADR 0001–00
 | [0059](0059-un-solo-selector-de-obra.md) | Un solo selector de obra, el de la barra superior, y la última obra usada abre las herramientas de obra | Aceptada |
 | [0060](0060-menu-en-cinco-modulos-y-una-fila-de-pestanas.md) | Menú en cinco módulos de obra y una sola fila de pestañas por página, con las acciones como botones | Aceptada |
 | [0061](0061-resumen-arriba-y-avisos-en-tres-niveles.md) | Resumen arriba y detalle abajo, y los avisos en el dato y en una sola franja por página | Aceptada |
+| [0062](0062-curva-de-avance-en-el-cronograma.md) | Curva de avance físico como pestaña del Cronograma, con un punto real por versión importada | Aceptada |
