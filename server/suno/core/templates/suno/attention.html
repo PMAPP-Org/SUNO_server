@@ -1,0 +1,21 @@
+{% extends "suno/projects/base.html" %}
+{% block title %}Por atender{% endblock %}
+{% block content %}
+<section class="workspace-heading">
+  <div>
+    <h1>Por atender</h1>
+    <p>{% if attention_total %}{{ attention_total }} pendiente{{ attention_total|pluralize }} en tus obras.{% else %}Lo que espera algo de ti en tus obras.{% endif %}</p>
+  </div>
+</section>
+
+{% for group in groups %}
+<section class="pj-panel" aria-labelledby="pa-{{ group.project.pk }}">
+  <h2 id="pa-{{ group.project.pk }}">{{ group.project.name }}</h2>
+  {% include "suno/_attention_list.html" with items=group.items only %}
+</section>
+{% empty %}
+<section class="pj-panel">
+  <p class="attention-empty">Nada pendiente.</p>
+</section>
+{% endfor %}
+{% endblock %}

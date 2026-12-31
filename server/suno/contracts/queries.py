@@ -8,8 +8,8 @@ contrato es el bruto de sus actas aprobadas (las anuladas no cuentan).
 from __future__ import annotations
 
 import re
-from collections import defaultdict
-from collections.abc import Mapping
+from collections import Counter, defaultdict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -24,6 +24,7 @@ from suno.budgets.totals import ZERO, ChargeSpec, item_total
 from suno.control.indices import share_of
 from suno.core.audit import AuditAction
 from suno.core.context import RequestContext
+from suno.core.counting import add_counts, count_by_project
 from suno.core.models import (
     AuditEvent,
     CertificateLine,
@@ -41,7 +42,16 @@ from suno.core.models.contract import OPEN_STATES
 from suno.core.scoping import scoped_qs
 from suno.costs.catalog import Catalog
 
-from .proposal import NONE, line_scopes, paid_by_line, paid_by_project, validated_by_line
+from .proposal import (
+    NONE,
+    line_scopes,
+    paid_by_line,
+    paid_by_project,
+    paid_by_projects,
+    unpaid_validated,
+    validated_by_line,
+    validated_by_line_in,
+)
 from .services import active_lines, charge_specs, deduction_specs
 
 STALE_DAYS = 15
@@ -447,6 +457,68 @@ def _crosses(mine: frozenset[UUID], theirs: frozenset[UUID]) -> bool:
     return not mine or not theirs or bool(mine & theirs)
 
 
+def is_overdue(contract: Contract, today: date) -> bool:
+    """El aviso «vencido»: aprobado (no liquidado ni anulado) y su plazo ya terminó."""
+    return contract.status == ContractStatus.APPROVED and contract.ends_on < today
+
+
+def _overdue_q(today: date) -> Q:
+    """`is_overdue` escrito sobre columnas."""
+    return Q(status=ContractStatus.APPROVED, ends_on__lt=today)
+
+
+def overdue_by_project(
+    ctx: RequestContext, project_ids: Sequence[UUID], *, today: date
+) -> dict[UUID, int]:
+    """Contratos vencidos sin liquidar por obra (el aviso `overdue` de `tab_alerts`), para Por
+    atender (ADR-0063). Una consulta."""
+    if not project_ids:
+        return {}
+    return dict(
+        scoped_qs(ctx, Contract)
+        .filter(_overdue_q(today), project_id__in=list(project_ids))
+        .order_by()
+        .values("project_id")
+        .annotate(n=Count("id"))
+        .values_list("project_id", "n")
+    )
+
+
+def unpaid_by_project(
+    ctx: RequestContext, project_ids: Sequence[UUID], *, today: date
+) -> dict[UUID, int]:
+    """Avisos «validado sin pagar» por obra: los de `tab_alerts`, uno por línea vigente de un
+    contrato aprobado con lo validado hasta hoy por encima de lo pagado. Para Por atender
+    (ADR-0063). Cuatro consultas (una si no hay líneas)."""
+    if not project_ids:
+        return {}
+    lines = list(
+        active_lines(
+            scoped_qs(ctx, ContractLine).filter(
+                contract__project_id__in=list(project_ids),
+                contract__status=ContractStatus.APPROVED,
+            )
+        )
+        .annotate(line_project=F("contract__project_id"))
+        .prefetch_related("task_links")
+    )
+    if not lines:
+        return {}
+    by_project: dict[UUID, list[ContractLine]] = defaultdict(list)
+    for line in lines:
+        by_project[line.line_project].append(line)
+    validated = validated_by_line_in(
+        ctx, {pk: line_scopes(found) for pk, found in by_project.items()}, until=today
+    )
+    paid = paid_by_projects(ctx, list(by_project))
+    counts: dict[UUID, int] = {}
+    for project_id, found in by_project.items():
+        n = sum(1 for line in found if unpaid_validated(validated, paid, line.pk) > 0)
+        if n:
+            counts[project_id] = n
+    return counts
+
+
 def tab_alerts(
     ctx: RequestContext, project: Project, catalog: Catalog, *, today: date | None = None
 ) -> list[Alert]:
@@ -487,7 +559,7 @@ def tab_alerts(
     validated = validated_by_line(ctx, project, line_scopes(live), until=today)
     paid = paid_by_project(ctx, project)
     for line in live:
-        unpaid = validated[line.pk] - paid.get(line.pk, NONE)
+        unpaid = unpaid_validated(validated, paid, line.pk)
         if unpaid > 0:
             number = contracts[line.contract_id].number
             alerts.append(
@@ -502,7 +574,7 @@ def tab_alerts(
     for contract in contracts.values():
         if contract.status != ContractStatus.APPROVED:
             continue
-        if contract.ends_on < today:
+        if is_overdue(contract, today):
             alerts.append(
                 Alert(
                     "overdue",
@@ -602,27 +674,40 @@ def _not_mine(ctx: RequestContext, rows: Any) -> Any:
 
 
 def _waiting(ctx: RequestContext, project: Project) -> tuple[Any, Any, Any]:
+    return _waiting_in(ctx, Q(project=project))
+
+
+def _waiting_in(ctx: RequestContext, where: Q) -> tuple[Any, Any, Any]:
     """Borradores de otras personas; otrosíes y actas solo de contratos aprobados (de uno
-    liquidado o anulado ya no se deciden)."""
+    liquidado o anulado ya no se deciden). `where` acota la obra (o las obras)."""
     contracts = _not_mine(
         ctx,
         scoped_qs(ctx, Contract).filter(
-            project=project, status=ContractStatus.DRAFT, rejected_by__isnull=True
+            where, status=ContractStatus.DRAFT, rejected_by__isnull=True
         ),
     )
     amendments = _not_mine(
         ctx,
         scoped_qs(ctx, ContractAmendment).filter(
-            project=project, status="draft", contract__status=ContractStatus.APPROVED
+            where, status="draft", contract__status=ContractStatus.APPROVED
         ),
     )
     certificates = _not_mine(
         ctx,
         scoped_qs(ctx, ContractCertificate).filter(
-            project=project, status="draft", contract__status=ContractStatus.APPROVED
+            where, status="draft", contract__status=ContractStatus.APPROVED
         ),
     )
     return contracts, amendments, certificates
+
+
+def inbox_count_by_project(ctx: RequestContext, project_ids: Sequence[UUID]) -> Counter[UUID]:
+    """`inbox_count` de varias obras a la vez (Por atender, ADR-0063). Tres consultas."""
+    if not project_ids:
+        return Counter()
+    return add_counts(
+        count_by_project(rows) for rows in _waiting_in(ctx, Q(project_id__in=list(project_ids)))
+    )
 
 
 def inbox_items(ctx: RequestContext, project: Project) -> InboxItems:

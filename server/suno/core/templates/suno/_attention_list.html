@@ -1,0 +1,4 @@
+{% comment %}Los contadores de «Por atender» de una obra (ADR-0063), de más grave a menos grave. Cada uno enlaza a su página en la obra.{% endcomment %}
+<ul class="attention-list">
+  {% for item in items %}<li class="attention-{{ item.level }}" data-attention="{{ item.key }}"><a href="{{ item.url }}">{{ item.label }}</a> <strong>{{ item.count }}</strong>{% if item.level == "important" %} <span class="notice-level">{{ item.level_label }}</span>{% endif %}</li>{% endfor %}{# nosemgrep: generic.html-templates.security.var-in-href.var-in-href -- href hecho en el servidor con reverse() (ruta de la app), nunca texto del usuario #}
+</ul>

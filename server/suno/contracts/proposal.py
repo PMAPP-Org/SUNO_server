@@ -10,7 +10,7 @@ periodo se muestra aparte (informativo).
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -21,7 +21,7 @@ from django.db.models import QuerySet, Sum
 from suno.core.context import RequestContext
 from suno.core.models import CertificateLine, CertificateStatus, ContractLine, Project
 from suno.core.scoping import scoped_qs
-from suno.matrix.quantities import executed_by_pair
+from suno.matrix.quantities import executed_by_pair, executed_by_project
 
 NONE = Decimal("0.0000")
 
@@ -68,9 +68,27 @@ def validated_by_line(
     since: date | None = None,
 ) -> dict[UUID, Decimal]:
     """Lo validado por línea, capturado entre `since` (opcional) y `until`. Una consulta."""
+    pairs = executed_by_pair(ctx, project_ids=[project.pk], captured_from=since, captured_to=until)
+    return _validated(pairs, scopes)
+
+
+def validated_by_line_in(
+    ctx: RequestContext, scopes: Mapping[UUID, Sequence[LineScope]], *, until: date
+) -> dict[UUID, Decimal]:
+    """`validated_by_line` de varias obras a la vez (`scopes` por obra), cada línea con lo de
+    su obra (Por atender, ADR-0063). Una consulta."""
+    found = executed_by_project(ctx, project_ids=list(scopes), captured_to=until)
+    validated: dict[UUID, Decimal] = {}
+    for project_id, project_scopes in scopes.items():
+        validated.update(_validated(found.get(project_id, {}), project_scopes))
+    return validated
+
+
+def _validated(
+    pairs: Mapping[tuple[UUID, UUID], Decimal], scopes: Sequence[LineScope]
+) -> dict[UUID, Decimal]:
     wanted = {scope.item_id for scope in scopes}
     by_item: dict[UUID, list[tuple[UUID, Decimal]]] = defaultdict(list)
-    pairs = executed_by_pair(ctx, project_ids=[project.pk], captured_from=since, captured_to=until)
     for (task_id, item_id), quantity in pairs.items():
         if item_id in wanted:
             by_item[item_id].append((task_id, quantity))
@@ -105,6 +123,24 @@ def paid_by_project(ctx: RequestContext, project: Project) -> dict[UUID, Decimal
             certificate__project=project, certificate__status=CertificateStatus.APPROVED
         )
     )
+
+
+def paid_by_projects(ctx: RequestContext, project_ids: Iterable[UUID]) -> dict[UUID, Decimal]:
+    """`paid_by_project` de varias obras a la vez (Por atender, ADR-0063). Una consulta."""
+    return _totals(
+        scoped_qs(ctx, CertificateLine).filter(
+            certificate__project_id__in=list(project_ids),
+            certificate__status=CertificateStatus.APPROVED,
+        )
+    )
+
+
+def unpaid_validated(
+    validated: Mapping[UUID, Decimal], paid: Mapping[UUID, Decimal], line_id: UUID
+) -> Decimal:
+    """Lo validado de la línea que ninguna acta aprobada ha pagado: el aviso «validado sin
+    pagar» va si es positivo."""
+    return validated[line_id] - paid.get(line_id, NONE)
 
 
 def _totals(rows: QuerySet[CertificateLine]) -> dict[UUID, Decimal]:

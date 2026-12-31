@@ -3,7 +3,7 @@ consultas: las listas, una o dos; la ficha del trabajador, tres."""
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -15,6 +15,7 @@ from django.core.paginator import Page, Paginator
 from django.db.models import Q, QuerySet
 
 from suno.core.context import RequestContext
+from suno.core.counting import count_by_project
 from suno.core.models import (
     PayrollImport,
     Project,
@@ -81,11 +82,15 @@ def pending_count(ctx: RequestContext, project: Project) -> int:
 
 
 def _awaiting(ctx: RequestContext, project: Project) -> QuerySet[Timesheet]:
+    return _awaiting_in(ctx, Q(project=project))
+
+
+def _awaiting_in(ctx: RequestContext, where: Q) -> QuerySet[Timesheet]:
     """Borradores firmados (listos para aprobar, decisión 19) que no preparó ni editó quien
-    mira: nadie aprueba lo suyo."""
+    mira: nadie aprueba lo suyo. `where` acota la obra (o las obras)."""
     return (
         scoped_qs(ctx, Timesheet)
-        .filter(project=project, status=TimesheetStatus.DRAFT, attachment__isnull=False)
+        .filter(where, status=TimesheetStatus.DRAFT, attachment__isnull=False)
         .exclude(created_by_id=ctx.user_id)
         .exclude(updated_by_id=ctx.user_id)
     )
@@ -106,6 +111,17 @@ def inbox_timesheets(ctx: RequestContext, project: Project) -> list[tuple[Timesh
 def inbox_timesheet_count(ctx: RequestContext, project: Project) -> int:
     """Para el contador de "Por aprobar" de Costos. Una consulta (ninguna sin el permiso)."""
     return _awaiting(ctx, project).count() if can_approve_labor(ctx, project) else 0
+
+
+def inbox_timesheet_count_by_project(
+    ctx: RequestContext, projects: Iterable[Project]
+) -> Counter[UUID]:
+    """`inbox_timesheet_count` de varias obras a la vez, solo las obras donde la persona aprueba
+    tareo (Por atender, ADR-0063). Una consulta (ninguna sin el permiso)."""
+    ids = [project.pk for project in projects if can_approve_labor(ctx, project)]
+    if not ids:
+        return Counter()
+    return count_by_project(_awaiting_in(ctx, Q(project_id__in=ids)))
 
 
 def assignment_rows(ctx: RequestContext, project: Project) -> QuerySet[ProjectWorker]:

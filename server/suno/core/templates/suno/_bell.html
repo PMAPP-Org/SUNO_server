@@ -1,0 +1,2 @@
+{% comment %}La campana (ADR-0063): un enlace a «Por atender», sin JS y sin contar nada aquí (lo cuenta su página, no cada página).{% endcomment %}
+{% if request.user.is_authenticated and request.user.org_id %}<a class="topbar-bell" href="{% url 'platform_attention' %}" aria-label="Por atender" title="Por atender"{% if sidebar_active == "attention" %} aria-current="page"{% endif %}><svg class="ui-icon" aria-hidden="true"><use href="{{ suno_icons }}#bell"></use></svg></a>{% endif %}

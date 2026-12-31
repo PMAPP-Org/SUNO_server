@@ -216,9 +216,15 @@ def _project_context(ctx: RequestContext, project: Project) -> dict[str, object]
 def overview(request: HttpRequest, project_id: UUID) -> HttpResponse:
     """Ficha de la obra (ADR-0058 ⚑6): el mismo acceso que el cronograma. Datos generales, el
     avance del cronograma (el cálculo de la lista) y los accesos a las herramientas que la
-    persona puede abrir en esta obra, por área (`core/menu.project_areas`)."""
+    persona puede abrir en esta obra, por área (`core/menu.project_areas`). Arriba, «Por
+    atender» (ADR-0063), solo si algún contador aplica a la persona en esta obra."""
+    # Import diferido: `core.attention` usa los módulos de costos, que importan esta vista.
+    from suno.core.attention import applies, attention
+
     ctx = _ctx(request)
     project = get_visible_project(ctx, project_id)
+    shows_attention = applies(ctx, project)
+    found = attention(ctx, [project]) if shows_attention else []
     version = (
         scoped_qs(ctx, ScheduleImport)
         .filter(project=project, status=ScheduleImportStatus.APPLIED)
@@ -233,6 +239,8 @@ def overview(request: HttpRequest, project_id: UUID) -> HttpResponse:
             "total": build_schedule(ctx, project).total,
             "version": version,
             "areas": project_areas(ctx, project),
+            "shows_attention": shows_attention,
+            "attention_items": found[0].items if found else (),
         },
     )
 

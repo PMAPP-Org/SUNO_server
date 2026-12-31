@@ -15,7 +15,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache, reduce
@@ -43,6 +44,7 @@ from django.db.models.functions import Coalesce
 
 from suno.core.access import AccessScope, Section
 from suno.core.context import RequestContext
+from suno.core.counting import add_counts, count_by_project
 from suno.core.models import (
     Communication,
     CommunicationResponse,
@@ -434,13 +436,33 @@ def urgent_count(ctx: RequestContext, today: date, *, project_id: UUID | None = 
     projects = readable_projects(ctx)
     if project_id is not None:
         projects = projects.filter(pk=project_id)
-    escalated = escalated_reach(ctx)
-    responses = _urgent(ctx, open_rows(ctx, projects), _RESPONSES, today, escalated)
-    deliverables = _urgent(ctx, open_deliverables(ctx, projects), _DELIVERABLES, today, escalated)
+    responses, deliverables = _urgent_rows(ctx, projects, today)
     found = responses.aggregate(
         total=Count("pk") + Coalesce(SubqueryCount(deliverables.order_by().values("pk")), Value(0))
     )
     return int(found["total"])
+
+
+def _urgent_rows(
+    ctx: RequestContext, projects: QuerySet[Project], today: date
+) -> tuple[QuerySet[Communication], QuerySet[Deliverable]]:
+    escalated = escalated_reach(ctx)
+    return (
+        _urgent(ctx, open_rows(ctx, projects), _RESPONSES, today, escalated),
+        _urgent(ctx, open_deliverables(ctx, projects), _DELIVERABLES, today, escalated),
+    )
+
+
+def urgent_count_by_project(
+    ctx: RequestContext, today: date, project_ids: Sequence[UUID]
+) -> Counter[UUID]:
+    """`urgent_count` por obra, solo de las obras de `project_ids` que la persona lee (Por
+    atender, ADR-0063). Dos consultas, sin importar cuántas obras sean."""
+    if not project_ids:
+        return Counter()
+    projects = readable_projects(ctx).filter(pk__in=list(project_ids))
+    responses, deliverables = _urgent_rows(ctx, projects, today)
+    return add_counts((count_by_project(responses), count_by_project(deliverables)))
 
 
 def _uuid(value: str | None) -> UUID | None:

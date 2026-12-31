@@ -7,7 +7,8 @@ bandeja 3, valor en bodega 1. Las listas muestran los `LIST_LIMIT` más reciente
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -21,6 +22,7 @@ from django.utils import timezone
 
 from suno.budgets.totals import ZERO
 from suno.core.context import RequestContext
+from suno.core.counting import add_counts, count_by_project
 from suno.core.models import (
     ConsumptionCut,
     CostScope,
@@ -417,12 +419,17 @@ class InboxItems:
 
 
 def _waiting(ctx: RequestContext, project: Project) -> tuple[Any, Any, Any]:
-    """Borradores de otras personas (ni creados ni editados por quien mira)."""
+    return _waiting_in(ctx, Q(project=project))
+
+
+def _waiting_in(ctx: RequestContext, where: Q) -> tuple[Any, Any, Any]:
+    """Borradores de otras personas (ni creados ni editados por quien mira). `where` acota la
+    obra (o las obras)."""
 
     def others(model: Any) -> Any:
         return (
             scoped_qs(ctx, model)
-            .filter(project=project, status="draft")
+            .filter(where, status="draft")
             .exclude(created_by_id=ctx.user_id)
             .exclude(updated_by_id=ctx.user_id)
         )
@@ -443,3 +450,12 @@ def inbox_items(ctx: RequestContext, project: Project) -> InboxItems:
 def inbox_count(ctx: RequestContext, project: Project) -> int:
     """Para el contador de "Por aprobar" de Costos. Tres consultas."""
     return sum(rows.count() for rows in _waiting(ctx, project))
+
+
+def inbox_count_by_project(ctx: RequestContext, project_ids: Sequence[UUID]) -> Counter[UUID]:
+    """`inbox_count` de varias obras a la vez (Por atender, ADR-0063). Tres consultas."""
+    if not project_ids:
+        return Counter()
+    return add_counts(
+        count_by_project(rows) for rows in _waiting_in(ctx, Q(project_id__in=list(project_ids)))
+    )

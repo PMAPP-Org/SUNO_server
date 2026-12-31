@@ -286,3 +286,10 @@ html.is-peek .workspace-content { max-width: none; padding: 28px 36px 56px; }
 table :is(th, td):is(.num, .eq-num, .mat-num, .ctr-num) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* La escala de una tabla de totales («Cifras en millones de $»), en su caption: discreta, a la izquierda. */
 caption.table-scale { caption-side: top; padding: 0 0 6px; color: var(--suno-muted); font-size: 12px; text-align: left; }
+/* Por atender y campana (ADR-0063). La campana es un enlace a /plataforma/por-atender/. */
+.topbar-bell { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--suno-radius-sm); color: var(--suno-muted); }
+.topbar-bell:hover, .topbar-bell[aria-current="page"] { background: var(--suno-paper); color: var(--suno-ink); }
+.attention-list { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.attention-list li { display: flex; align-items: baseline; gap: 8px; }
+.attention-list strong { font-variant-numeric: tabular-nums; }
+.attention-empty { margin: 0; color: var(--suno-muted); font-size: 14px; }
