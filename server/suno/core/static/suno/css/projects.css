@@ -155,6 +155,10 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 .ctl-plot .ctl-pv { stroke: var(--chart-graphite); }
 .ctl-plot .ctl-ev { stroke: var(--chart-red); stroke-width: 3; }
 .ctl-plot .ctl-cut { stroke: var(--chart-amber); stroke-width: 2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+/* Curva de avance (ADR-0062): cada versión importada es un punto; va en HTML porque el SVG se estira. */
+.ctl-plot .pc-dot { position: absolute; width: 8px; height: 8px; border: 2px solid var(--suno-white); border-radius: 50%; background: var(--chart-red); transform: translate(-50%, 50%); }
+.pc-points { margin-top: 16px; }
+.pc-points caption { padding-bottom: 8px; font-size: 13px; font-weight: 600; text-align: left; }
 .ctl-xlabels { grid-column: 2; position: relative; height: 18px; font-size: 11px; }
 .ctl-xlabels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .ctl-source { margin: 0; font-size: 11px; }

@@ -21,10 +21,12 @@ from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from suno.backoffice.export import safe_cell, to_xlsx
 from suno.budgets.totals import money
+from suno.control.periods import MONTH, PERIOD_KINDS, PeriodRangeError, range_message
 from suno.core import audit
 from suno.core.access import Section
 from suno.core.audit import AuditAction
@@ -75,8 +77,20 @@ from .access import effective_responsibles, get_visible_project, visible_project
 from .field_progress import format_pct, progress_records
 from .importer import ImportRejected, apply_import, discard_import, stage_import
 from .mspdi import MAX_BYTES
+from .progress_curve import (
+    SOURCE_LABELS,
+    CurveTask,
+    RealPoint,
+    actual_pct,
+    actual_source,
+    build_curve,
+    default_kind,
+    draw,
+    weigh,
+)
 from .schedule import ScheduleRow, build_schedule, filter_rows
-from .summary import schedule_cards
+from .summary import curve_cards, curve_notices, schedule_cards
+from .workdays import WorkCalendar
 
 #: Registros validados más recientes cuyas cantidades muestra la ficha de tarea.
 QUANTITY_HISTORY_RECORDS = 50
@@ -587,6 +601,104 @@ def history(request: HttpRequest, project_id: UUID) -> HttpResponse:
         ctx,
         "suno/projects/history.html",
         {**_project_context(ctx, project), "imports": imports},
+    )
+
+
+#: Lo que la curva lee de cada tarea (una sola consulta).
+CURVE_TASK_FIELDS = (
+    "id", "wbs", "outline_number", "name", "is_summary", "is_milestone", "start", "finish",
+    "baseline_start", "baseline_finish", "project_pct", "project_physical_pct",
+)  # fmt: skip
+
+
+def _real_points(
+    imports: list[ScheduleImport], cut: date, current: float | None
+) -> tuple[list[RealPoint], int]:
+    """Un punto por versión aplicada (su corte, o el día en que se aplicó si no trae corte) con
+    el avance que se guardó al aplicarla; la última, con el de las tareas vigentes a `cut` (son
+    las de esa versión). Devuelve también cuántas versiones anteriores no lo tienen guardado."""
+    points: list[RealPoint] = []
+    missing = 0
+    for imp in imports[:-1]:
+        progress = imp.summary.get("progress") if isinstance(imp.summary, dict) else None
+        pct = progress.get("pct") if isinstance(progress, dict) else None
+        if not isinstance(pct, int | float) or isinstance(pct, bool):
+            missing += 1
+            continue
+        day = imp.status_date or (timezone.localdate(imp.applied_at) if imp.applied_at else None)
+        if day is not None:
+            points.append(RealPoint(day, float(pct), imp.number))
+    if current is not None:
+        points.append(RealPoint(cut, current, imports[-1].number if imports else None))
+    return points, missing
+
+
+@login_required(login_url="platform_login")
+def progress_curve(request: HttpRequest, project_id: UUID) -> HttpResponse:
+    """Curva de avance (D6, ADR-0062): el mismo acceso que el cronograma. Programado por las
+    fechas de la línea base de las hojas vigentes; real, un punto por versión importada."""
+    ctx = _ctx(request)
+    project = get_visible_project(ctx, project_id)
+    cut = project.status_date or timezone.localdate()
+    calendar = WorkCalendar.from_json(project.calendar)
+    tasks = [
+        CurveTask(
+            key=str(t.pk),
+            label=f"{t.wbs or t.outline_number} {t.name}",
+            is_summary=t.is_summary,
+            is_milestone=t.is_milestone,
+            start=t.start,
+            finish=t.finish,
+            baseline_start=t.baseline_start,
+            baseline_finish=t.baseline_finish,
+            project_pct=float(t.project_pct) if t.project_pct is not None else None,
+            project_physical_pct=(
+                float(t.project_physical_pct) if t.project_physical_pct is not None else None
+            ),
+        )
+        for t in scoped_qs(ctx, Task)
+        .filter(project=project, retired_in__isnull=True)
+        .only(*CURVE_TASK_FIELDS)
+        .order_by("sort_order")
+    ]
+    plan = weigh(tasks, calendar)
+    source = actual_source(tasks)
+    imports = list(
+        scoped_qs(ctx, ScheduleImport)
+        .filter(project=project, status=ScheduleImportStatus.APPLIED)
+        .only("id", "number", "status_date", "applied_at", "summary")
+        .order_by("number")
+    )
+    current = actual_pct(plan, source)
+    points, missing = _real_points(imports, cut, current)
+    kind = request.GET.get("periodo", "")
+    if kind not in PERIOD_KINDS:
+        kind = (
+            default_kind(min(plan.first, cut), max(plan.last, cut))
+            if plan.first and plan.last
+            else MONTH
+        )
+    curve, error = None, ""
+    try:
+        curve = build_curve(plan, calendar, cut=cut, real=points, real_at_cut=current, kind=kind)
+    except PeriodRangeError as exc:
+        error = range_message(exc)
+    return _render(
+        request,
+        ctx,
+        "suno/projects/progress_curve.html",
+        {
+            **_project_context(ctx, project),
+            "curve": curve,
+            "drawing": draw(curve) if curve is not None else None,
+            "cards": curve_cards(curve, plan, source) if curve is not None else [],
+            "notices": curve_notices(plan, missing_versions=missing),
+            "plan": plan,
+            "source_label": SOURCE_LABELS[source],
+            "kind": kind,
+            "period_kinds": PERIOD_KINDS,
+            "error": error,
+        },
     )
 
 

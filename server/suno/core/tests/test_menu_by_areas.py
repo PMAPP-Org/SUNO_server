@@ -291,7 +291,7 @@ class MenuShapeTests(TestCase):
                     "materials", "schedule"):  # fmt: skip
             self.assertIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
         self.assertEqual(entry_href(menu, "Control de costos"), BY_KEY["control"].project_url(a))
-        for key in ("gantt", "history", "import", "matrix", "costs", "closing"):
+        for key in ("gantt", "progress_curve", "history", "import", "matrix", "costs", "closing"):
             self.assertNotIn(f'href="{BY_KEY[key].project_url(a)}"', menu, key)
         self.assertNotIn("/plataforma/elegir-obra/", menu)
 
@@ -513,8 +513,9 @@ class ActiveEntryTests(TestCase):
         a = self.world.a
         self.client.force_login(self.world.w.admin)
         cases = {
-            "schedule": "Cronograma", "gantt": "Cronograma", "history": "Cronograma",
-            "import": "Cronograma", "budgets": "Presupuesto", "matrix": "Presupuesto",
+            "schedule": "Cronograma", "gantt": "Cronograma", "progress_curve": "Cronograma",
+            "history": "Cronograma", "import": "Cronograma", "budgets": "Presupuesto",
+            "matrix": "Presupuesto",
             "control": "Control de costos", "costs": "Control de costos",
             "closing": "Control de costos", "cashflow": "Flujo de caja",
             "contracts": "Contratos", "correspondence": "Correspondencia", "labor": "Tareo",
@@ -679,8 +680,8 @@ class ProjectPageTests(TestCase):
         a = self.world.a
         self.client.force_login(self.world.w.admin)
         page = self.client.get(f"/plataforma/proyectos/{a.pk}/ficha/")
-        for key in ("schedule", "gantt", "history", "import", "budgets", "matrix", "control",
-                    "costs", "closing", "cashflow", "contracts"):  # fmt: skip
+        for key in ("schedule", "gantt", "progress_curve", "history", "import", "budgets",
+                    "matrix", "control", "costs", "closing", "cashflow", "contracts"):  # fmt: skip
             self.assertContains(page, f'href="{BY_KEY[key].project_url(a)}"')
 
     def test_overview_links_only_what_opens(self) -> None:

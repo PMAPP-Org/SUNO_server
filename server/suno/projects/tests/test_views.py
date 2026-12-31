@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import unittest
+from io import StringIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from suno.authn.tests.factories import make_org, make_user
 from suno.core.context import Principal, resolve_request_context
@@ -26,7 +30,7 @@ from suno.core.tests.dbsupport import (
 )
 from suno.projects.importer import apply_import, stage_import
 
-from .samples import v1
+from .samples import project_xml, task_xml, v1, v2
 
 setUpModule = setup_test_database
 tearDownModule = teardown_test_database
@@ -384,3 +388,150 @@ class ExportTests(ViewTestCase):
         self.assertIn('aria-label="Avance del proyecto"', html)
         # Gantt e Historial no pintan el botón: es de la tabla de actividades.
         self.assertNotContains(self.client.get(url + "gantt/"), "Exportar cronograma")
+
+
+@skip_without_db
+class ProgressCurvePageTests(ViewTestCase):
+    """Curva de avance (D6, ADR-0062): el mismo acceso que el cronograma, sus tarjetas, la curva
+    y su tabla, un punto real por versión y los avisos de datos."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.url = f"{BASE}{self.project.pk}/curva-de-avance/"
+        self.ctx = resolve_request_context(Principal(user_id=self.admin.pk, org_id=self.org.pk))
+
+    def apply(self, data: bytes, name: str = "v.xml") -> ScheduleImport:
+        imp = apply_import(
+            self.ctx, stage_import(self.ctx, self.project, file_name=name, data=data).pk
+        )
+        self.project.refresh_from_db()
+        return imp
+
+    def test_applying_saves_the_progress_of_the_version(self) -> None:
+        imp = self.apply(v1())
+        imp.refresh_from_db()
+        self.assertEqual(imp.summary["progress"], {"pct": 41.67, "source": "physical"})
+
+    def test_cards_curve_and_table(self) -> None:
+        self.apply(v1())
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        page = response.content.decode()
+        self.assertIn('aria-current="page">Curva de avance</a>', page)
+        self.assertIn("summary-cards", page)
+        self.assertIn("83,3\u00a0%", page)  # programado al 20/03, como Actividades
+        self.assertIn("41,7\u00a0%", page)  # físico ponderado: (5·100 + 5·50 + 8·0) / 18
+        self.assertIn("\u221241,7\u00a0pp", page)
+        self.assertIn("atrás del programado", page)  # la marca ⚠ de la diferencia
+        self.assertIn('<polyline class="ctl-pv"', page)
+        self.assertIn('<polyline class="ctl-ev"', page)
+        self.assertIn('class="pc-dot"', page)
+        self.assertIn('<details class="ctl-table">', page)
+        self.assertIn("% físico del Project", page)
+        self.assertIn("<td>v1</td>", page)
+        self.assertEqual(response.context["kind"], "semana")  # obra de un mes: por semanas
+
+    def test_one_real_point_per_version(self) -> None:
+        self.apply(v1())
+        self.apply(v2())
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        points = response.context["curve"].points
+        self.assertEqual(
+            [(p.number, p.day.isoformat(), round(p.pct, 2)) for p in points],
+            [(1, "2026-03-20", 41.67), (2, "2026-03-27", round(1090 / 19, 2))],
+        )
+        self.assertNotContains(response, "no tienen su avance guardado")
+
+    def test_versions_without_saved_progress_are_noticed(self) -> None:
+        old = self.apply(v1())
+        old.summary.pop("progress")
+        old.save(update_fields=["summary"])
+        self.apply(v2())
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertEqual([p.number for p in response.context["curve"].points], [2])
+        self.assertContains(response, "1 versión(es) del cronograma no tienen su avance guardado")
+
+    def test_without_baseline_uses_current_dates_and_says_so(self) -> None:
+        self.apply(
+            project_xml(
+                [
+                    task_xml(1, "Única", "1", start="2026-03-02", finish="2026-03-13", pct=50),
+                ]
+            )
+        )
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertContains(response, "El cronograma no tiene línea base")
+        self.assertContains(response, "según fechas actuales (sin línea base)")
+        self.assertContains(response, "Programado (fechas actuales)")
+        self.assertContains(response, "% completado del Project")
+
+    def test_undated_tasks_are_noticed(self) -> None:
+        self.apply(
+            project_xml(
+                [
+                    task_xml(1, "Con fechas", "1", baseline=("2026-03-02", "2026-03-06", 40)),
+                    task_xml(2, "Sin fechas", "2"),
+                ]
+            )
+        )
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Tareas sin fechas (1): no suman a la curva")
+        self.assertContains(response, "2 Sin fechas")
+
+    def test_period_choice(self) -> None:
+        self.apply(v1())
+        self.as_user(self.viewer)
+        response = self.client.get(self.url, {"periodo": "mes"})
+        self.assertEqual(response.context["kind"], "mes")
+        self.assertContains(response, '<option value="mes" selected>')
+        response = self.client.get(self.url, {"periodo": "año"})
+        self.assertEqual(response.context["kind"], "semana")
+
+    def test_project_without_schedule(self) -> None:
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "El proyecto no tiene cronograma")
+        self.assertNotContains(response, "<polyline")
+
+    def test_same_access_as_the_schedule(self) -> None:
+        self.apply(v1())
+        self.as_user(self.agent)  # sin tareas a cargo: no ve la obra
+        self.assertEqual(self.client.get(self.url).status_code, 404)
+        self.assertEqual(self.client.get(f"{BASE}{self.project.pk}/").status_code, 404)
+        other = make_org("Otra")
+        outsider = make_user(other, username="otro", role=Role.ADMIN)
+        self.as_user(outsider)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("Obra Norte", response.content.decode())
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_queries_do_not_grow_with_versions(self) -> None:
+        self.apply(v1())
+        self.as_user(self.viewer)
+        self.client.get(self.url)  # calienta la sesión
+        with CaptureQueriesContext(connection) as one:
+            self.client.get(self.url)
+        self.apply(v2())
+        with CaptureQueriesContext(connection) as two:
+            self.client.get(self.url)
+        self.assertEqual(len(one), len(two))
+
+    def test_backfill_command_saves_old_versions_from_their_xml(self) -> None:
+        old = self.apply(v1())
+        old.summary.pop("progress")
+        old.save(update_fields=["summary"])
+        out = StringIO()
+        call_command("backfill_schedule_progress", stdout=out)
+        old.refresh_from_db()
+        self.assertEqual(old.summary["progress"], {"pct": 41.67, "source": "physical"})
+        self.assertIn("Versiones con avance guardado: 1", out.getvalue())
+        call_command("backfill_schedule_progress", stdout=out)  # idempotente
+        self.assertIn("Versiones con avance guardado: 0", out.getvalue())

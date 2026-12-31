@@ -25,6 +25,7 @@ ROW = re.compile(r'<div class="module-tabs">(.*?)\n</div>', re.S)
 TABS = re.compile(r'<nav class="pj-tabs" aria-label="[^"]*">(.*?)</nav>', re.S)
 ACTIONS = re.compile(r'<div class="module-actions">(.*?)</div>', re.S)
 ACTION_WORDS = ("Nuevo", "Importar", "Exportar", "Descargar")
+SCHEDULE_TABS = ["Actividades", "Gantt", "Curva de avance", "Historial"]
 
 
 def row(page: str) -> str:
@@ -72,19 +73,22 @@ class ModuleTabsTests(TestCase):
 
     def test_schedule(self) -> None:
         page = self.get("admin", self.url("schedule"))
-        self.assertEqual(tab_labels(page), ["Actividades", "Gantt", "Historial"])
+        self.assertEqual(tab_labels(page), SCHEDULE_TABS)
         self.assertEqual(current_tab(page), "Actividades")
         self.assertIn(f'<a class="button secondary" href="{self.url("import")}">Importar XML</a>',
                       actions(page))  # fmt: skip
         self.assert_one_row(page)
         self.assertEqual(current_tab(self.get("admin", self.url("gantt"))), "Gantt")
+        page = self.get("admin", self.url("progress_curve"))
+        self.assertEqual(current_tab(page), "Curva de avance")
+        self.assert_one_row(page)
         self.assertEqual(current_tab(self.get("admin", self.url("history"))), "Historial")
         page = self.get("admin", self.url("import"))
         self.assertEqual(current_tab(page), "")
         self.assertIn('aria-current="page">Importar XML</a>', actions(page))
         # Importar XML pide administrar proyectos, como su vista.
         page = self.get("lector", self.url("schedule"))
-        self.assertEqual(tab_labels(page), ["Actividades", "Gantt", "Historial"])
+        self.assertEqual(tab_labels(page), SCHEDULE_TABS)
         self.assertNotIn("Importar XML", page)
         self.assertEqual(self.client.get(self.url("import")).status_code, 403)
 
@@ -154,6 +158,7 @@ class PickerSlugTests(TestCase):
         self.client.get(HOME, {"proyecto": str(world.a.pk)})
         for slug, key in (
             ("cronograma", "schedule"), ("gantt", "gantt"), ("historial", "history"),
+            ("curva-de-avance", "progress_curve"),
             ("importar-xml", "import"), ("presupuestos", "budgets"), ("matriz", "matrix"),
             ("control", "control"), ("costos", "costs"), ("cierres", "closing"),
             ("flujo-de-caja", "cashflow"), ("contratos", "contracts"),
