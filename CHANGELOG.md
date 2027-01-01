@@ -4,6 +4,32 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), v
 
 Cada release la genera automáticamente [release-please](https://github.com/googleapis/release-please) (`.github/workflows/release.yml`) a partir de los mensajes de commit en `master`, que siguen [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/). No se edita a mano: lo que deba aparecer aquí se describe en el título del PR (`feat: …`, `fix: …`), que con *Squash and merge* es el mensaje del commit.
 
+## [0.32.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.31.0...v0.32.0) (2027-01-01)
+
+
+### Agregado
+
+* **demo:** portafolio de muestra con tres obras y borrado seguro ([#260](https://github.com/PMAPP-Org/SUNO_server/issues/260)) ([b00bdb0](https://github.com/PMAPP-Org/SUNO_server/commit/b00bdb0d171c2d9dd99a916531454292ec811b99))
+* **web:** «Por atender» en la Ficha de la obra y la campana (páginas E5) ([#275](https://github.com/PMAPP-Org/SUNO_server/issues/275)) ([b32f094](https://github.com/PMAPP-Org/SUNO_server/commit/b32f09481e7544937864a30b8c9f11918875d1f3))
+* **web:** configuración en dos niveles ([#265](https://github.com/PMAPP-Org/SUNO_server/issues/265)) ([556c308](https://github.com/PMAPP-Org/SUNO_server/commit/556c3081ac7a271255e6f54901d9571df3ca3f5c))
+* **web:** curva de avance físico como pestaña del Cronograma (páginas E4) ([#274](https://github.com/PMAPP-Org/SUNO_server/issues/274)) ([7ab02cf](https://github.com/PMAPP-Org/SUNO_server/commit/7ab02cfb0e6b4f71a3b2b779bf0f60734f2820cc))
+* **web:** detalle de Control en bloques — Cronograma, Costo y Estimado al terminar (páginas E3c) ([#276](https://github.com/PMAPP-Org/SUNO_server/issues/276)) ([fb8c112](https://github.com/PMAPP-Org/SUNO_server/commit/fb8c112029c55cc5e9af68874b2050f7bd35b359))
+* **web:** enlaces en petróleo, barra superior sin traslape y cifras abreviadas (páginas E1) ([#270](https://github.com/PMAPP-Org/SUNO_server/issues/270)) ([77b5eff](https://github.com/PMAPP-Org/SUNO_server/commit/77b5eff6d6c13fd8bfd689dadcd2a533691c2551))
+* **web:** menú en cinco módulos de obra y una sola fila de pestañas por página (páginas E2) ([#271](https://github.com/PMAPP-Org/SUNO_server/issues/271)) ([633e81b](https://github.com/PMAPP-Org/SUNO_server/commit/633e81bcd32835cf2815bd00afed7a6cd1ed4f04))
+* **web:** menú lateral por áreas y herramientas de obra en primer nivel ([#266](https://github.com/PMAPP-Org/SUNO_server/issues/266)) ([b82ea5c](https://github.com/PMAPP-Org/SUNO_server/commit/b82ea5ce7e8e41778591bd589dc684feeb06662a))
+* **web:** reglas de cifras en las tablas — totales en millones y detalle sin centavos (páginas E3b) ([#273](https://github.com/PMAPP-Org/SUNO_server/issues/273)) ([f0f3c9b](https://github.com/PMAPP-Org/SUNO_server/commit/f0f3c9bc9d765b4a11291b9465a981bd8d243c54))
+* **web:** resumen arriba, una franja de avisos y la marca ⚠ en el dato (páginas E3) ([#272](https://github.com/PMAPP-Org/SUNO_server/issues/272)) ([9f92478](https://github.com/PMAPP-Org/SUNO_server/commit/9f92478198cf18efc13a874cd1f091dbf47aa363))
+* **web:** selector global de proyecto en la barra superior ([#264](https://github.com/PMAPP-Org/SUNO_server/issues/264)) ([104c864](https://github.com/PMAPP-Org/SUNO_server/commit/104c864827b2347e79b70c4d5766b89c419271c6))
+* **web:** tablas anchas con scroll propio y Gantt en dos paneles (ADR-0064) ([#278](https://github.com/PMAPP-Org/SUNO_server/issues/278)) ([5e5af16](https://github.com/PMAPP-Org/SUNO_server/commit/5e5af1642887d6798923c7f55d36189ed63604d8))
+* **web:** un solo selector de obra, en la barra superior, y la última obra abre las herramientas ([#268](https://github.com/PMAPP-Org/SUNO_server/issues/268)) ([2b2c09c](https://github.com/PMAPP-Org/SUNO_server/commit/2b2c09c8acb387d08d735e3f948124651f903f47))
+
+
+### Corregido
+
+* **web:** a la configuración solo se entra por ⚙ Configuración ([#269](https://github.com/PMAPP-Org/SUNO_server/issues/269)) ([990bf18](https://github.com/PMAPP-Org/SUNO_server/commit/990bf182e9c7b1102d5626b34926d01f79b1b0a1))
+* **web:** configuración solo para quien puede cambiar algo y una sola obra abre la suya ([#267](https://github.com/PMAPP-Org/SUNO_server/issues/267)) ([cc04fd8](https://github.com/PMAPP-Org/SUNO_server/commit/cc04fd85e3670130ba6d768ec7101d5b4734f8ba))
+* **web:** estados de la matriz en términos técnicos — Conciliado, Sobreasignado, Asignación parcial ([#277](https://github.com/PMAPP-Org/SUNO_server/issues/277)) ([f4cf624](https://github.com/PMAPP-Org/SUNO_server/commit/f4cf624ced4fa37b2da80a3c5b7b49fe97fd40be))
+
 ## [0.31.0](https://github.com/PMAPP-Org/SUNO_server/compare/v0.30.0...v0.31.0) (2026-12-28)
 
 
