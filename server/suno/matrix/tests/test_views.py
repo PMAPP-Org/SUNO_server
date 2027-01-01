@@ -59,7 +59,8 @@ class MatrixViewsTests(TestCase):
         self.assertContains(response, 'aria-current="page">Matriz de homologación</a>')
         self.assertContains(response, "1.2 Descapote")
         self.assertContains(response, "Tramo 1")
-        self.assertContains(response, "Con exceso")
+        self.assertContains(response, "Sobreasignado")
+        self.assertNotContains(response, "Con exceso")
         filtered = self.client.get(self.base + "?estado=over")
         self.assertNotContains(filtered, "Concreto zapatas")
 

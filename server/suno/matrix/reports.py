@@ -30,9 +30,9 @@ from .quantities import executed_by_pair, item_facts, plan_lines_with_facts
 _ZERO = Decimal(0)
 
 STATUS_LABELS = {
-    "over": "Con exceso",
-    "under": "Sin asignar completo",
-    "ok": "Cuadra",
+    "over": "Sobreasignado",
+    "under": "Asignación parcial",
+    "ok": "Conciliado",
     "retired": "Retirado del presupuesto",
     "chapter": "Ahora es capítulo",
 }

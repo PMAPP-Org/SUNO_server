@@ -26,7 +26,7 @@
 </section>
 <section class="pj-panel">
   <h2>Ítems frente al presupuesto</h2>
-  <p>{{ s.item_counts.ok }} cuadra{{ s.item_counts.ok|pluralize:"n" }} · {{ s.item_counts.over }} con exceso · {{ s.item_counts.under }} sin asignar completo ({{ s.item_counts.unassigned }} sin ninguna tarea) · {{ s.item_counts.retired }} retirado{{ s.item_counts.retired|pluralize }} del presupuesto</p>
+  <p>{{ s.item_counts.ok }} conciliado{{ s.item_counts.ok|pluralize }} · {{ s.item_counts.over }} sobreasignado{{ s.item_counts.over|pluralize }} · {{ s.item_counts.under }} con asignación parcial ({{ s.item_counts.unassigned }} sin ninguna tarea) · {{ s.item_counts.retired }} retirado{{ s.item_counts.retired|pluralize }} del presupuesto</p>
   {% if s.items %}
   <div class="pj-scroll">
   <table class="pj-table">
@@ -37,7 +37,7 @@
         <td class="num">{{ row.budgeted|floatformat:"-4g"|default:"—" }}</td>
         <td class="num">{{ row.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ row.diff|floatformat:"-4g"|default:"—" }}</td>
-        <td><span class="bg-label mx-{{ row.status }}">{% if row.status == "over" %}Con exceso{% elif row.status == "under" %}Sin asignar completo{% else %}Retirado{% endif %}</span></td></tr>
+        <td><span class="bg-label mx-{{ row.status }}">{% if row.status == "over" %}Sobreasignado{% elif row.status == "under" %}Asignación parcial{% else %}Retirado{% endif %}</span></td></tr>
     {% endfor %}
     </tbody>
   </table>
