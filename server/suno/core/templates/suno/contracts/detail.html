@@ -42,13 +42,13 @@
   {% if deduction_texts %}<ul>{% for text in deduction_texts %}<li>{{ text }}</li>{% endfor %}</ul>{% else %}<p class="pj-muted">Sin descuentos.</p>{% endif %}
 {% elif tab == "lineas" %}
   <div class="pj-scroll">
-  <table class="pj-table ctr-table">
+  <table class="pj-table ctr-table pj-freeze-2">
     <thead><tr><th>#</th><th>Ítem</th><th>Tareas</th><th>Unidad</th><th class="num">Precio</th><th class="num">Contratado</th><th class="num">Pagado</th><th class="num">Saldo</th><th class="num">Saldo ($)</th>{% if contract.status == "approved" %}<th class="num">Validado sin pagar</th>{% endif %}</tr></thead>
     <tbody>
     {% for line in sheet.lines %}
       <tr>
         <td>{{ line.line.order }}</td>
-        <td class="pj-name">{{ line.label }}{% if line.line.amendment_id %} <small class="cst-mark">otrosí</small>{% endif %}</td>
+        <td class="pj-name"><span class="pj-clamp" title="{{ line.label }}">{{ line.label }}</span>{% if line.line.amendment_id %} <small class="cst-mark">otrosí</small>{% endif %}</td>
         <td class="pj-wrap">{{ line.tasks }}</td>
         <td>{{ line.line.unit }}</td>
         <td class="num">{{ line.line.unit_price|money }}</td>

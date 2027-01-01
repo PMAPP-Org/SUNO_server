@@ -5,7 +5,8 @@
 {% include "suno/budgets/_nav.html" with sub="history" %}
 <section class="pj-panel">
   <h2>Versiones aplicadas</h2>
-  <table class="pj-table">
+  <div class="pj-scroll">
+  <table class="pj-table pj-freeze-1">
   {% include "suno/_table_scale.html" with caption="Versiones aplicadas del presupuesto" only %}
     <thead><tr><th scope="col">Versión</th><th scope="col">Etiqueta</th><th scope="col">Archivo</th><th scope="col">Subida por</th><th scope="col">Aplicada</th><th scope="col" class="num">Total</th><th scope="col">Cambios frente a la anterior</th><th scope="col"></th></tr></thead>
     <tbody>
@@ -25,6 +26,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 {% if pending %}
 <section class="pj-panel">
