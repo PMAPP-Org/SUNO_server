@@ -3,7 +3,9 @@
 .pj-panel h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
 .pj-table { width: 100%; border-collapse: collapse; font-size: 13px; letter-spacing: -.01em; }
 .pj-table th, .pj-table td { padding: 8px; border-bottom: 1px solid var(--suno-line); text-align: left; vertical-align: top; white-space: nowrap; }
-.pj-table th { position: sticky; top: 0; background: var(--suno-paper); color: var(--suno-text-soft); font-size: 12px; font-weight: 550; }
+.pj-table th { background: var(--suno-paper); color: var(--suno-text-soft); font-size: 12px; font-weight: 550; }
+/* Encabezados fijos al bajar dentro de .pj-scroll (ADR-0064); solo los del thead. */
+.pj-table > thead th, .cl-table > thead th { position: sticky; top: 0; z-index: 2; }
 .pj-table tbody tr:last-child > td { border-bottom: 0; }
 .pj-table tbody tr:hover > td { background: var(--suno-paper); }
 /* Enlaces de tabla (D5): petróleo, en negrita, subrayados solo con el mouse o el foco. */
@@ -34,8 +36,24 @@
 .pj-message { padding: 10px 14px; margin-bottom: 8px; border: 1px solid var(--suno-line); border-left: 3px solid var(--suno-green); border-radius: var(--suno-radius-sm); background: var(--suno-white); }
 .pj-message-error { border-color: var(--suno-red); }
 .pj-warning { padding: 10px 14px; border: 1px solid var(--suno-line); border-left: 3px solid var(--suno-amber); border-radius: var(--suno-radius-sm); background: var(--suno-white); }
-.pj-gantt { overflow-x: auto; }
+/* Gantt en dos paneles (ADR-0064): un solo desplazamiento en las dos direcciones; los nombres
+   (HTML) quedan fijos a la izquierda y la regla de fechas arriba. Fila de 44 px en los dos lados. */
+.pj-gantt { --gantt-names: 360px; display: grid; grid-template-columns: var(--gantt-names) max-content; max-height: max(360px, calc(100vh - 150px)); margin-top: 14px; overflow: auto; border: 1px solid var(--suno-line); border-radius: var(--suno-radius-sm); }
+.pj-gantt-names { position: sticky; left: 0; z-index: 3; min-width: 0; border-right: 1px solid var(--suno-line); background: var(--suno-white); box-shadow: 6px 0 6px -6px rgb(0 0 0 / 20%); }
+.pj-gantt-chart { position: relative; }
+.pj-gantt-head { position: sticky; top: 0; z-index: 2; box-sizing: border-box; height: 34px; border-bottom: 1px solid var(--suno-line); background: var(--suno-paper); color: var(--suno-text-soft); font-size: 12px; }
+.pj-gantt-names .pj-gantt-head { z-index: 4; display: flex; align-items: center; padding: 0 12px; font-weight: 550; }
+.pj-gantt-grip { position: absolute; top: 0; right: -5px; width: 10px; height: 100%; cursor: col-resize; touch-action: none; }
+.pj-gantt-grip::after { content: ""; position: absolute; top: 8px; bottom: 8px; left: 4px; width: 2px; border-radius: 1px; background: var(--suno-line-strong); }
+.pj-gantt-grip:hover::after, .pj-gantt-grip:focus-visible::after { background: var(--suno-link); }
+.pj-gantt-grip:focus-visible { outline: 2px solid var(--suno-link); outline-offset: -2px; }
+.pj-gantt-row { box-sizing: border-box; display: flex; align-items: center; height: 44px; padding-right: 12px; border-bottom: 1px solid var(--suno-line); font-size: 13px; line-height: 1.25; }
+.pj-gantt-row span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.pj-gantt-row.summary { font-weight: 600; }
+.pj-gantt-row.critical { box-shadow: inset 3px 0 0 var(--suno-red); }
 .pj-gantt svg { display: block; font-family: var(--suno-font); font-size: 11px; }
+.pj-gantt-head text { fill: var(--suno-text-soft); }
+.pj-gantt .row { stroke: var(--suno-line); }
 .pj-gantt .bar { fill: var(--suno-muted); }
 .pj-gantt .bar.critical { fill: var(--suno-red); }
 .pj-gantt .bar.summary { fill: var(--suno-ink); }
@@ -61,27 +79,49 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
   .pj-filters { gap: 10px; }
   .pj-filters select, .pj-filters input[type="date"] { max-width: 100%; }
 }
-/* Cronograma: EDT y Tarea quedan fijas al desplazar la tabla en horizontal. */
-.pj-schedule th:nth-child(-n+2), .pj-schedule td:nth-child(-n+2) { position: sticky; z-index: 1; background: var(--suno-white); }
-.pj-schedule th:nth-child(-n+2) { z-index: 2; background: var(--suno-paper); }
-.pj-schedule tr.pj-stage td:nth-child(-n+2) { background: var(--suno-paper); }
-.pj-schedule th:nth-child(1), .pj-schedule td:nth-child(1) { left: 0; width: 44px; min-width: 44px; }
-.pj-schedule th:nth-child(2), .pj-schedule td:nth-child(2) { left: 44px; box-shadow: 1px 0 0 var(--suno-line); }
+/* Cronograma: EDT y Tarea quedan fijas al desplazar la tabla en horizontal (pj-freeze-2). */
+.pj-schedule { --pj-freeze-w: 64px; }
 .pj-schedule td.pj-name { min-width: 220px; max-width: 300px; }
 @media (max-width: 767px) { .pj-schedule td.pj-name { min-width: 160px; max-width: 200px; } }
-/* Contenedor propio del desplazamiento horizontal: sin relleno, para que las
-   columnas fijas tapen por completo lo que pasa por debajo. */
-.pj-scroll { position: relative; overflow-x: auto; }
+/* Tablas anchas (ADR-0064). La tabla tiene su propio desplazamiento, del alto de la pantalla
+   menos la barra superior: la barra horizontal queda siempre a la vista y los encabezados
+   no se van al bajar. Una tabla corta no cambia (solo hay alto máximo). Sin relleno, para que
+   las columnas fijas tapen por completo lo que pasa por debajo. */
+.pj-scroll { position: relative; overflow: auto; max-height: max(320px, calc(100vh - 140px)); }
+@media (max-width: 767px) { .pj-scroll { max-height: max(280px, calc(100vh - 190px)); } }
+/* Sin alto propio donde un segundo desplazamiento estorba: avisos plegados, advertencias y
+   formularios con filas de campos. En el teléfono, las tablas que pasan a fichas. */
+.notices-list .pj-scroll, .ctl-warning .pj-scroll, .ctr-form .pj-scroll { max-height: none; }
+@media (max-width: 767px) { .pj-scroll:has(> :is(.co-followup, .co-terms)) { max-height: none; } }
 .pj-panel:has(> .pj-scroll) { overflow-x: visible; }
+/* Bordes por celda: con bordes colapsados, los de las celdas fijas no acompañan al desplazamiento. */
+.pj-scroll > :is(.pj-table, .cl-table) { border-collapse: separate; border-spacing: 0; }
+/* Columnas que identifican la fila, fijas al desplazar a la derecha: pj-freeze-1 fija la
+   primera; pj-freeze-2 fija el código (ancho --pj-freeze-w) y la descripción. Fondo opaco
+   según la fila (--pj-row-bg), encabezado por encima y sombra suave en el borde. */
+.pj-table tr.pj-stage, .pj-table > tbody > tr:hover { --pj-row-bg: var(--suno-paper); }
+.cl-table tr.cf-current { --pj-row-bg: var(--suno-cream); }
+:is(.pj-freeze-1, .pj-freeze-2) > :is(thead, tbody) > tr > :first-child,
+.pj-freeze-2 > :is(thead, tbody) > tr > :first-child:not([colspan]) + * { position: sticky; left: 0; z-index: 1; background: var(--pj-row-bg, var(--suno-white)); }
+.pj-freeze-2 > :is(thead, tbody) > tr > :first-child:not([colspan]) { box-sizing: border-box; width: var(--pj-freeze-w, 72px); min-width: var(--pj-freeze-w, 72px); max-width: var(--pj-freeze-w, 72px); white-space: normal; overflow-wrap: anywhere; }
+.pj-freeze-2 > :is(thead, tbody) > tr > :first-child:not([colspan]) + * { left: var(--pj-freeze-w, 72px); }
+.pj-freeze-1 > :is(thead, tbody) > tr > :first-child,
+.pj-freeze-2 > :is(thead, tbody) > tr > :first-child:not([colspan]) + * { box-shadow: 1px 0 0 var(--suno-line), 6px 0 6px -6px rgb(0 0 0 / 22%); }
+:is(.pj-freeze-1, .pj-freeze-2) > thead > tr > :first-child,
+.pj-freeze-2 > thead > tr > :first-child + * { z-index: 3; background: var(--suno-paper); }
+.pj-freeze-1 > tbody > tr.pj-critical > :first-child { box-shadow: inset 3px 0 0 var(--suno-red), 1px 0 0 var(--suno-line), 6px 0 6px -6px rgb(0 0 0 / 22%); }
+/* Descripción larga: a lo más 2 líneas; el texto completo va en el title. */
+.pj-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@media print {
+  .pj-scroll, .pj-gantt { max-height: none; overflow: visible; }
+  .pj-table > thead th, .cl-table > thead th, :is(.pj-freeze-1, .pj-freeze-2) :is(th, td), .pj-gantt-names, .pj-gantt-head { position: static; box-shadow: none; }
+  .pj-clamp { display: inline; -webkit-line-clamp: unset; line-clamp: none; }
+}
 
 /* Presupuestos (costos, pieza 3). */
 .bg-head { margin: 24px 0 20px; }
 .bg-head h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; letter-spacing: -.015em; }
-.bg-compare thead th:nth-child(-n+2), .bg-compare tbody td:nth-child(-n+2) { position: sticky; z-index: 1; background: var(--suno-white); }
-.bg-compare thead th:nth-child(-n+2) { z-index: 2; background: var(--suno-paper); }
-.bg-compare tbody tr.pj-stage td:nth-child(-n+2) { background: var(--suno-paper); }
-.bg-compare thead th:nth-child(1), .bg-compare tbody td:nth-child(1) { left: 0; width: 72px; min-width: 72px; }
-.bg-compare thead th:nth-child(2), .bg-compare tbody td:nth-child(2) { left: 72px; box-shadow: 1px 0 0 var(--suno-line); }
+/* Código y Descripción fijos: pj-freeze-2 en la plantilla (ADR-0064). */
 .bg-compare tfoot td { background: var(--suno-paper); font-weight: 600; }
 .pj-table tr.bg-total td { font-weight: 700; border-top: 2px solid var(--suno-ink); }
 .bg-removed td:nth-child(2) { color: var(--suno-muted); text-decoration: line-through; }
@@ -233,6 +273,8 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 .ctr-form .pj-scroll { position: relative; }
 .ctr-head { max-width: 720px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .ctr-table td.pj-name { min-width: 200px; max-width: 320px; }
+/* Líneas del contrato: «#» y Ítem fijos (ADR-0064); el número es corto. */
+.ctr-table { --pj-freeze-w: 48px; }
 .ctr-lines input, .ctr-terms input, .ctr-terms select { width: 100%; min-width: 0; min-height: var(--suno-control-height); padding: 6px 8px; border: 1px solid var(--suno-line-strong); border-radius: var(--suno-radius-sm); font: inherit; }
 .ctr-lines td, .ctr-terms td { vertical-align: top; }
 .ctr-lines .ctr-item { min-width: 260px; }
@@ -288,7 +330,7 @@ button.text-link:focus-visible { outline: 2px solid var(--suno-link); outline-of
 .ta-form > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; max-width: 100%; }
 .ta-form select { max-width: 100%; }
 .ta-table td.pj-name { min-width: 200px; max-width: 320px; }
-.ta-grid th.pj-name { min-width: 160px; max-width: 220px; white-space: normal; text-align: left; font-weight: 600; overflow-wrap: anywhere; position: sticky; left: 0; background: var(--suno-white); z-index: 1; }
+.ta-grid th.pj-name { min-width: 160px; max-width: 220px; white-space: normal; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .ta-grid input { min-height: var(--suno-control-height); padding: 4px 6px; border: 1px solid var(--suno-line-strong); border-radius: var(--suno-radius-sm); font: inherit; }
 .ta-grid .ta-destination { min-width: 150px; width: 100%; }
 .ta-grid .ta-task { width: 64px; }

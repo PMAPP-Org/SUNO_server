@@ -14,7 +14,7 @@
   <p>{{ result.days|qty }} jornal{{ result.days|pluralize:"es" }} · tareado {{ result.estimated|money }} · pagado {{ result.paid|money }} · <strong>diferencia {{ result.difference|signed }}</strong></p>
   {% if result.rows %}
   <div class="pj-scroll">
-  <table class="pj-table ta-table">
+  <table class="pj-table ta-table pj-freeze-1">
     <thead><tr><th>Trabajador</th><th>Cargo</th><th class="num">Jornales</th><th class="num">Tareado</th><th class="num">Pagado</th><th class="num">Diferencia</th><th class="num">%</th><th>Marca</th></tr></thead>
     <tbody>{% for r in result.rows %}<tr>
       <td class="pj-name">{{ r.label }}</td><td class="pj-wrap">{{ r.position|default:"—" }}</td>

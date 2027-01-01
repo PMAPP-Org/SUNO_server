@@ -61,6 +61,7 @@ class MatrixViewsTests(TestCase):
         self.assertContains(response, "Tramo 1")
         self.assertContains(response, "Sobreasignado")
         self.assertNotContains(response, "Con exceso")
+        self.assertContains(response, 'class="pj-table mx-items pj-freeze-2"')  # ADR-0064
         filtered = self.client.get(self.base + "?estado=over")
         self.assertNotContains(filtered, "Concreto zapatas")
 
@@ -69,6 +70,7 @@ class MatrixViewsTests(TestCase):
         self.assertContains(response, "Tramo 1")
         self.assertContains(response, '<td class="num">1,8</td>')  # en millones (E3b)
         self.assertContains(response, "Cifras en millones de $")
+        self.assertContains(response, 'class="pj-table pj-freeze-1"')  # ADR-0064
 
     def test_levels_page(self) -> None:
         response = self.client.post(

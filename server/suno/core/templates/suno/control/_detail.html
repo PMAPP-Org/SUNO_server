@@ -34,7 +34,7 @@
   <summary><h2>Avance por periodo</h2> <span class="ctl-answer">{% include "suno/control/_phrase.html" with p=detail.periods only %}</span></summary>
   <div class="ctl-block-body">
   <div class="pj-scroll">
-  <table class="pj-table">
+  <table class="pj-table pj-freeze-1">
     <caption class="table-scale"><span class="sr-only">Valor planeado, valor ganado{% if result.cost %} y costo real{% endif %} por periodo. </span>Cifras en millones de $</caption>
     <thead><tr><th>Periodo</th><th>Hasta</th><th class="num">PV del periodo</th><th class="num">PV acumulado</th><th class="num">EV del periodo</th><th class="num">EV acumulado</th><th class="num">SV</th><th class="num">SPI</th>{% if result.cost %}<th class="num">AC del periodo</th><th class="num">AC acumulado</th>{% endif %}</tr></thead>
     <tbody>

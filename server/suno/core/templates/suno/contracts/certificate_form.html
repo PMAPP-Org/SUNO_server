@@ -31,7 +31,7 @@
     {% if errors or form.errors %}<div class="pj-late" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}{% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}</ul></div>{% endif %}
     {% if draft.over_balance %}<p class="pj-warning">Hay líneas que pasan lo contratado vigente: no se podrá aprobar así. Ajusta las cantidades, o bórrala, tramita un otrosí y vuelve a prepararla.</p>{% endif %}
     <div class="pj-scroll">
-    <table class="pj-table ctr-lines">
+    <table class="pj-table ctr-lines pj-freeze-1">
       <thead><tr><th>Ítem</th><th class="num">Saldo</th><th class="num">Validado en el periodo</th><th class="num">Propuesta</th><th class="num">Cantidad del acta</th><th>Justificación (si difiere)</th><th class="num">Valor</th></tr></thead>
       <tbody>
       {% for line, quantity, justification in rows %}

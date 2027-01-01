@@ -15,7 +15,7 @@
   <p class="pj-muted">En el orden en que se registraron los movimientos; el saldo corrido sigue ese orden aunque se filtre por fechas.{% if sheet.truncated %} Se muestran los últimos 1.000 movimientos del filtro.{% endif %}</p>
   {% if sheet.rows %}
   <div class="pj-scroll">
-  <table class="pj-table mat-table">
+  <table class="pj-table mat-table pj-freeze-1">
     <thead><tr><th>Fecha</th><th>Movimiento</th><th>Documento</th><th class="num">Entrada</th><th class="num">Salida</th><th class="num">Valor</th><th class="num">Saldo</th><th class="num">Valor del saldo</th><th class="num">Promedio</th></tr></thead>
     <tbody>
     {% for row in sheet.rows %}

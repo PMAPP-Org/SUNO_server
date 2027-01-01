@@ -25,7 +25,7 @@
 <section class="pj-panel">
   <p class="pj-tree-actions"><button type="button" class="text-link" data-expand-all>Expandir todo</button> · <button type="button" class="text-link" data-collapse-all>Contraer todo</button></p>
   <div class="pj-scroll">
-  <table class="pj-table bg-compare" data-wbs>
+  <table class="pj-table bg-compare pj-freeze-2" data-wbs>
   {% include "suno/_table_scale.html" with caption="Comparación del presupuesto contractual contra el vigente, por capítulo e ítem; los valores unitarios van en pesos" only %}
     <thead>
       <tr>
@@ -39,7 +39,7 @@
     {% for r in rows %}
       <tr data-id="{{ r.item_id }}"{% if r.parent_id %} data-parent="{{ r.parent_id }}"{% endif %} class="{% if r.kind == 'chapter' %}{% if r.depth == 0 %}pj-stage{% else %}pj-summary{% endif %}{% endif %}{% if r.current is None %} bg-removed{% endif %}">
         <td>{{ r.code }}</td>
-        <td class="pj-name" style="padding-left: {{ r.depth|add:1 }}em">{% if r.kind == "chapter" %}<button type="button" class="pj-toggle" data-toggle aria-expanded="true" aria-label="{{ r.description }}">▾</button> {% endif %}{{ r.description|default:"—" }}</td>
+        <td class="pj-name" style="padding-left: {{ r.depth|add:1 }}em"><span class="pj-clamp" title="{{ r.description }}">{% if r.kind == "chapter" %}<button type="button" class="pj-toggle" data-toggle aria-expanded="true" aria-label="{{ r.description }}">▾</button> {% endif %}{{ r.description|default:"—" }}</span></td>
         <td>{{ r.unit }}</td>
         {% with c=r.contractual v=r.current %}
         <td class="num">{% if c %}{{ c.quantity|floatformat:"-4g" }}{% endif %}</td>

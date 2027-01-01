@@ -195,6 +195,17 @@ El menú lateral agrupa las herramientas en **General · Planificación · Costo
 
 `core/tests/test_menu_by_areas.py` exige, para nueve perfiles y tres elecciones, que cada entrada (herramienta o módulo) se pinte si y solo si su destino abre (200). La entrada de un módulo, con una obra elegida, debe llevar a la primera pestaña que abre. El menú debe costar lo mismo con dos obras que con veinte, como mucho tres consultas. `core/tests/test_module_tabs.py` cubre las pestañas por permiso, los botones de acción y los segmentos viejos del elegidor.
 
+## Tablas anchas y Gantt
+
+Convención de la web ([ADR-0064](../adr/0064-tablas-anchas-y-gantt-en-dos-paneles.md)), solo CSS en `projects.css` y marcado en las plantillas:
+
+| Pieza | Responsabilidad |
+|---|---|
+| `.pj-scroll` | Contenedor de toda tabla ancha: desplazamiento propio en las dos direcciones, del alto de la pantalla menos la barra superior, con los `thead th` fijos arriba. Sin alto propio en avisos, advertencias de Control y formularios `.ctr-form`; al imprimir, sin alto ni celdas fijas. |
+| `pj-freeze-1`, `pj-freeze-2` (clases de la tabla) | Primera columna fija, o código (`--pj-freeze-w`) y descripción fijos, con fondo de la fila (`--pj-row-bg`) y sombra en el borde. |
+| `.pj-clamp` | Descripción de texto en 2 líneas, con el texto completo en `title`. |
+| `suno/projects/gantt.html` + `suno/js/gantt.js` | Gantt en dos paneles con un solo desplazamiento: nombres en HTML fijos a la izquierda (columna redimensionable con puntero o flechas), diagrama SVG con la regla de fechas fija arriba, abre centrado en la fecha de corte y tiene el botón «Ir a la fecha de corte». |
+
 ## Pruebas y guardias de arquitectura
 
 - `core/tests/test_architecture.py`: falla si un servicio usa `Model.objects` sin `scoped_qs` (RD-11).

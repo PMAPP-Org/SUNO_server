@@ -8,11 +8,21 @@
   <form method="get" class="pj-filters">
     <label>Fecha de corte <input type="date" name="corte" value="{{ schedule.cut|date:'Y-m-d' }}"></label>
     <label>Escala <select name="escala" data-gantt-scale><option value="8"{% if scale == "8" %} selected{% endif %}>Mes</option><option value="18"{% if scale == "18" %} selected{% endif %}>Semana</option><option value="36"{% if scale == "36" %} selected{% endif %}>Día</option></select></label>
+    {% if gantt_data.rows %}<button class="button secondary" type="button" data-gantt-cut>Ir a la fecha de corte</button>{% endif %}
     <button class="button" type="submit">Aplicar</button>
     <span class="pj-muted">Rojo: ruta crítica · barra clara: línea base · línea punteada: fecha de corte</span>
   </form>
-  <div class="pj-gantt" data-gantt></div>
+  {% if gantt_data.rows %}
+  <div class="pj-gantt" data-gantt>
+    <div class="pj-gantt-names" data-gantt-names>
+      <div class="pj-gantt-head">Tarea<span class="pj-gantt-grip" data-gantt-grip role="separator" aria-orientation="vertical" aria-label="Ancho de la columna de tareas" aria-valuenow="360" tabindex="0" title="Arrastrar o usar las flechas para cambiar el ancho"></span></div>
+    </div>
+    <div class="pj-gantt-chart" data-gantt-chart></div>
+  </div>
+  {% else %}
+  <p class="pj-empty">Todavía no hay cronograma importado.</p>
+  {% endif %}
 </section>
 {{ gantt_data|json_script:"gantt-data" }}
 {% endblock %}
-{% block scripts %}<script src="{% static 'suno/js/gantt.js' %}" defer></script>{% endblock %}
+{% block scripts %}<script src="{% static 'suno/js/gantt.js' %}?v=20261231-tablas" defer></script>{% endblock %}

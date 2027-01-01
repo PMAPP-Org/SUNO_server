@@ -40,7 +40,7 @@
   {% if rows %}
   {% if more %}<p class="pj-muted">Se muestran las 200 más recientes: filtra por fechas para ver las demás.</p>{% endif %}
   <div class="pj-scroll">
-  <table class="pj-table mat-table">
+  <table class="pj-table mat-table pj-freeze-1">
     <thead><tr><th>Número</th><th>Fecha</th><th>Bodega</th><th>Destino</th><th>Recibe</th><th class="num">Valor</th><th>Corte</th></tr></thead>
     <tbody>
     {% for issue, label in rows %}

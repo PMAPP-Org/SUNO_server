@@ -29,11 +29,11 @@
   <p>{{ s.item_counts.ok }} conciliado{{ s.item_counts.ok|pluralize }} · {{ s.item_counts.over }} sobreasignado{{ s.item_counts.over|pluralize }} · {{ s.item_counts.under }} con asignación parcial ({{ s.item_counts.unassigned }} sin ninguna tarea) · {{ s.item_counts.retired }} retirado{{ s.item_counts.retired|pluralize }} del presupuesto</p>
   {% if s.items %}
   <div class="pj-scroll">
-  <table class="pj-table">
+  <table class="pj-table pj-freeze-2">
     <thead><tr><th>Ítem</th><th>Descripción</th><th>Und</th><th class="num">Presupuestado</th><th class="num">Planeado</th><th class="num">Diferencia</th><th>Estado</th></tr></thead>
     <tbody>
     {% for row in s.items %}
-      <tr><td>{{ row.code }}</td><td class="pj-name">{{ row.description }}</td><td>{{ row.unit }}</td>
+      <tr><td>{{ row.code }}</td><td class="pj-name"><span class="pj-clamp" title="{{ row.description }}">{{ row.description }}</span></td><td>{{ row.unit }}</td>
         <td class="num">{{ row.budgeted|floatformat:"-4g"|default:"—" }}</td>
         <td class="num">{{ row.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ row.diff|floatformat:"-4g"|default:"—" }}</td>

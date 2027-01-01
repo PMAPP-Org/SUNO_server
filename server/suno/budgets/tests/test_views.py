@@ -560,6 +560,9 @@ class HistoryAndVersionTests(BudgetViewTestCase):
             with self.subTest(text=text):
                 self.assertContains(response, text)
         self.assertNotContains(response, "Formaleta")
+        # ADR-0064: Código y Descripción fijos; descripción en 2 líneas, completa en title.
+        self.assertContains(response, 'class="pj-table bg-compare pj-freeze-2"')
+        self.assertContains(response, 'class="pj-clamp" title="Cerramiento provisional"')
 
     def test_pending_or_foreign_versions_are_404(self) -> None:
         pending = stage_rows(self.ctx, self.budget, V1_ROWS)

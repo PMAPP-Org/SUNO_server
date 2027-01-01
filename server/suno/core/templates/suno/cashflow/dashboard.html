@@ -41,7 +41,7 @@
   <h2 id="cf-months">Meses</h2>
   {% if rows %}
   <div class="pj-scroll">
-    <table class="cl-table cl-nowrap">{% include "suno/_table_scale.html" with caption="Pagos esperados por mes" only %}
+    <table class="cl-table cl-nowrap pj-freeze-1">{% include "suno/_table_scale.html" with caption="Pagos esperados por mes" only %}
       <thead><tr><th scope="col">Mes</th><th scope="col" class="num">Pagos de lo causado</th><th scope="col" class="num">Anticipos</th><th scope="col" class="num">Devolución de retenciones</th><th scope="col" class="num">Pagos futuros</th><th scope="col" class="num">Total</th><th scope="col" class="num">Acumulado</th></tr></thead>
       <tbody>
       {% for text, row in rows %}

@@ -4,7 +4,7 @@
   <input type="hidden" name="filas" value="{{ inputs|length }}">
   <input type="hidden" name="version" value="{{ version }}">
   <div class="pj-scroll">
-  <table class="pj-table ta-grid" data-ta-grid>
+  <table class="pj-table ta-grid pj-freeze-1" data-ta-grid>
     <thead><tr>
       <th scope="col">Trabajador</th><th scope="col">Destino</th><th scope="col">Tarea</th>
       {% for day in grid.week.days %}<th scope="col" class="num">{{ day|date:"D j" }}{% if editable and not forloop.first %}<br><button class="text-link ta-repeat" type="submit" name="accion" value="repetir-{{ day|date:'Y-m-d' }}" title="Copiar aquí el día anterior">Repetir</button>{% endif %}</th>{% endfor %}

@@ -7,7 +7,7 @@
   <h2>Valor planeado y ejecutado por ubicación</h2>
   <p class="pj-muted">Cantidades validadas por el valor unitario vigente de cada ítem.</p>
   <div class="pj-scroll">
-  <table class="pj-table">{% include "suno/_table_scale.html" with caption="Valor planeado y ejecutado por ubicación" only %}
+  <table class="pj-table pj-freeze-1">{% include "suno/_table_scale.html" with caption="Valor planeado y ejecutado por ubicación" only %}
     <thead><tr><th>Ubicación</th><th class="num">Planeado</th><th class="num">Ejecutado</th><th class="num">%</th></tr></thead>
     <tbody>
     {% for row in rows %}

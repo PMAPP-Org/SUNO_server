@@ -121,6 +121,13 @@ class SchedulePageTests(ViewTestCase):
         self.assertContains(response, "data-parent=", count=4)
         self.assertContains(response, 'aria-label="hito"')
 
+    def test_wide_table_scrolls_in_its_box_with_frozen_columns(self) -> None:
+        # ADR-0064: scroll propio (.pj-scroll) y EDT + Tarea fijas (pj-freeze-2).
+        self.as_user(self.viewer)
+        response = self.client.get(self.url)
+        self.assertContains(response, '<div class="pj-scroll">')
+        self.assertContains(response, 'class="pj-table pj-schedule pj-freeze-2"')
+
     def test_filter_ids_are_normalised(self) -> None:
         self.as_user(self.viewer)
         response = self.client.get(self.url, {"etapa": "no-es-uuid"})
@@ -315,6 +322,36 @@ class GanttPageTests(ViewTestCase):
         )
         self.assertTrue(columns["critical"])
         self.assertEqual(len(payload["links"]), 3)
+
+    def test_two_panes_and_button_to_the_cut(self) -> None:
+        # ADR-0064: nombres en HTML a la izquierda, diagrama a la derecha, botón al corte.
+        self.import_v1()
+        self.as_user(self.viewer)
+        response = self.client.get(f"{BASE}{self.project.pk}/gantt/")
+        self.assertContains(response, "Ir a la fecha de corte")
+        self.assertContains(response, 'class="button secondary" type="button" data-gantt-cut')
+        self.assertContains(response, 'class="pj-gantt-names" data-gantt-names')
+        self.assertContains(response, 'class="pj-gantt-chart" data-gantt-chart')
+        self.assertContains(response, 'role="separator" aria-orientation="vertical"')
+        self.assertContains(response, "suno/js/gantt.js?v=20261231-tablas")
+
+    def test_without_schedule_there_is_a_message_instead_of_the_chart(self) -> None:
+        self.as_user(self.viewer)
+        response = self.client.get(f"{BASE}{self.project.pk}/gantt/")
+        self.assertContains(response, "Todavía no hay cronograma importado.")
+        self.assertNotContains(response, "data-gantt-names")
+        self.assertNotContains(response, "Ir a la fecha de corte")
+
+    def test_gantt_script_is_served(self) -> None:
+        from django.contrib.staticfiles import finders
+
+        path = finders.find("suno/js/gantt.js")
+        self.assertIsNotNone(path)
+        with open(str(path), encoding="utf-8") as handle:
+            script = handle.read()
+        for needle in ("data-gantt-names", "data-gantt-cut", "aria-valuenow", "ArrowRight"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, script)
 
     def test_scale_is_restored_from_querystring(self) -> None:
         self.import_v1()

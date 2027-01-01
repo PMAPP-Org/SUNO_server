@@ -84,12 +84,12 @@
   {% else %}</p>{% endif %}
   {% if plan_rows %}
   <div class="pj-scroll">
-  <table class="pj-table">
+  <table class="pj-table pj-freeze-2">
     <thead><tr><th>Ítem</th><th>Descripción</th><th>Und</th><th class="num">Planeado</th><th class="num">Ejecutado</th><th class="num">%</th>{% if show_amounts %}<th class="num">Valor planeado</th>{% endif %}{% if can_edit_plan %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for row in plan_rows %}
       <tr>
-        <td>{{ row.code }}</td><td class="pj-name">{{ row.description }}</td><td>{{ row.unit }}</td>
+        <td>{{ row.code }}</td><td class="pj-name"><span class="pj-clamp" title="{{ row.description }}">{{ row.description }}</span></td><td>{{ row.unit }}</td>
         <td class="num">{{ row.planned|floatformat:"-4g" }}</td>
         <td class="num">{{ row.executed|floatformat:"-4g" }}</td>
         <td class="num">{{ row.pct_text }}</td>
